@@ -1,0 +1,386 @@
+"""OasisGuard HTTP API."""
+
+import hmac
+import re
+from typing import Literal
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, FileResponse
+from pathlib import Path
+
+from app.config import Settings, get_settings
+from app.copilot import RateLimitExceeded, run_copilot_chat
+from app.db import DEMO_FARM_ID, FarmRepository, SqliteFarmRepository
+from app.demos import find_scenario, list_scenarios
+from app.domain.forecasting import forecast_status
+from app.domain.iot import sensor_contract
+from app.domain.irrigation import IrrigationError
+from app.domain.salinity import SalinityError
+from app.schemas import AnalysisRequest, CopilotChatRequest, FarmCreate, FarmUpdate
+from app.services import run_analysis
+from app.weather import WeatherError, fetch_open_meteo_et0, resolve_weather_et0
+
+OPENAPI_TAGS = [
+    {"name": "health", "description": "Process status. Does not report agronomic performance."},
+    {"name": "farms", "description": "Farm records and configurable salinity alerts."},
+    {"name": "analysis", "description": "FAO-56 water demand and salinity screening for one set of inputs."},
+    {"name": "weather", "description": "Open-Meteo weather-model ET0 and Hargreaves fallback. Not on-farm measurements."},
+    {"name": "copilot", "description": "Grounded OasisGuard Copilot assistant with deterministic fallback."},
+    {"name": "forecast", "description": "Machine-learning forecast boundary. No model is served."},
+    {"name": "iot", "description": "Future ESP32/MQTT contract. No live readings."},
+]
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    if settings.supabase_url:
+        raise RuntimeError(
+            "OASISGUARD_SUPABASE_URL is set, but the Supabase repository is not implemented. "
+            "Unset it to use SQLite. The API will not pretend Supabase is active."
+        )
+
+    app = FastAPI(
+        title="OasisGuard AI",
+        version="0.7.1",
+        summary="Water demand and salinity screening for date-palm irrigation decisions.",
+        description=(
+            "Planning calculations for the Tatweer Environment Track. "
+            "ETc = Kc × ET0 (FAO-56, single crop coefficient). "
+            "Results are scenario calculations. They are not verified water savings, "
+            "not a trained forecast, and not an irrigation prescription. "
+            "ECw, saturated-paste ECe, and raw bulk sensor EC are separate measurement kinds."
+        ),
+        openapi_tags=OPENAPI_TAGS,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["*"],
+    )
+
+    repository = SqliteFarmRepository(settings.database_path)
+    repository.migrate()
+    repository.seed_demo_if_empty()
+    app.state.settings = settings
+    app.state.repository = repository
+
+    @app.exception_handler(IrrigationError)
+    @app.exception_handler(SalinityError)
+    async def domain_error(_: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"error": str(exc)})
+
+    def repo(request: Request) -> FarmRepository:
+        return request.app.state.repository
+
+    def current_settings(request: Request) -> Settings:
+        return request.app.state.settings
+
+    def require_internal_auth(
+        request: Request,
+        active: Settings = Depends(current_settings),
+    ) -> None:
+        """Protect data-changing and Copilot endpoints when OASISGUARD_INTERNAL_API_TOKEN is set."""
+        expected = active.internal_api_token
+        if not expected:
+            return
+        provided = (request.headers.get("X-OasisGuard-Internal-Token") or "").strip()
+        if not provided:
+            auth_header = (request.headers.get("Authorization") or "").strip()
+            if auth_header.lower().startswith("bearer "):
+                provided = auth_header[7:].strip()
+        if not provided or not hmac.compare_digest(provided, expected):
+            raise HTTPException(
+                status_code=401,
+                detail="Unauthorized: valid server-to-server API token required.",
+            )
+
+    def resolve_session_id(request: Request) -> str:
+        raw = (request.headers.get("X-OasisGuard-Session-Id") or "").strip()
+        if not raw or len(raw) > 128 or not re.fullmatch(r"[A-Za-z0-9_-]+", raw):
+            return ""
+        return raw
+
+    @app.get("/api/v1/health", tags=["health"])
+    def health() -> dict:
+        return {"status": "ok", "service": "oasisguard", "version": "0.7.1"}
+
+    @app.get("/api/v1/meta", tags=["health"])
+    def meta(active: Settings = Depends(current_settings)) -> dict:
+        return {
+            "version": "0.7.1",
+            "database": "sqlite",
+            "supabase_configured": False,
+            "supabase_migration": (
+                "FarmRepository is the storage boundary. A Supabase implementation can replace "
+                "SqliteFarmRepository. Setting OASISGUARD_SUPABASE_URL currently stops startup "
+                "so SQLite is not mistaken for Supabase."
+            ),
+            "open_meteo_base_url": active.open_meteo_base_url,
+            "copilot_provider": active.llm_provider,
+            "copilot_model": active.gemini_model,
+            "copilot_configured": bool(active.resolve_gemini_api_key()),
+            "public_demo_mode": active.public_demo_mode,
+            "internal_auth_enabled": bool(active.internal_api_token),
+            "demo_read_only_farms": active.demo_read_only_farms,
+            "storage_limitation": (
+                "SQLite file storage is single-instance and ephemeral on free cloud tiers; "
+                "not intended for multi-user production persistence."
+            ),
+            "ml_model_loaded": False,
+            "iot_connected": False,
+            "origins": [
+                {"id": "measured", "description": "A value the user attributes to a direct observation or farm record."},
+                {"id": "weather_model", "description": "A value from a meteorological model, including Open-Meteo ET0."},
+                {"id": "synthetic_demonstration", "description": "An illustrative input shipped with the software. Not a field dataset."},
+                {"id": "predicted", "description": "Reserved for a future evaluated model. This API does not create predicted values."},
+                {"id": "calculated", "description": "Derived in this service from the other inputs, for example ETc and gross volume."},
+            ],
+        }
+
+    @app.get("/api/v1/farms", tags=["farms"])
+    def farms(
+        request: Request,
+        store: FarmRepository = Depends(repo),
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        if active.public_demo_mode:
+            session_id = resolve_session_id(request)
+            return {"farms": store.list_farms(owner_session_id=session_id)}
+        return {"farms": store.list_farms()}
+
+    @app.post(
+        "/api/v1/farms",
+        tags=["farms"],
+        status_code=201,
+        dependencies=[Depends(require_internal_auth)],
+    )
+    def create_farm(
+        payload: FarmCreate,
+        request: Request,
+        store: FarmRepository = Depends(repo),
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        owner_session_id = ""
+        if active.public_demo_mode:
+            if active.demo_read_only_farms:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Public demonstration mode is read-only for farm persistence.",
+                )
+            owner_session_id = resolve_session_id(request)
+            if not owner_session_id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Public demo farm creation requires a valid tester session header.",
+                )
+        return store.create_farm(payload, owner_session_id=owner_session_id)
+
+    @app.patch(
+        "/api/v1/farms/{farm_id}",
+        tags=["farms"],
+        dependencies=[Depends(require_internal_auth)],
+    )
+    def update_farm(
+        farm_id: str,
+        payload: FarmUpdate,
+        request: Request,
+        store: FarmRepository = Depends(repo),
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        if active.public_demo_mode:
+            if active.demo_read_only_farms:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Public demonstration mode is read-only for farm persistence.",
+                )
+            if farm_id == DEMO_FARM_ID:
+                raise HTTPException(
+                    status_code=403,
+                    detail="The shared synthetic demonstration farm cannot be modified in public demo mode.",
+                )
+            owner = store.get_farm_owner(farm_id)
+            if owner is None:
+                raise HTTPException(status_code=404, detail="Farm not found.")
+            session_id = resolve_session_id(request)
+            if not session_id or owner != session_id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Forbidden: testers can only modify farm records created in their own session.",
+                )
+        try:
+            updated = store.update_farm(farm_id, payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Farm not found.")
+        return updated
+
+    @app.delete(
+        "/api/v1/farms/{farm_id}",
+        tags=["farms"],
+        dependencies=[Depends(require_internal_auth)],
+    )
+    def delete_farm(
+        farm_id: str,
+        request: Request,
+        store: FarmRepository = Depends(repo),
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        if active.public_demo_mode:
+            if active.demo_read_only_farms:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Public demonstration mode is read-only for farm persistence.",
+                )
+            if farm_id == DEMO_FARM_ID:
+                raise HTTPException(
+                    status_code=403,
+                    detail="The shared synthetic demonstration farm cannot be deleted.",
+                )
+            owner = store.get_farm_owner(farm_id)
+            if owner is None:
+                raise HTTPException(status_code=404, detail="Farm not found.")
+            session_id = resolve_session_id(request)
+            if not session_id or owner != session_id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Forbidden: testers can only delete farm records created in their own session.",
+                )
+        try:
+            deleted = store.delete_farm(farm_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Farm not found.")
+        return {"deleted": True, "id": farm_id}
+
+    @app.get("/api/v1/scenarios", tags=["analysis"])
+    def scenarios() -> dict:
+        return {
+            "note": "Demonstration scenarios use synthetic inputs. They are not Al Dhafra measurements.",
+            "scenarios": list_scenarios(),
+        }
+
+    @app.post("/api/v1/analyze", tags=["analysis"])
+    def analyze(payload: AnalysisRequest) -> dict:
+        """Calculate crop water demand and, when supplied, screen one salinity reading."""
+        return run_analysis(payload)
+
+    @app.post("/api/v1/scenarios/{scenario_id}/run", tags=["analysis"])
+    def run_scenario(scenario_id: str) -> dict:
+        scenario = find_scenario(scenario_id)
+        if scenario is None:
+            raise HTTPException(status_code=404, detail="Demonstration scenario not found.")
+        request = AnalysisRequest(**scenario["request"])
+        result = run_analysis(request)
+        result["demonstration"] = {
+            "id": scenario["id"],
+            "title": scenario["title"],
+            "summary": scenario["summary"],
+            "provenance": scenario["provenance"],
+        }
+        return result
+
+    @app.get("/api/v1/weather/et0", tags=["weather"])
+    def weather_et0(
+        latitude: float = Query(ge=-90, le=90),
+        longitude: float = Query(ge=-180, le=180),
+        forecast_days: int = Query(default=1, ge=1, le=3),
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        """Fetch FAO ET0 from Open-Meteo. On failure, no fallback number is returned."""
+        try:
+            return fetch_open_meteo_et0(active, latitude, longitude, forecast_days)
+        except WeatherError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.get("/api/v1/weather/resolve", tags=["weather"])
+    def weather_resolve(
+        latitude: float = Query(ge=-90, le=90),
+        longitude: float = Query(ge=-180, le=180),
+        forecast_days: int = Query(default=3, ge=1, le=3),
+        mode: Literal["auto", "cache_only", "hargreaves"] = Query(default="auto"),
+        tmax_c: float | None = Query(default=None, ge=-20, le=65),
+        tmin_c: float | None = Query(default=None, ge=-30, le=55),
+        doy: int | None = Query(default=None, ge=1, le=366),
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        """Resolve FAO ET0 from live Open-Meteo, disk cache, or Hargreaves-Samani fallback."""
+        try:
+            return resolve_weather_et0(
+                active,
+                latitude,
+                longitude,
+                forecast_days=forecast_days,
+                mode=mode,
+                tmax_c=tmax_c,
+                tmin_c=tmin_c,
+                doy=doy,
+            )
+        except WeatherError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.get("/api/v1/copilot/status", tags=["copilot"])
+    def copilot_status(active: Settings = Depends(current_settings)) -> dict:
+        """Report Copilot provider configuration without exposing credentials."""
+        configured = bool(active.resolve_gemini_api_key())
+        return {
+            "provider": active.llm_provider,
+            "model": active.gemini_model,
+            "api_key_configured": configured,
+            "offline_fallback_available": True,
+            "timeout_seconds": active.llm_timeout_seconds,
+            "rate_limit_rpm": active.llm_rate_limit_rpm,
+            "max_question_chars": active.llm_max_question_chars,
+        }
+
+    @app.post(
+        "/api/v1/copilot/chat",
+        tags=["copilot"],
+        dependencies=[Depends(require_internal_auth)],
+    )
+    def copilot_chat(
+        payload: CopilotChatRequest,
+        request: Request,
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        """Grounded conversational assistant backed by the deterministic scientific engine."""
+        if len(payload.question.strip()) > active.llm_max_question_chars:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Question exceeds max length of {active.llm_max_question_chars} characters.",
+            )
+        analysis_result = run_analysis(payload.analysis)
+        client_host = request.client.host if request.client else "local"
+        try:
+            return run_copilot_chat(
+                question=payload.question,
+                lang=payload.lang,
+                analysis_inputs=payload.analysis.model_dump(mode="json"),
+                analysis_result=analysis_result,
+                settings=active,
+                history=[h.model_dump() for h in payload.history],
+                farm_profile=payload.farm_profile,
+                weather_meta=payload.weather_meta,
+                offline_only=payload.offline_only,
+                client_key=client_host,
+                audience=payload.audience,
+            )
+        except RateLimitExceeded as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+    @app.get("/api/v1/forecast/status", tags=["forecast"])
+    def forecast() -> dict:
+        return forecast_status()
+
+    @app.get("/api/v1/iot/contract", tags=["iot"])
+    def iot() -> dict:
+        return sensor_contract()
+
+    @app.get("/", include_in_schema=False)
+    def dashboard():
+        return FileResponse(Path(__file__).parent / "static" / "index.html")
+
+    return app

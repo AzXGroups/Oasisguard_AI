@@ -1,0 +1,135 @@
+"""Request and response models. OpenAPI is generated from these types."""
+
+from enum import Enum
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+from app.domain.irrigation import LeachingMethod
+from app.domain.salinity import MeasurementKind
+from oasisguard.models import IrrigationMethod
+
+
+class Origin(str, Enum):
+    measured = "measured"
+    weather_model = "weather_model"
+    synthetic_demonstration = "synthetic_demonstration"
+    predicted = "predicted"
+    calculated = "calculated"
+
+
+class LeachingInput(BaseModel):
+    method: LeachingMethod
+    ecw_ds_m: float = Field(ge=0, description="Irrigation-water electrical conductivity, dS/m. Not soil ECe.")
+    target_ece_ds_m: float = Field(gt=0, description="Root-zone ECe used in the leaching equation, dS/m. Not a universal crop standard.")
+    ecw_origin: Origin
+
+
+class SalinityInput(BaseModel):
+    kind: MeasurementKind
+    value_ds_m: float = Field(ge=0)
+    origin: Origin
+    ece_alert_ds_m: float | None = Field(default=None, gt=0)
+    ecw_alert_ds_m: float | None = Field(default=None, gt=0)
+    previous_ece_ds_m: float | None = Field(default=None, ge=0)
+    caution_on_ece_increase: bool = True
+
+    @model_validator(mode="after")
+    def kind_specific_fields(self) -> "SalinityInput":
+        if self.kind is not MeasurementKind.ece and self.previous_ece_ds_m is not None:
+            raise ValueError("previous_ece_ds_m applies only to saturated-paste ECe readings.")
+        if self.kind is MeasurementKind.ece and self.ece_alert_ds_m is None:
+            raise ValueError("Saturated-paste ECe readings require ece_alert_ds_m.")
+        return self
+
+
+class AnalysisRequest(BaseModel):
+    tree_count: int | None = Field(default=None, gt=0)
+    area_m2: float = Field(gt=0)
+    et0_mm_per_day: float = Field(ge=0)
+    et0_origin: Origin
+    kc: float = Field(ge=0, description="Single crop coefficient supplied by the user. Not assigned by this service.")
+    kc_origin: Origin
+    efficiency_percent: float = Field(gt=0, le=100)
+    effective_rain_mm_per_day: float = Field(ge=0)
+    rain_origin: Origin
+    reported_irrigation_l_per_day: float | None = Field(default=None, ge=0)
+    reported_irrigation_origin: Origin | None = None
+    irrigation_method: IrrigationMethod = IrrigationMethod.drip
+    leaching: LeachingInput | None = None
+    salinity: SalinityInput | None = None
+    scenario_id: str | None = None
+    scenario_origin: Origin = Origin.measured
+
+    @model_validator(mode="after")
+    def reported_origin_required(self) -> "AnalysisRequest":
+        if self.reported_irrigation_l_per_day is not None and self.reported_irrigation_origin is None:
+            raise ValueError("reported_irrigation_origin is required when a reported volume is supplied.")
+        return self
+
+
+class FarmCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    notes: str = Field(default="", max_length=500)
+    area_m2: float = Field(gt=0)
+    tree_count: int | None = Field(default=None, gt=0)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    origin: Origin
+    ece_alert_ds_m: float = Field(gt=0)
+    ecw_alert_ds_m: float | None = Field(default=None, gt=0)
+    caution_on_ece_increase: bool = True
+    preferred_kc: float | None = Field(default=None, ge=0)
+    preferred_efficiency_percent: float | None = Field(default=None, gt=0, le=100)
+    irrigation_method: IrrigationMethod | None = None
+    baseline_daily_liters: float | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def coordinates_and_origin(self) -> "FarmCreate":
+        if (self.latitude is None) ^ (self.longitude is None):
+            raise ValueError("Latitude and longitude must be supplied together.")
+        if self.origin is Origin.calculated:
+            raise ValueError("A farm record cannot be labeled calculated. Calculated is reserved for model outputs.")
+        return self
+
+
+class FarmUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    notes: str | None = Field(default=None, max_length=500)
+    area_m2: float | None = Field(default=None, gt=0)
+    tree_count: int | None = Field(default=None, gt=0)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    clear_coordinates: bool = False
+    origin: Origin | None = None
+    ece_alert_ds_m: float | None = Field(default=None, gt=0)
+    ecw_alert_ds_m: float | None = Field(default=None, gt=0)
+    clear_ecw_alert: bool = False
+    caution_on_ece_increase: bool | None = None
+    preferred_kc: float | None = Field(default=None, ge=0)
+    preferred_efficiency_percent: float | None = Field(default=None, gt=0, le=100)
+    irrigation_method: IrrigationMethod | None = None
+    baseline_daily_liters: float | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def origin_not_calculated(self) -> "FarmUpdate":
+        if self.origin is Origin.calculated:
+            raise ValueError("A farm record cannot be labeled calculated.")
+        return self
+
+
+class CopilotTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class CopilotChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1500)
+    lang: Literal["en", "ar"] = "en"
+    audience: Literal["farmer", "expert"] = "expert"
+    analysis: AnalysisRequest
+    farm_profile: dict | None = None
+    weather_meta: dict | None = None
+    history: list[CopilotTurn] = Field(default_factory=list, max_length=16)
+    offline_only: bool = False
+

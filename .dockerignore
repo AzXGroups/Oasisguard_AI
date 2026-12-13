@@ -1,0 +1,30 @@
+# Python & virtualenvs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Secrets & local databases (NEVER package into container images)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+secrets.toml
+.streamlit/secrets.toml
+*.db
+*.sqlite
+*.sqlite3
+data/private/
+
+# Unused legacy frontend / tests / docs media
+frontend/
+node_modules/
+docs/screenshots/
+.git/
+*.zip
+*.lnk
+Thumbs.db
+.DS_Store

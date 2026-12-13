@@ -1,0 +1,79 @@
+# Changelog - OasisGuard AI
+
+## [v0.7.1] - 2026-12-13 — Milestone 3 Release Preparation
+### Fixed
+- **First-Click "Ask Copilot" Navigation (`app.py`, `src/oasisguard/ui_helpers.py`)**: Wired the Farm Dashboard Home CTA (`btn_jump_assistant`) to `on_click=navigate_workspace_page` targeting stable radio keys (`nav_farmer` / `nav_expert`) so it navigates directly to **AI Assistant** on the first click while preserving farm, scenario, language, and analysis context across English, Arabic RTL, desktop, and mobile layouts.
+
+### Changed
+- **Workspace Terminology Refinement**: Renamed user-facing workspaces to **Farm Dashboard** (`لوحة المزرعة`) and **Advanced Analytics** (`التحليلات المتقدمة`) under the **Workspace** selector, removing wording implying farmers lack technical expertise while preserving all internal identifiers and scientific guardrails.
+- **Version Synchronization**: Synchronized all FastAPI endpoints (`/api/v1/health`, `/api/v1/meta`, OpenAPI), Streamlit page title, report generator (`APP_VERSION`), bilingual i18n footers/badges, and documentation to `0.7.1`.
+- **Repository Hygiene & Readiness**: Added `data/private/`, `*.sqlite`, `*.sqlite3`, and `secrets.toml` to `.gitignore`; restored credential-free `.env.example`; updated `docs/milestone_readiness_report.md` for official Tatweer December 15 Milestone 3 requirements.
+
+### Added
+- **Navigation Regression Test**: Added `test_ask_copilot_navigation_callback_updates_radio_state_and_preserves_context` in `tests/test_v070_farmer_mode.py` (total **85 passing tests**).
+
+## [v0.7.0] - 2026-12-13 — Farmer Experience Update
+### Added
+- **Dual Workspaces (`app.py`, `src/oasisguard/ui_helpers.py`)**: Added **Workspace** selector with **Farm Dashboard** (default, 5 operational pages: Home, My Farm, Water & Soil, AI Assistant, Reports) alongside **Advanced Analytics** (all 7 scientific pages preserved), sharing identical FastAPI analysis and guardrails.
+- **Guided Onboarding & Plain-Language Reports**: Added a 5-step Quick Guide on Farmer Home and `render_farmer_summary_report` (HTML/Markdown) in `src/oasisguard/decision/report.py`.
+- **Farmer-Audience Copilot**: Extended `CopilotChatRequest` and `backend/app/copilot.py` with `audience: "farmer" | "expert"` for plain-language live Gemini and offline deterministic explanations in English and Arabic.
+- **Usability Testing Kit**: Added `docs/usability_test_script.md`, `docs/usability_feedback_form.md`, and `docs/usability_results_template.md` for two genuine external sessions ahead of December 15.
+- **v0.7.0 Regression Tests**: Added 6 tests in `tests/test_v070_farmer_mode.py` (total **84 passing tests**).
+
+### Changed
+- **Visual Design**: Updated `.streamlit/config.toml` and `app.py` with deep forest green (`#1B4332`), sage accents, responsive KPI cards, traffic-light salt badges, light/dark-compatible surfaces, and full EN/AR RTL styling.
+
+## [v0.6.3] - 2026-12-13
+### Fixed
+- **Eliminated `/api/v1/forecast/status` Cold Timeout**: Replaced synchronous `import sklearn` (~6.7s warm, >8s cold on Windows Python 3.14) in `backend/app/domain/forecasting.py` with cached `importlib.util.find_spec("sklearn") is not None` (`8.2ms` cold HTTP response).
+- **Resilient API Client & Graceful UI Degradation**: Extracted `src/oasisguard/api_client.py` with controlled timeouts, limited read-only retries on transient `Timeout`/`ConnectionError`/5xx (never retrying 4xx or mutating POSTs), and non-throwing `safe_api_get` wrappers across `Scientific evidence`, `Copilot`, and `Farm configuration` so backend hiccups never crash the dashboard.
+- **Consistent Ports & Hardened `launch.ps1`**: Parameterized `-BackendPort` (default `8000`), `-FrontendPort` (default `8501`), and `-StopExisting`; enforced matching `OASISGUARD_API_URL`, port-conflict/stale-process detection, and startup `/health` + `/copilot/status` checks.
+- **Live Gemini UI Latch & Diagnostics**: Synced Streamlit's `copilot_offline_toggle` when backend credential status transitions, surfaced sanitized `fallback_reason` and active model name, and loaded both root `.env` and `backend/.env`.
+
+### Added
+- **Stability Regression Suite**: Added 7 regression tests in `tests/test_v063_stability.py` (total **78 passing tests**).
+
+## [v0.6.2] - 2026-12-12
+### Added
+- **OasisGuard Copilot (`backend/app/copilot.py`, `app.py`)**: Added provider-independent LLM service (`LLMProvider` + `GeminiProvider`) and a dedicated 7th Streamlit page (`OasisGuard Copilot` / `مساعد OasisGuard الذكي`) with bilingual EN/AR chat, quick-ask prompts, and grounded context inspection.
+- **Graceful Offline Deterministic Fallback**: Added bilingual (`en`/`ar`) deterministic explanation templates covering crop demand, salinity/`S0` baseline/EC separation, trade-off frontier conservation analysis, and scientific assumptions/references whenever credentials are missing or the LLM fails/times out.
+- **Security, Rate Limiting & Guardrails**: Loaded credentials exclusively from environment variables (`.env.example` added; `backend/.env` gitignored), enforced `x-goog-api-key` header auth, response guardrail filtering against unverified savings claims or review overrides, secret scrubbing, sliding-window rate limiting (`429`), request timeouts, and question/context bounds.
+- **Copilot Test Suite (`backend/tests/test_v062_copilot.py`)**: Added 6 test cases covering missing credentials, mocked Gemini success/503/timeout, hallucination guardrails, grounded context provenance, bilingual EN/AR fallback, rate limiting, and length limits.
+
+## [v0.6.1] - 2026-12-12
+### Added
+- **Full Frontier Alternative Evaluation**: Added `evaluate_tradeoff_frontier` and `select_recommendations` (`src/oasisguard/decision/frontier.py`, `scenarios.py`) to evaluate all `LF = 0.05..0.45` points alongside `S1`/`S2`.
+- **Baseline (`S0`) Modeled Salinity**: Added `assess_baseline_schedule` calculating `S0`'s modeled `LF`, `ECe_ss`, and risk level when sufficient inputs exist, with explicit assumptions displayed in the UI and plotted on the frontier chart.
+- **Frontier & Gating Tests**: Added 5 tests in `tests/test_v061_frontier_gating.py` verifying unsafe candidates (`S1`, `S2`) are never recommended, high-salinity/zero-demand/missing-`ECw` cases withhold recommendations, and feasible frontier options are properly distinguished from actionable recommendations requiring agronomic review.
+
+### Changed
+- **Recommendation Gating**: `recommended_candidate_id` now strictly respects `expert_review_required`, distinguishing `actionable` recommendations from `feasible_requires_review` frontier alternatives and `none_feasible`.
+
+## [v0.6.0] - 2026-12-12
+### Added
+- **Live Open-Meteo & Offline Fallback**: Added `/api/v1/weather/resolve` with disk caching, committed Al Dhafra offline snapshot (`data/cache/al_dhafra_snapshot.json`), and offline Hargreaves-Samani (`1985`) `Tmax`/`Tmin` fallback.
+- **SQLite Farm Persistence in UI**: Wired `GET`/`POST`/`PATCH`/`DELETE /api/v1/farms` into Streamlit's **Farm configuration** page and sidebar source selector; safely migrated SQLite `farms` table with `tree_count`, `irrigation_method`, and `baseline_daily_liters`.
+- **Complete Bilingual Dictionaries**: Created `src/oasisguard/i18n/en.json` and `ar.json` with full key parity for navigation, inputs, 4-level risk rubric rules, charts, reports, and disclaimers.
+- **Downloadable Scenario Reports**: Added `src/oasisguard/decision/report.py` generating SHA-256 hash-stamped **HTML** (RTL-aware), **Markdown**, **JSON**, and **CSV** comparison reports.
+- **Validation & API Test Suites**: Added 11 tests (`tests/test_v06_validation.py`, `backend/tests/test_v06_api.py`) covering FAO-29 Table 3 & Table 4 verification, hand-calculated examples, insufficient-evidence gating, i18n parity, report hashing, farm CRUD, and resilient weather fallback.
+- **Milestone Evidence Pack**: Added `docs/usability_testing_form.md`, `docs/milestone_readiness_report.md`, updated `DEMO_GUIDE.md`, and captured 10 Windows Playwright screenshots in `docs/screenshots/`.
+
+### Changed
+- **FAO-29 Table 3 Steady-State ECe**: Upgraded `steady_state_ece()` in `src/oasisguard/agronomy/leaching.py` from the two-point average `(1 + 1/LF)/4` to the FAO-29 Rev. 1 (1985) `40-30-20-10` root-zone extraction model (`fao29_concentration_factor`).
+- **Threshold Citations**: Corrected `config/thresholds.yaml` date-palm tolerance citations from `"FAO-29 Table 19"` to `"FAO-29 Rev. 1 (Ayers & Westcot, 1985), Table 4"`, marking published FAO/Maas-Hoffman constants `verified: true` while keeping local operational defaults `verified: false`.
+- **Dashboard Charts & Aesthetics**: Added shaded risk zones, threshold lines, candidate volume bar chart, `ET₀` sensitivity chart, EC25 temperature compensation toggle, and localized rule rendering.
+
+### Fixed
+- **Windows Loopback Proxy Block**: Bypassed system `HTTP_PROXY`/`HTTPS_PROXY` for loopback FastAPI calls (`127.0.0.1` / `localhost`) in `app.py` and `launch.ps1`.
+- **Floating-Point & Zero-Drainage Edge Cases**: Fixed `1e-16` floating-point leakage in `salinity_rules.py` that produced `5.4e14` dS/m on `S1` and triggered false `lf < lr` moderate warnings on `S2`.
+- **Origin Enum Mismatch**: Fixed `reported_irrigation_origin` in `app.py` to use valid `Origin` enum values (`measured` / `synthetic_demonstration`).
+
+## [v0.5] — independent recovery
+- API-backed Streamlit pages and synthetic presets.
+- Effective rainfall no longer subjected to a second deduction.
+- Drainage screening uses infiltrated volume; zero-leaching estimates are undefined.
+- Removed arbitrary legacy 20% leaching fallback and unconditional recommendation wording.
+- Added Windows launcher and regression tests; 49 tests passed.
+
+## [v0.4] - 2026-12-12
+- Water-Salinity Optimization Engine (`S0`, `S1`, `S2`), Pareto trade-off frontier, and API `/analyze` integration.

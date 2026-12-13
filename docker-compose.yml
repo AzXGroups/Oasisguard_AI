@@ -1,0 +1,45 @@
+# OasisGuard AI v0.7.1 — Split-Service Linux Deployment (Private Backend Network)
+# FastAPI is reachable ONLY on the internal Docker bridge network; only Streamlit is published.
+# Usage:
+#   OASISGUARD_INTERNAL_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" \
+#   docker compose up --build
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    environment:
+      OASISGUARD_DATABASE_PATH: /tmp/oasisguard_demo.db
+      OASISGUARD_PUBLIC_DEMO_MODE: "true"
+      OASISGUARD_DEMO_READ_ONLY_FARMS: "${OASISGUARD_DEMO_READ_ONLY_FARMS:-false}"
+      OASISGUARD_INTERNAL_API_TOKEN: "${OASISGUARD_INTERNAL_API_TOKEN:?Set OASISGUARD_INTERNAL_API_TOKEN}"
+      OASISGUARD_LLM_PROVIDER: "${OASISGUARD_LLM_PROVIDER:-gemini}"
+      OASISGUARD_GEMINI_API_KEY: "${OASISGUARD_GEMINI_API_KEY:-}"
+      OASISGUARD_GEMINI_MODEL: "${OASISGUARD_GEMINI_MODEL:-gemini-2.5-flash}"
+      OASISGUARD_LLM_RATE_LIMIT_RPM: "${OASISGUARD_LLM_RATE_LIMIT_RPM:-15}"
+      OASISGUARD_LLM_TIMEOUT_SECONDS: "${OASISGUARD_LLM_TIMEOUT_SECONDS:-15.0}"
+    networks:
+      - oasisguard_internal
+    # Note: NO `ports:` mapping — backend is never exposed to the host or public internet.
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8501}:8501"
+    environment:
+      OASISGUARD_API_URL: "http://backend:8000"
+      OASISGUARD_INTERNAL_API_TOKEN: "${OASISGUARD_INTERNAL_API_TOKEN:?Set OASISGUARD_INTERNAL_API_TOKEN}"
+    networks:
+      - oasisguard_internal
+
+networks:
+  oasisguard_internal:
+    driver: bridge

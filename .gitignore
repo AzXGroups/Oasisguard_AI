@@ -1,5 +1,37 @@
+# Python
 __pycache__/
 *.py[cod]
 .venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Databases
 *.db
+*.sqlite
+*.sqlite3
+
+# Private tester & field data
+data/private/
 **/data/private/
+
+# Secrets and local env
+.env
+.env.local
+.env.*.local
+backend/.env
+backend/.env.local
+frontend/.env.local
+secrets.toml
+.streamlit/secrets.toml
+
+# Node / legacy builds
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/coverage/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.lnk

@@ -1,0 +1,31 @@
+# OasisGuard AI v0.7.1 — Render Blueprint (Free / Low-Cost Single-Container Demo)
+# FastAPI binds privately to 127.0.0.1:8000 inside the container (never publicly exposed).
+# Streamlit binds to $PORT and forwards server-to-server requests over loopback with an internal token.
+
+services:
+  - type: web
+    name: oasisguard-ai-demo
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /_stcore/health
+    autoDeploy: true
+    envVars:
+      - key: OASISGUARD_PUBLIC_DEMO_MODE
+        value: "true"
+      - key: OASISGUARD_DEMO_READ_ONLY_FARMS
+        value: "false"
+      - key: OASISGUARD_DATABASE_PATH
+        value: "/tmp/oasisguard_demo.db"
+      - key: OASISGUARD_LLM_PROVIDER
+        value: "gemini"
+      - key: OASISGUARD_GEMINI_MODEL
+        value: "gemini-2.5-flash"
+      - key: OASISGUARD_LLM_RATE_LIMIT_RPM
+        value: "15"
+      - key: OASISGUARD_LLM_TIMEOUT_SECONDS
+        value: "15.0"
+      - key: OASISGUARD_INTERNAL_API_TOKEN
+        generateValue: true
+      - key: OASISGUARD_GEMINI_API_KEY
+        sync: false # Set securely in Render Dashboard, or leave blank for deterministic offline Copilot

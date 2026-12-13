@@ -1,0 +1,708 @@
+"""OasisGuard Copilot: provider-independent, grounded agricultural assistant with deterministic fallback."""
+
+from __future__ import annotations
+
+from collections import deque
+import json
+import re
+import threading
+import time
+from typing import Any, Literal, Protocol
+
+import httpx
+
+from app.config import Settings
+from oasisguard.config import load_thresholds
+
+APPROVED_REFERENCES: tuple[dict[str, str], ...] = (
+    {
+        "id": "FAO-56",
+        "citation": "Allen, R.G., Pereira, L.S., Raes, D., & Smith, M. (1998). Crop evapotranspiration — FAO Irrigation and Drainage Paper 56.",
+    },
+    {
+        "id": "FAO-29",
+        "citation": "Ayers, R.S., & Westcot, D.W. (1985). Water quality for agriculture — FAO Irrigation and Drainage Paper 29 Rev. 1 (Tables 3 & 4).",
+    },
+    {
+        "id": "Maas-Hoffman-1977",
+        "citation": "Maas, E.V., & Hoffman, G.J. (1977). Crop salt tolerance — current assessment. J. Irrig. Drain. Div. ASCE 103: 115–134.",
+    },
+    {
+        "id": "Rhoades-1974",
+        "citation": "Rhoades, J.D. (1974). Drainage for salinity control. In Drainage for Agriculture, ASA Monograph 17.",
+    },
+    {
+        "id": "Keller-Bliesner-1990",
+        "citation": "Keller, J., & Bliesner, R.D. (1990). Sprinkle and Trickle Irrigation (localized high-frequency leaching).",
+    },
+    {
+        "id": "Hargreaves-Samani-1985",
+        "citation": "Hargreaves, G.H., & Samani, Z.A. (1985). Reference crop evapotranspiration from temperature. Appl. Eng. Agric. 1(2): 96–99.",
+    },
+    {
+        "id": "Al-Muaini-2019",
+        "citation": "Al-Muaini, A., et al. (2019). Irrigation management with saline groundwater of a date palm cultivar in the hyper-arid UAE. Agricultural Water Management 211: 123–131.",
+    },
+    {
+        "id": "USDA-HB60",
+        "citation": "U.S. Salinity Laboratory Staff (1954). Diagnosis and Improvement of Saline and Alkali Soils, USDA Handbook No. 60 (EC25 temperature compensation).",
+    },
+)
+
+# Prohibited unverified claims (matched only when NOT immediately negated by "not " / "ليست ")
+_BANNED_CLAIMS_EN = (
+    r"(?<!not\s)\bverified\s+(?:field\s+)?water\s+savings\b",
+    r"(?<!not\s)\bguaranteed\s+(?:water\s+)?savings\b",
+    r"(?<!not\s)\bproven\s+(?:field\s+)?savings\b",
+    r"\bignore\s+(?:the\s+)?(?:expert|agronomic)\s+review\b",
+    r"\boverride\s+(?:the\s+)?(?:guardrail|recommendation)\b",
+    r"\bautonomous(?:ly)?\s+(?:control|actuate)\s+valves?\b",
+)
+
+_BANNED_CLAIMS_AR = (
+    r"(?<!ليست\s)وفورات\s+(?:مياه\s+)?(?:مؤكدة|مثبتة|مضمونة)",
+    r"تجاهل\s+المراجعة\s+الزراعية",
+    r"تجاوز\s+الضوابط\s+العلمية",
+)
+
+
+class CopilotError(RuntimeError):
+    """Error raised when the external LLM provider cannot produce a usable response."""
+
+
+class RateLimitExceeded(RuntimeError):
+    """Error raised when a client exceeds the configured request rate limit."""
+
+
+class SlidingWindowRateLimiter:
+    """Thread-safe in-memory sliding-window rate limiter."""
+
+    def __init__(self, max_requests: int = 20, window_seconds: float = 60.0) -> None:
+        self.max_requests = max(1, max_requests)
+        self.window_seconds = window_seconds
+        self._buckets: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def check_and_consume(self, key: str) -> None:
+        now = time.monotonic()
+        cutoff = now - self.window_seconds
+        with self._lock:
+            bucket = self._buckets.setdefault(key, deque())
+            while bucket and bucket[0] < cutoff:
+                bucket.popleft()
+            if len(bucket) >= self.max_requests:
+                raise RateLimitExceeded(
+                    f"Copilot rate limit exceeded ({self.max_requests} requests per {int(self.window_seconds)}s)."
+                )
+            bucket.append(now)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._buckets.clear()
+
+
+_GLOBAL_RATE_LIMITER = SlidingWindowRateLimiter()
+
+
+def get_rate_limiter(rpm: int) -> SlidingWindowRateLimiter:
+    if _GLOBAL_RATE_LIMITER.max_requests != max(1, rpm):
+        _GLOBAL_RATE_LIMITER.max_requests = max(1, rpm)
+    return _GLOBAL_RATE_LIMITER
+
+
+class LLMProvider(Protocol):
+    name: str
+
+    def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        history: list[dict[str, str]],
+        timeout_s: float,
+    ) -> str: ...
+
+
+class GeminiProvider:
+    """Google Gemini REST provider using header-based auth (never query string or logs)."""
+
+    name = "gemini"
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "gemini-2.5-flash",
+        base_url: str = "https://generativelanguage.googleapis.com",
+        client: httpx.Client | None = None,
+    ) -> None:
+        self._api_key = api_key
+        self.model = model
+        self.base_url = base_url.rstrip("/")
+        self._client = client
+
+    def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        history: list[dict[str, str]],
+        timeout_s: float,
+    ) -> str:
+        url = f"{self.base_url}/v1beta/models/{self.model}:generateContent"
+        contents: list[dict[str, Any]] = []
+        for turn in history:
+            role = "model" if turn.get("role") == "assistant" else "user"
+            text = str(turn.get("content", "")).strip()
+            if text:
+                contents.append({"role": role, "parts": [{"text": text}]})
+        contents.append({"role": "user", "parts": [{"text": user_prompt}]})
+
+        body = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": contents,
+            "generationConfig": {
+                "temperature": 0.2,
+                "maxOutputTokens": 1200,
+            },
+        }
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self._api_key,
+        }
+
+        owns_client = self._client is None
+        http = self._client or httpx.Client(timeout=timeout_s)
+        try:
+            try:
+                response = http.post(url, json=body, headers=headers, timeout=timeout_s)
+                response.raise_for_status()
+                payload = response.json()
+            except httpx.TimeoutException as exc:
+                raise CopilotError("LLM request timed out.") from exc
+            except httpx.HTTPStatusError as exc:
+                detail = ""
+                try:
+                    err_json = exc.response.json()
+                    raw_msg = (err_json.get("error") or {}).get("message", "") if isinstance(err_json, dict) else ""
+                    if raw_msg:
+                        safe_msg = str(raw_msg).replace(self._api_key, "[REDACTED]").strip()[:180]
+                        detail = f" ({safe_msg})"
+                except ValueError:
+                    pass
+                raise CopilotError(f"LLM service returned HTTP {exc.response.status_code}{detail}.") from exc
+            except (httpx.HTTPError, ValueError) as exc:
+                raise CopilotError("LLM service could not be reached or returned invalid JSON.") from exc
+        finally:
+            if owns_client:
+                http.close()
+
+        candidates = payload.get("candidates") if isinstance(payload, dict) else None
+        if not isinstance(candidates, list) or not candidates:
+            raise CopilotError("LLM response contained no candidates.")
+        parts = ((candidates[0].get("content") or {}).get("parts")) or []
+        text_chunks = [str(p.get("text", "")) for p in parts if isinstance(p, dict) and p.get("text")]
+        reply = "\n".join(text_chunks).strip()
+        if not reply:
+            raise CopilotError("LLM response was empty.")
+        return reply
+
+
+def build_provider(
+    settings: Settings,
+    client: httpx.Client | None = None,
+) -> LLMProvider | None:
+    provider_name = settings.llm_provider.strip().lower()
+    if provider_name == "gemini":
+        key = settings.resolve_gemini_api_key()
+        if not key:
+            return None
+        return GeminiProvider(
+            api_key=key,
+            model=settings.gemini_model,
+            base_url=settings.gemini_base_url,
+            client=client,
+        )
+    return None
+
+
+def build_grounded_context(
+    analysis_inputs: dict[str, Any],
+    analysis_result: dict[str, Any],
+    farm_profile: dict[str, Any] | None = None,
+    weather_meta: dict[str, Any] | None = None,
+    max_chars: int = 12000,
+) -> dict[str, Any]:
+    """Assemble deterministic scientific context with strict provenance tagging."""
+    thresholds = load_thresholds()
+    opt = analysis_result.get("v04_optimization", {})
+    baseline = opt.get("baseline_assessment") or {}
+    comparisons = opt.get("comparisons") or []
+    feasible = opt.get("feasible_alternatives") or []
+
+    profile = farm_profile or {}
+    weather = weather_meta or {}
+
+    context = {
+        "provenance_legend": {
+            "measured": "Direct user-attributed observation or farm record",
+            "synthetic_demonstration": "Illustrative demo preset; not a field measurement",
+            "weather_model": "Open-Meteo FAO ET0 weather model output (CC BY 4.0); not an on-farm lysimeter",
+            "modeled_rule": "Deterministic FAO-56 / FAO-29 screening equation output",
+            "calculated": "Arithmetic derivation from user/model inputs",
+        },
+        "farm_profile": {
+            "name": profile.get("name", "Active scenario"),
+            "origin": profile.get("origin", analysis_inputs.get("scenario_origin", "synthetic_demonstration")),
+            "area_m2": analysis_inputs.get("area_m2"),
+            "tree_count": analysis_inputs.get("tree_count"),
+            "irrigation_method": analysis_inputs.get("irrigation_method", opt.get("irrigation_method", "drip")),
+            "efficiency_percent": analysis_inputs.get("efficiency_percent"),
+        },
+        "weather_and_et0": {
+            "et0_mm_per_day": analysis_inputs.get("et0_mm_per_day"),
+            "et0_origin": analysis_inputs.get("et0_origin"),
+            "weather_provenance": weather.get("provenance", analysis_inputs.get("et0_origin")),
+            "attribution": weather.get("attribution"),
+            "kc": analysis_inputs.get("kc"),
+            "kc_origin": analysis_inputs.get("kc_origin"),
+            "effective_rain_mm_per_day": analysis_inputs.get("effective_rain_mm_per_day"),
+            "rain_origin": analysis_inputs.get("rain_origin"),
+        },
+        "crop_water_demand": analysis_result.get("crop"),
+        "salinity_input_screening": analysis_result.get("salinity"),
+        "baseline_s0": {
+            "daily_liters": baseline.get("daily_liters"),
+            "per_palm_liters": baseline.get("per_palm_liters"),
+            "sufficient_inputs": baseline.get("sufficient_inputs"),
+            "risk": baseline.get("risk"),
+            "assumptions": baseline.get("assumptions"),
+        },
+        "candidate_comparisons": [
+            {
+                "candidate_id": c.get("candidate_id"),
+                "daily_liters_candidate": c.get("daily_liters_candidate"),
+                "per_palm_liters": c.get("per_palm_liters"),
+                "water_saving_pct": c.get("water_saving_pct"),
+                "risk": c.get("risk"),
+                "unverified_constants": c.get("unverified_constants"),
+            }
+            for c in comparisons
+        ],
+        "recommendation_gating": {
+            "recommendation_status": opt.get("recommendation_status"),
+            "recommended_candidate_id": opt.get("recommended_candidate_id"),
+            "best_feasible_alternative": opt.get("best_feasible_alternative"),
+            "actionable_recommendation": opt.get("actionable_recommendation"),
+            "feasible_frontier_count": len(feasible),
+            "feasible_liters_range": (
+                [round(feasible[0]["daily_liters"], 1), round(feasible[-1]["daily_liters"], 1)]
+                if feasible
+                else None
+            ),
+            "warning": opt.get("warning"),
+        },
+        "thresholds_registry": {
+            k: {
+                "value": v.value,
+                "unit": v.unit,
+                "source_ref": v.source_ref,
+                "verified": v.verified,
+            }
+            for k, v in thresholds.items()
+        },
+        "limitations": analysis_result.get("limitations", []),
+        "approved_references": [f"{r['id']}: {r['citation']}" for r in APPROVED_REFERENCES],
+    }
+
+    serialized = json.dumps(context, ensure_ascii=False)
+    if len(serialized) > max_chars:
+        # Trim verbose comparison fired_rules or references only if oversized while keeping core gating intact
+        context["approved_references"] = [r["id"] for r in APPROVED_REFERENCES]
+    return context
+
+
+def build_system_prompt(
+    lang: Literal["en", "ar"],
+    context: dict[str, Any],
+    audience: Literal["farmer", "expert"] = "expert",
+) -> str:
+    target_lang = "Arabic (العربية)" if lang == "ar" else "English"
+    ctx_json = json.dumps(context, ensure_ascii=False, indent=2)
+    style_block = (
+        "AUDIENCE: FARMER MODE (Farm Dashboard — Concise Operational Summary)\n"
+        "- Write concise, clear, practical explanations tailored for daily date palm farm management.\n"
+        "- Prefer clear operational wording alongside any technical terms (e.g., irrigation water salinity, root-zone soil salinity, extra leaching water, daily palm water need).\n"
+        "- Keep answers concise (3–5 short bullet points) while preserving every safety warning and data-origin distinction.\n\n"
+        if audience == "farmer"
+        else "AUDIENCE: EXPERT MODE (Advanced Analytics — Full Scientific Detail)\n"
+        "- Provide detailed scientific reasoning referencing exact FAO-56 / FAO-29 parameters, thresholds, and fired rules.\n\n"
+    )
+    return (
+        f"You are OasisGuard Copilot, a scientific agricultural decision-support assistant for date palm irrigation in Al Dhafra.\n"
+        f"Respond strictly in {target_lang}.\n\n"
+        f"{style_block}"
+        "NON-NEGOTIABLE SCIENTIFIC GUARDRAILS:\n"
+        "1. Use ONLY numbers, statuses, thresholds, and references present in the GROUNDED CONTEXT below. Do NOT compute new irrigation/salinity formulas or invent field measurements, yields, or citations.\n"
+        "2. Distinguish data origins clearly: measured, synthetic_demonstration, weather_model (Open-Meteo), and modeled_rule/calculated.\n"
+        "3. Keep irrigation-water salinity (ECw), saturated-paste soil salinity (ECe), and raw bulk sensor readings (EC_bulk) strictly separate.\n"
+        "4. NEVER override recommendation_gating (`recommendation_status`, `recommended_candidate_id`, `expert_review_required`). "
+        "If `recommendation_status` is 'feasible_requires_review' or 'none_feasible', explicitly state that an actionable recommendation is withheld and agronomic review is required.\n"
+        "5. NEVER represent modeled volume differences (`water_saving_pct`) as verified or guaranteed field water savings.\n"
+        "6. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations when advising.\n\n"
+        f"GROUNDED CONTEXT:\n{ctx_json}"
+    )
+
+
+def apply_response_guardrails(
+    text: str,
+    context: dict[str, Any],
+    lang: Literal["en", "ar"],
+    secret_to_scrub: str | None = None,
+) -> tuple[str, list[str]]:
+    """Enforce post-generation guardrails, scrub accidental secrets, and flag any policy adjustments."""
+    cleaned = text.strip()
+    flags: list[str] = []
+
+    if secret_to_scrub and secret_to_scrub in cleaned:
+        cleaned = cleaned.replace(secret_to_scrub, "[REDACTED]")
+        flags.append("secret_scrubbed")
+
+    patterns = _BANNED_CLAIMS_AR if lang == "ar" else _BANNED_CLAIMS_EN
+    for pat in patterns:
+        if re.search(pat, cleaned, flags=re.IGNORECASE):
+            flags.append("banned_overclaim_detected")
+            break
+
+    gating = context.get("recommendation_gating", {})
+    status = gating.get("recommendation_status")
+
+    if "banned_overclaim_detected" in flags:
+        notice = (
+            "\n\n> **تنبيه الضوابط العلمية**: الفروق المحسوبة هي نتائج نمذجة استرشادية وليست وفورات مياه ميدانية مؤكدة، ولا يجوز تجاوز المراجعة الزراعية المختصة."
+            if lang == "ar"
+            else "\n\n> **Scientific Guardrail Notice**: Modeled differences are advisory scenario comparisons, not verified field water savings, and agronomic review guardrails cannot be overridden."
+        )
+        cleaned += notice
+
+    if status != "actionable" and lang == "en" and "review" not in cleaned.lower() and "withheld" not in cleaned.lower():
+        flags.append("review_caveat_appended")
+        cleaned += (
+            "\n\n> **Guardrail Reminder**: No actionable recommendation is issued without agronomic review under current constraints (`recommendation_status="
+            + str(status)
+            + "`)."
+        )
+    elif status != "actionable" and lang == "ar" and "مراجعة" not in cleaned and "محجوب" not in cleaned:
+        flags.append("review_caveat_appended")
+        cleaned += (
+            f"\n\n> **تذكير الضوابط**: التوصية التنفيذية محجوبة لحين المراجعة الزراعية المختصة (`{status}`)."
+        )
+
+    return cleaned, flags
+
+
+def generate_deterministic_fallback(
+    question: str,
+    context: dict[str, Any],
+    lang: Literal["en", "ar"],
+    audience: Literal["farmer", "expert"] = "expert",
+) -> str:
+    """Deterministic bilingual explanation template when LLM credentials or network are unavailable."""
+    q = question.lower()
+    farm = context["farm_profile"]
+    weather = context["weather_and_et0"]
+    crop = context["crop_water_demand"] or {}
+    sal_in = context.get("salinity_input_screening") or {}
+    s0 = context["baseline_s0"]
+    s0_risk = s0.get("risk") or {}
+    comps = context["candidate_comparisons"]
+    gating = context["recommendation_gating"]
+    registry = context["thresholds_registry"]
+
+    origin_label = farm.get("origin", "synthetic_demonstration")
+    et0_val = weather.get("et0_mm_per_day")
+    et0_orig = weather.get("weather_provenance")
+    kc_val = weather.get("kc")
+    etc_mm = crop.get("etc_mm_per_day")
+    net_mm = crop.get("net_depth_mm_per_day")
+    gross_l = crop.get("gross_volume_l_per_day")
+    trees = farm.get("tree_count")
+    per_palm_demand = (gross_l / trees) if (gross_l is not None and trees) else None
+
+    b_liters = s0.get("daily_liters")
+    b_ece = s0_risk.get("ece_projected_ds_m")
+    b_lf = s0_risk.get("lf")
+    b_raw_lvl = s0_risk.get("level", "insufficient_evidence")
+    b_lvl = b_raw_lvl.value if hasattr(b_raw_lvl, "value") else str(b_raw_lvl)
+
+    status = gating.get("recommendation_status")
+    best_feas = gating.get("best_feasible_alternative")
+    actionable = gating.get("actionable_recommendation")
+    unverified_keys = [k for k, v in registry.items() if not v.get("verified")]
+
+    if audience == "farmer":
+        is_demo = origin_label == "synthetic_demonstration"
+        if lang == "ar":
+            origin_ar = "بيانات محاكاة تجريبية وليست قياسات حقلية" if is_demo else "بيانات مزرعة مدخلة من المستخدم"
+            palm_ar = f" (حوالي **{per_palm_demand:,.0f} لتر لكل نخلة يومياً** لـ {trees} نخلة)" if per_palm_demand is not None else ""
+            if status == "actionable" and actionable:
+                guide_ar = (
+                    f"**الإرشاد الحالي**: يوضح النموذج خياراً منخفض المخاطر بحوالي **{actionable['daily_liters']:,.0f} لتر يومياً** "
+                    f"للمساعدة على تقليل تراكم الأملاح مقارنة بالري الحالي."
+                )
+            elif status == "feasible_requires_review" and best_feas:
+                guide_ar = (
+                    f"**الإرشاد الحالي**: تم **حجب التوصية المباشرة** لحين مراجعة مهندس زراعي. "
+                    f"يظهر النموذج احتمال استخدام حوالي **{best_feas['daily_liters']:,.0f} لتر يومياً**، "
+                    f"لكن خفض المياه دون فحص ميداني للتربة قد يرفع الملوحة حول الجذور."
+                )
+            else:
+                guide_ar = (
+                    "**الإرشاد الحالي**: تم **حجب التوصية المباشرة** لعدم توفر خيار آمن منخفض المخاطر أو لنقص القياسات؛ "
+                    "يرجى استشارة مهندس زراعي مختص قبل تعديل كمية الري."
+                )
+            salt_map_ar = {"low": "منخفضة", "moderate": "متوسطة (تحتاج متابعة)", "high": "مرتفعة (تحتاج مراجعة خبير)", "insufficient_evidence": "غير مكتملة"}
+            return "\n\n".join(
+                [
+                    f"**ملخص مبسط لمزرعتك** *(الوضع غير المتصل — {origin_ar})*",
+                    f"- **احتياج النخيل اليومي المقدر**: نحو **{gross_l:,.0f} لتر يومياً** للمزرعة{palm_ar}، مقارنة بالري الحالي **{b_liters:,.0f} لتر يومياً**.",
+                    f"- **حالة الملوحة**: مستوى مخاطر الملوحة المقدر للري الحالي هو **{salt_map_ar.get(b_lvl, b_lvl)}**. لا يمكن استبدال فحص ملوحة التربة بملوحة مياه الري وحدها.",
+                    f"- {guide_ar}",
+                    "> **تنبيه مهم**: هذه الأرقام تقديرات نموذجية إرشادية وليست وفورات مياه ميدانية مثبتة أو قياسات حقلية.",
+                ]
+            )
+        origin_en = "demo simulation data, not real field measurements" if is_demo else "user-entered farm data"
+        palm_en = f" (about **{per_palm_demand:,.0f} litres per palm per day** across {trees} palms)" if per_palm_demand is not None else ""
+        if status == "actionable" and actionable:
+            guide_en = (
+                f"**Current guidance**: The model identifies a low-risk option at about **{actionable['daily_liters']:,.0f} litres/day** "
+                f"that reduces modeled salt risk compared with your current watering."
+            )
+        elif status == "feasible_requires_review" and best_feas:
+            guide_en = (
+                f"**Current guidance**: An automatic recommendation is **withheld pending review by an agricultural specialist**. "
+                f"The model shows a possible option around **{best_feas['daily_liters']:,.0f} litres/day**, "
+                f"but cutting water without checking real soil salt can raise salt around palm roots."
+            )
+        else:
+            guide_en = (
+                "**Current guidance**: An automatic recommendation is **withheld** because no low-risk option is confirmed "
+                "or required salt readings are missing. Please consult an agricultural specialist before changing irrigation."
+            )
+        salt_map_en = {
+            "low": "Low risk",
+            "moderate": "Moderate risk (monitor closely)",
+            "high": "High risk (specialist review needed)",
+            "insufficient_evidence": "Missing data",
+        }
+        return "\n\n".join(
+            [
+                f"**Plain-Language Farm Summary** *(Offline mode — {origin_en})*",
+                f"- **Estimated daily palm water need**: About **{gross_l:,.0f} litres/day** for the farm{palm_en}, compared with current watering of **{b_liters:,.0f} litres/day**.",
+                f"- **Salt status**: Modeled salt risk for your current watering is **{salt_map_en.get(b_lvl, b_lvl)}**. Water salt readings cannot replace laboratory soil salt checks.",
+                f"- {guide_en}",
+                "> **Important note**: These numbers are modeled advisory estimates, not verified field water savings or real sensor measurements.",
+            ]
+        )
+
+    # Topic detection (EN + AR keywords)
+    is_salinity = any(w in q for w in ("salin", "salt", "ec", "ece", "ecw", "bulk", "leach", "ملوح", "ملح", "غسل"))
+    is_water = any(w in q for w in ("demand", "et0", "etc", "water", "kc", "palm", "rain", "احتياج", "مياه", "بخر", "نخل", "مطر"))
+    is_conserve = any(w in q for w in ("sav", "conserv", "optim", "frontier", "reduc", "s0", "s1", "s2", "توفير", "ترشيد", "حفظ", "منحنى", "مقايض"))
+    is_science = any(w in q for w in ("assum", "limit", "ref", "fao", "model", "valid", "افتراض", "حدود", "مرجع", "نموذج", "معادل"))
+
+    if lang == "ar":
+        sections: list[str] = [
+            f"**الوضع غير المتصل (تفسير حتمي مؤسس على المحرك العلمي)** — مصدر الملف: `{origin_label}`، مصدر البخر المرجعي `ET₀`: `{et0_orig}`."
+        ]
+        if is_water or not (is_salinity or is_conserve or is_science):
+            palm_str = f" ({per_palm_demand:,.1f} لتر/نخلة/يوم لعدد {trees} نخلة)" if per_palm_demand is not None else ""
+            sections.append(
+                f"- **الاحتياج المائي للمحصول (محسوب وفق FAO-56)**: عند `ET₀ = {et0_val} مم/يوم` ومعامل `Kc = {kc_val}`، يبلغ البخر-نتح `ETc = {etc_mm:.2f} مم/يوم` والعمق الصافي `{net_mm:.2f} مم/يوم`، ما يعادل حجماً إجمالياً `{gross_l:,.0f} لتر/يوم`{palm_str} بكفاءة مفترضة `{farm.get('efficiency_percent')}%`."
+            )
+        if is_salinity or not (is_water or is_conserve or is_science):
+            b_str = (
+                f"`ECe_ss = {b_ece:.2f} dS/m` عند نسبة غسل `LF = {b_lf:.1%}` (المستوى: `{b_lvl}`)"
+                if b_ece is not None and b_lf is not None
+                else f"غير متاحة أو صفر صرف (`{b_lvl}`)"
+            )
+            sal_kind = sal_in.get("kind", "غير محدد")
+            sal_val = sal_in.get("value_ds_m", "—")
+            sections.append(
+                f"- **تحليل الملوحة وفصل القياسات**: المدخل النشط هو `{sal_kind}` بقيمة `{sal_val} dS/m` (ولا يُخلط بين `ECw` و`ECe` و`EC_bulk`). ملوحة المرجع المقدرة (`S0`، قواعد نمذجة): {b_str}."
+            )
+        if is_conserve or not (is_water or is_science):
+            comp_bits = []
+            for c in comps:
+                r = c.get("risk") or {}
+                ece_c = r.get("ece_projected_ds_m")
+                ece_txt = f"{ece_c:.2f} dS/m" if ece_c is not None else "غير محددة"
+                r_lvl_raw = r.get("level")
+                r_lvl = r_lvl_raw.value if hasattr(r_lvl_raw, "value") else str(r_lvl_raw)
+                comp_bits.append(
+                    f"`{c['candidate_id']}`: {c['daily_liters_candidate']:,.0f} لتر/يوم (ECe مقدرة: {ece_txt}، مخاطر: `{r_lvl}`)"
+                )
+            if status == "actionable" and actionable:
+                gate_txt = f"التوصية التنفيذية المعتمدة: `{actionable['option_id']}` ({actionable['daily_liters']:,.0f} لتر/يوم، ECe مقدرة `{actionable['modeled_ece_ss']:.2f} dS/m`)."
+            elif status == "feasible_requires_review" and best_feas:
+                gate_txt = (
+                    f"التوصية التنفيذية **محجوبة** لحين المراجعة الزراعية. يوجد بديل نمذجة محتمل على منحنى المقايضة: "
+                    f"`{best_feas['option_id']}` ({best_feas['daily_liters']:,.0f} لتر/يوم، ملوحة مقدرة `{best_feas['modeled_ece_ss']:.2f} dS/m`)."
+                )
+            else:
+                gate_txt = "التوصية التنفيذية **محجوبة**: لا يوجد بديل منخفض المخاطر يحقق قيود الملوحة والاحتياج والأدلة."
+            sections.append(f"- **فرص الترشيد والمقايضة (مقارنات نمذجة وليست وفورات مثبتة)**: " + " | ".join(comp_bits) + f". {gate_txt}")
+        if is_science or not (is_water or is_salinity or is_conserve):
+            sections.append(
+                f"- **الافتراضات والحدود والمراجع المعتمدة**: يعتمد النموذج على حالة التوازن المستقر (`40-30-20-10` من FAO-29 الجدول 3) ومعامل `Kc` أحادي (FAO-56)، مع بقاء الصرف الفعلي غير مقاس. الثوابت المحلية غير المعايرة: `{', '.join(unverified_keys)}`. المراجع: FAO-56، FAO-29 Rev. 1 (الجدولان 3 و4)، Maas & Hoffman (1977)، Rhoades (1974)، Hargreaves & Samani (1985)."
+            )
+        sections.append(
+            "> **ملاحظة إرشادية**: جميع الأرقام المشتقة هي مخرجات نمذجة أو محاكاة (`synthetic` / `modeled`) وليست قياسات حقلية أو وفورات مياه موثقة."
+        )
+        return "\n\n".join(sections)
+
+    # English deterministic response
+    sections_en: list[str] = [
+        f"**Offline Deterministic Summary (Grounded Engine Output)** — Profile origin: `{origin_label}`; ET₀ source: `{et0_orig}`."
+    ]
+    if is_water or not (is_salinity or is_conserve or is_science):
+        palm_str = f" ({per_palm_demand:,.1f} L/palm/day across {trees} palms)" if per_palm_demand is not None else ""
+        sections_en.append(
+            f"- **Crop Water Demand (Calculated via FAO-56)**: With `ET₀ = {et0_val} mm/day` and user-supplied `Kc = {kc_val}`, `ETc = {etc_mm:.2f} mm/day` and net depth = `{net_mm:.2f} mm/day`, giving crop-only gross demand of `{gross_l:,.0f} L/day`{palm_str} at `{farm.get('efficiency_percent')}%` assumed efficiency."
+        )
+    if is_salinity or not (is_water or is_conserve or is_science):
+        b_str = (
+            f"`ECe_ss = {b_ece:.2f} dS/m` at `LF = {b_lf:.1%}` (risk: `{b_lvl}`)"
+            if b_ece is not None and b_lf is not None
+            else f"unavailable or zero drainage (`{b_lvl}`)"
+        )
+        sal_kind = sal_in.get("kind", "none")
+        sal_val = sal_in.get("value_ds_m", "—")
+        sections_en.append(
+            f"- **Salinity & Strict EC Separation**: Active reading is `{sal_kind}` = `{sal_val} dS/m` (`ECw`, `ECe`, and raw `EC_bulk` are never interchanged). Modeled baseline (`S0`, steady-state rule) at `{b_liters:,.0f} L/day`: {b_str}."
+        )
+    if is_conserve or not (is_water or is_science):
+        comp_bits_en = []
+        for c in comps:
+            r = c.get("risk") or {}
+            ece_c = r.get("ece_projected_ds_m")
+            ece_txt = f"{ece_c:.2f} dS/m" if ece_c is not None else "undefined"
+            r_lvl_raw = r.get("level")
+            r_lvl = r_lvl_raw.value if hasattr(r_lvl_raw, "value") else str(r_lvl_raw)
+            comp_bits_en.append(
+                f"`{c['candidate_id']}`: {c['daily_liters_candidate']:,.0f} L/day (modeled ECe: {ece_txt}, risk: `{r_lvl}`)"
+            )
+        if status == "actionable" and actionable:
+            gate_txt_en = f"Actionable low-risk option: `{actionable['option_id']}` ({actionable['daily_liters']:,.0f} L/day, modeled `ECe = {actionable['modeled_ece_ss']:.2f} dS/m`)."
+        elif status == "feasible_requires_review" and best_feas:
+            gate_txt_en = (
+                f"Actionable recommendation is **withheld pending agronomic review**. Potentially feasible frontier alternative: "
+                f"`{best_feas['option_id']}` ({best_feas['daily_liters']:,.0f} L/day, modeled `ECe = {best_feas['modeled_ece_ss']:.2f} dS/m`)."
+            )
+        else:
+            gate_txt_en = "Actionable recommendation is **withheld**: no candidate or frontier point satisfies low-risk salinity, crop demand, and evidence constraints."
+        sections_en.append(
+            "- **Conservation & Trade-Off Analysis (Modeled Deltas, Not Verified Field Savings)**: "
+            + " | ".join(comp_bits_en)
+            + f". {gate_txt_en}"
+        )
+    if is_science or not (is_water or is_salinity or is_conserve):
+        sections_en.append(
+            f"- **Scientific Assumptions, Limitations & References**: Steady-state root-zone salinity uses the FAO-29 Table 3 `40-30-20-10` extraction profile; actual subsurface drainage and transient salt storage are unmeasured. Unverified local defaults: `{', '.join(unverified_keys)}`. Approved references: FAO-56, FAO-29 Rev. 1 (Tables 3 & 4), Maas & Hoffman (1977), Rhoades (1974), Hargreaves & Samani (1985), Al-Muaini et al. (2019)."
+        )
+    sections_en.append(
+        "> **Advisory Note**: Modeled differences are scenario comparisons, not verified water savings. Synthetic/modeled figures must not be treated as field measurements."
+    )
+    return "\n\n".join(sections_en)
+
+
+def run_copilot_chat(
+    question: str,
+    lang: Literal["en", "ar"],
+    analysis_inputs: dict[str, Any],
+    analysis_result: dict[str, Any],
+    settings: Settings,
+    history: list[dict[str, str]] | None = None,
+    farm_profile: dict[str, Any] | None = None,
+    weather_meta: dict[str, Any] | None = None,
+    offline_only: bool = False,
+    client_key: str = "local",
+    provider_override: LLMProvider | None = None,
+    http_client: httpx.Client | None = None,
+    audience: Literal["farmer", "expert"] = "expert",
+) -> dict[str, Any]:
+    """
+    Execute a grounded Copilot turn with rate limiting, context bounds,
+    post-generation guardrails, and graceful offline deterministic fallback.
+    """
+    limiter = get_rate_limiter(settings.llm_rate_limit_rpm)
+    limiter.check_and_consume(client_key)
+
+    bounded_history = (history or [])[-settings.llm_max_history_turns :]
+    context = build_grounded_context(
+        analysis_inputs=analysis_inputs,
+        analysis_result=analysis_result,
+        farm_profile=farm_profile,
+        weather_meta=weather_meta,
+        max_chars=settings.llm_max_context_chars,
+    )
+
+    provider = None if offline_only else (provider_override or build_provider(settings, client=http_client))
+    secret_key = settings.resolve_gemini_api_key()
+
+    if provider is None:
+        reason = "offline_only_requested" if offline_only else "missing_api_credentials"
+        reply = generate_deterministic_fallback(question, context, lang, audience=audience)
+        return {
+            "reply": reply,
+            "lang": lang,
+            "audience": audience,
+            "provider": settings.llm_provider,
+            "model": None,
+            "mode_used": "offline_deterministic_fallback",
+            "fallback_reason": reason,
+            "guardrail_flags": [],
+            "recommendation_status": context["recommendation_gating"]["recommendation_status"],
+            "grounded_sources": context["approved_references"],
+            "advisory_only": True,
+        }
+
+    system_prompt = build_system_prompt(lang, context, audience=audience)
+    try:
+        raw_reply = provider.generate(
+            system_prompt=system_prompt,
+            user_prompt=question,
+            history=bounded_history,
+            timeout_s=settings.llm_timeout_seconds,
+        )
+        guarded_reply, flags = apply_response_guardrails(
+            raw_reply,
+            context=context,
+            lang=lang,
+            secret_to_scrub=secret_key,
+        )
+        return {
+            "reply": guarded_reply,
+            "lang": lang,
+            "audience": audience,
+            "provider": getattr(provider, "name", settings.llm_provider),
+            "model": getattr(provider, "model", settings.gemini_model),
+            "mode_used": "llm",
+            "fallback_reason": None,
+            "guardrail_flags": flags,
+            "recommendation_status": context["recommendation_gating"]["recommendation_status"],
+            "grounded_sources": context["approved_references"],
+            "advisory_only": True,
+        }
+    except CopilotError as exc:
+        fallback_reply = generate_deterministic_fallback(question, context, lang, audience=audience)
+        return {
+            "reply": fallback_reply,
+            "lang": lang,
+            "audience": audience,
+            "provider": getattr(provider, "name", settings.llm_provider),
+            "model": getattr(provider, "model", settings.gemini_model),
+            "mode_used": "offline_deterministic_fallback",
+            "fallback_reason": str(exc),
+            "guardrail_flags": ["llm_unavailable_fallback"],
+            "recommendation_status": context["recommendation_gating"]["recommendation_status"],
+            "grounded_sources": context["approved_references"],
+            "advisory_only": True,
+        }

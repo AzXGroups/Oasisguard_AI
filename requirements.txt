@@ -1,0 +1,5 @@
+-r backend/requirements.txt
+streamlit>=1.40
+plotly>=5.24
+PyYAML>=6
+requests>=2.32

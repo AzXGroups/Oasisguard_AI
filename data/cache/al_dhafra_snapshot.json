@@ -1,0 +1,44 @@
+{
+  "23.65:53.71": {
+    "cached_at": "2026-12-12T14:33:40.699172+00:00",
+    "data": {
+      "source": "open-meteo",
+      "source_kind": "weather_model",
+      "provenance": "open_meteo_api",
+      "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)",
+      "latitude": 23.655535,
+      "longitude": 53.734177,
+      "timezone": "Asia/Dubai",
+      "days": [
+        {
+          "date": "2026-12-12",
+          "et0_fao_evapotranspiration_mm": 3.77,
+          "precipitation_sum_mm": 0.0,
+          "temperature_2m_max_c": 23.7,
+          "temperature_2m_min_c": 14.5
+        },
+        {
+          "date": "2026-12-13",
+          "et0_fao_evapotranspiration_mm": 3.51,
+          "precipitation_sum_mm": 0.0,
+          "temperature_2m_max_c": 24.7,
+          "temperature_2m_min_c": 16.2
+        },
+        {
+          "date": "2026-12-14",
+          "et0_fao_evapotranspiration_mm": 3.14,
+          "precipitation_sum_mm": 0.0,
+          "temperature_2m_max_c": 25.0,
+          "temperature_2m_min_c": 13.5
+        }
+      ],
+      "notes": [
+        "et0_fao_evapotranspiration_mm is FAO reference evapotranspiration from the Open-Meteo weather model. It is not a lysimeter or on-farm measurement.",
+        "precipitation_sum_mm is model precipitation. It is not effective rainfall and is not subtracted from crop demand unless you enter an effective-rainfall value yourself.",
+        "These values are not a trained crop forecast and are not labeled as predictions from OasisGuard."
+      ],
+      "fallback_used": false,
+      "fetched_at": "2026-12-12T14:33:40.696041+00:00"
+    }
+  }
+}

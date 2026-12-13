@@ -1,7 +1,9 @@
-# OasisGuard AI
+# OasisGuard AI (v0.7.1)
 
 **Salinity-Aware Irrigation Decision Support for Date Palm Farms in Al Dhafra**  
 *Tatweer Hackathon 2026 (Edition 2) — Environment Track*
+
+> **Advisory Decision-Support Only**: OasisGuard AI does not perform autonomous valve actuation, does not deploy trained ML forecasts (`predictions_served = false`), and does not claim verified field water savings.
 
 ---
 
@@ -13,11 +15,54 @@ Date palm (*Phoenix dactylifera* L.) cultivation in Liwa and Al Dhafra relies on
 
 > **Core Research Question**: *Can a transparent, low-cost application combine water-demand estimates and salinity observations to give growers more useful irrigation decisions than a fixed daily schedule, without increasing modeled salt risk?*
 
-### Key Capabilities (Planned MVP)
-1. **Locally Configurable Water Demand (`FAO-56`)**: Computes `ETc = Kc × ET0` (reported **per farm** and **per palm**), supporting Open-Meteo `et0_fao_evapotranspiration`, FAO-56 Eq. 62 arid-climate `Kc` adjustment, and an offline Hargreaves–Samani (`0.408 × Ra`) fallback.
-2. **Strict Salinity Metric Separation**: Explicitly distinguishes irrigation water conductivity (`ECw`), laboratory saturated-paste extract (`ECe`), and bulk soil sensor readings (`EC_bulk`), with $25^\circ\text{C}$ temperature standardization (Sheets & Hendrickx, 1995) and dielectric sensor validity checks (Hilhorst, 2000).
-3. **Conservative Leaching & Drainage Checks (`FAO-29` / `FAO-61`)**: Compares grower fixed baseline (`S0`), pure ET-matched (`S1`), and salinity-aware (`S2`) schedules along an interactive water–salinity frontier, incorporating hyper-saline feasibility guards and poor-drainage waterlogging caps.
-4. **Honest Conditional ML & Traceability**: Gates supervised forecasting strictly on audited longitudinal `ECe` time series (benchmarked against naive persistence under chronological/farm-grouped block splits), badges all data provenance, and exports SHA-256 hash-stamped bilingual (`en` / `ar`) rationale reports.
+---
+
+## Implemented Platform — OasisGuard AI v0.7.1
+
+Built on a **FastAPI + SQLite** backend and a bilingual (**English / Arabic RTL**) **Streamlit** frontend with two synchronized workspaces sharing the exact same deterministic scientific engine and guardrails:
+
+1. **Dual Workspaces (`Workspace` selector)**:
+   - **Farm Dashboard** (`لوحة المزرعة`, default): 5 streamlined, mobile-friendly pages (**Home**, **My Farm**, **Water & Soil**, **AI Assistant**, **Reports**) with a 5-step guided onboarding flow, clearly labeled Demo Farm, and 3 synthetic scenarios.
+   - **Advanced Analytics** (`التحليلات المتقدمة`): 7 scientific pages (**Overview**, **Farm configuration**, **Water intelligence**, **Salinity intelligence**, **Optimization lab**, **Scientific evidence**, **OasisGuard Copilot**).
+2. **Verified FAO-56 / FAO-29 Screening Engine**:
+   - Computes `ETc = Kc × ET0` (per farm & per palm) using live Open-Meteo `ET0` (CC BY 4.0) with bundled disk cache and offline Hargreaves–Samani fallback.
+   - Enforces strict separation of `ECw`, saturated-paste `ECe`, and raw `EC_bulk`, with 25°C temperature correction (`EC25`).
+   - Evaluates the full `LF = 0.05..0.45` water–salinity trade-off frontier alongside `S0` (baseline modeled salinity), `S1`, and `S2`, strictly withholding unsafe recommendations and respecting `expert_review_required`.
+3. **OasisGuard Copilot (Bilingual EN/AR)**:
+   - Grounded Google Gemini assistant (`gemini-2.5-flash`) with deterministic offline fallback when no API key is configured or the network is unavailable.
+   - Enforces rate limiting, hallucination guardrails, and audience-tailored explanations (`farmer` / `expert`).
+4. **Traceable Reports & Cloud Demo Readiness**:
+   - Exports SHA-256 hash-stamped and `v0.7.1` version-stamped HTML, Markdown, JSON, and CSV reports.
+   - Includes Linux Docker / Docker Compose / Render Blueprint (`render.yaml`) deployment configs with private backend networking, server-to-server token auth (`OASISGUARD_INTERNAL_API_TOKEN`), and per-session farm isolation (`OASISGUARD_PUBLIC_DEMO_MODE=true`).
+
+### Quick Start (Local Windows PowerShell)
+1. Optional: copy [.env.example](.env.example) to `.env` or `backend/.env` (both gitignored) and add `OASISGUARD_GEMINI_API_KEY` for live Gemini Copilot. Without a key, Copilot runs cleanly in deterministic offline mode.
+2. Launch both services:
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\launch.ps1 -StopExisting
+```
+- **Streamlit Dashboard**: `http://127.0.0.1:8501`
+- **FastAPI Backend & Docs**: `http://127.0.0.1:8000/docs`
+
+### Cloud Demonstration Deployment (Linux / Render / Docker)
+See [DEPLOYMENT.md](DEPLOYMENT.md) for exact free/low-cost cloud deployment steps using [Dockerfile](Dockerfile), [render.yaml](render.yaml), or [docker-compose.yml](docker-compose.yml).
+
+### Automated Tests (**89 / 89 passing**)
+```powershell
+$env:PYTHONPATH = "src;backend"
+python -m pytest -v tests backend/tests
+```
+All **89 automated tests** (scientific validation, FAO-29/56 benchmarks, frontier & guardrail gating, API/SQLite CRUD, Copilot fallbacks, stability, Farm Dashboard, Ask Copilot navigation, and cloud security/tester isolation) pass. See [TEST_REPORT.md](TEST_REPORT.md).
+
+### Software Documentation & Milestone 3 Evidence
+- [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md) — FAO-56 / FAO-29 verification, hand-calculated benchmarks, assumptions, and limitations
+- [TEST_REPORT.md](TEST_REPORT.md) — Automated pytest suite (89 tests) and Windows Playwright UI verification results
+- [DEPLOYMENT.md](DEPLOYMENT.md) — Secure Linux cloud demonstration deployment guide (Render, Docker, Docker Compose)
+- [DEMO_GUIDE.md](DEMO_GUIDE.md) — Reproducible Farm Dashboard & Advanced Analytics demonstration workflow
+- [CHANGELOG.md](CHANGELOG.md) — Full version history through `v0.7.1`
+- [docs/milestone_readiness_report.md](docs/milestone_readiness_report.md) — December 15 Milestone 3 readiness checklist
+- [docs/usability_test_script.md](docs/usability_test_script.md), [docs/usability_feedback_form.md](docs/usability_feedback_form.md), [docs/usability_results_template.md](docs/usability_results_template.md) — Blank usability testing kit for external sessions
 
 ---
 
@@ -45,8 +90,20 @@ All peer-reviewed scientific verification (23 academic & institutional sources w
 
 ```text
 Oasisguard_AI/
-├── README.md                                               # Project overview & team index
-└── badr/                                                   # Badr: Scientific research, models & agent plan
+├── README.md                                               # Unified project overview, software guide & team index
+├── app.py                                                  # Bilingual Streamlit frontend (Farm Dashboard & Advanced Analytics)
+├── backend/                                                # FastAPI + SQLite backend, Copilot service, weather & API tests
+├── src/oasisguard/                                         # Core deterministic FAO-56/29 science, frontier, i18n & reports
+├── config/thresholds.yaml                                  # Cited agronomic parameter & threshold registry
+├── data/cache/al_dhafra_snapshot.json                      # Bundled offline weather fallback cache (no private data)
+├── tests/                                                  # Core scientific, frontier, stability & Farm Dashboard tests
+├── scripts/                                                # Linux cloud startup scripts (start_cloud.sh, start_backend.sh, start_frontend.sh)
+├── Dockerfile · Dockerfile.backend · Dockerfile.frontend   # Linux container definitions
+├── docker-compose.yml · render.yaml · .env.example         # Cloud deployment blueprints & credential-free env template
+├── DEPLOYMENT.md · DEMO_GUIDE.md · TEST_REPORT.md          # Deployment, demo & verification documentation
+├── SCIENTIFIC_VALIDATION.md · CHANGELOG.md                 # Scientific validation report & release history
+├── docs/                                                   # Milestone 3 readiness report, usability kit & UI screenshots
+└── badr/                                                   # Badr: Scientific research, models & v3.0.1 agent plan
     ├── README.md                                           # Validated key-points summary & reproduction guide
     ├── docs/
     │   ├── OasisGuard_AI_Scientific_Research_Dossier.pdf   # 9-page typeset research & validation PDF

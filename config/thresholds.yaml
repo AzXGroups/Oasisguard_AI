@@ -1,0 +1,82 @@
+# OasisGuard AI - Centralized Threshold Registry
+# Values verified against FAO-29 Rev. 1 (Ayers & Westcot, 1985), FAO-56 (Allen et al., 1998),
+# and Maas & Hoffman (1977) for Date Palm (Phoenix dactylifera).
+# Local operational defaults remain marked verified: false pending site calibration.
+
+thresholds:
+  - key: ece_t
+    value: 4.0
+    unit: dS/m
+    source_ref: "FAO-29 Rev. 1 (Ayers & Westcot, 1985), Table 4"
+    verified: true
+    note: "Soil saturation-extract ECe threshold for 100% relative yield potential in date palm."
+
+  - key: ece_90
+    value: 6.8
+    unit: dS/m
+    source_ref: "FAO-29 Rev. 1 (Ayers & Westcot, 1985), Table 4"
+    verified: true
+    note: "Soil saturation-extract ECe threshold for 90% relative yield potential in date palm."
+
+  - key: ece_75
+    value: 10.9
+    unit: dS/m
+    source_ref: "FAO-29 Rev. 1 (Ayers & Westcot, 1985), Table 4"
+    verified: true
+    note: "Soil saturation-extract ECe threshold for 75% relative yield potential in date palm."
+
+  - key: ece_50
+    value: 17.9
+    unit: dS/m
+    source_ref: "FAO-29 Rev. 1 (Ayers & Westcot, 1985), Table 4"
+    verified: true
+    note: "Soil saturation-extract ECe threshold for 50% relative yield potential in date palm."
+
+  - key: ece_max
+    value: 32.0
+    unit: dS/m
+    source_ref: "FAO-29 Rev. 1 (Ayers & Westcot, 1985), Table 4"
+    verified: true
+    note: "Maximum tolerable root-zone ECe at 0% relative yield potential (extrapolated)."
+
+  - key: ecw_threshold
+    value: 2.7
+    unit: dS/m
+    source_ref: "FAO-29 Rev. 1 (Ayers & Westcot, 1985), Table 4"
+    verified: true
+    note: "Maximum irrigation-water ECw for 100% yield potential assuming ~15-20% leaching fraction."
+
+  - key: salt_slope_b
+    value: 3.6
+    unit: "%/dS/m"
+    source_ref: "Maas & Hoffman (1977); FAO-29 Rev. 1 (1985), Table 4"
+    verified: true
+    note: "Yield reduction slope per dS/m above ECe_t (displayed as context only, never as a prediction)."
+
+  - key: effective_rain_threshold
+    value: 5.0
+    unit: mm
+    source_ref: "Local screening assumption (Al Dhafra)"
+    verified: false
+    note: "Minimum daily rainfall to treat as effective without site runoff/infiltration calibration."
+
+  - key: default_application_efficiency
+    value: 80.0
+    unit: "%"
+    source_ref: "General drip irrigation screening default"
+    verified: false
+    note: "Default application efficiency when distribution uniformity has not been measured."
+
+  - key: recency_window_days
+    value: 30
+    unit: days
+    source_ref: "Screening policy decision"
+    verified: false
+    note: "Maximum age of an ECe measurement considered recent enough for screening."
+
+  - key: ece_trend_limit_ds_m
+    value: 0.5
+    unit: dS/m
+    source_ref: "Screening policy decision"
+    verified: false
+    note: "Minimum net increase across >=3 recent compatible ECe readings to flag a rising salinity trend."
