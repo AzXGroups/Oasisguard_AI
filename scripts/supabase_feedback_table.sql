@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS public.feedback_submissions (
     task_completion TEXT NOT NULL,
     clarity_of_results INTEGER NOT NULL CHECK (clarity_of_results BETWEEN 1 AND 5),
     assistant_quality INTEGER CHECK (assistant_quality IS NULL OR assistant_quality BETWEEN 1 AND 5),
+    what_was_useful TEXT NOT NULL DEFAULT '',
+    no_issues_encountered BOOLEAN NOT NULL DEFAULT FALSE,
     encountered_issues TEXT NOT NULL DEFAULT '',
     improvement_suggestions TEXT NOT NULL DEFAULT '',
     workspace TEXT NOT NULL,

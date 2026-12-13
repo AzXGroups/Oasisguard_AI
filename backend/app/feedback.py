@@ -43,6 +43,8 @@ class SqliteFeedbackRepository:
                 task_completion TEXT NOT NULL,
                 clarity_of_results INTEGER NOT NULL,
                 assistant_quality INTEGER,
+                what_was_useful TEXT NOT NULL DEFAULT '',
+                no_issues_encountered INTEGER NOT NULL DEFAULT 0,
                 encountered_issues TEXT NOT NULL DEFAULT '',
                 improvement_suggestions TEXT NOT NULL DEFAULT '',
                 workspace TEXT NOT NULL,
@@ -51,6 +53,16 @@ class SqliteFeedbackRepository:
             )
             """
         )
+        existing = {
+            row["name"]
+            for row in self._connection.execute("PRAGMA table_info(feedback_submissions)").fetchall()
+        }
+        for col, col_def in (
+            ("what_was_useful", "TEXT NOT NULL DEFAULT ''"),
+            ("no_issues_encountered", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if col not in existing:
+                self._connection.execute(f"ALTER TABLE feedback_submissions ADD COLUMN {col} {col_def}")
         self._connection.commit()
 
     def create_submission(
@@ -66,9 +78,10 @@ class SqliteFeedbackRepository:
             INSERT INTO feedback_submissions (
                 id, submitted_at, app_version, participant_role, device_type,
                 ease_of_use, task_completion, clarity_of_results, assistant_quality,
+                what_was_useful, no_issues_encountered,
                 encountered_issues, improvement_suggestions, workspace, lang,
                 forwarded_to_external
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 sub_id,
@@ -80,6 +93,8 @@ class SqliteFeedbackRepository:
                 payload.task_completion,
                 payload.clarity_of_results,
                 payload.assistant_quality,
+                payload.what_was_useful.strip(),
+                int(payload.no_issues_encountered),
                 payload.encountered_issues.strip(),
                 payload.improvement_suggestions.strip(),
                 payload.workspace,
@@ -112,6 +127,8 @@ class SqliteFeedbackRepository:
                     if row["assistant_quality"] is not None
                     else None
                 ),
+                "what_was_useful": row["what_was_useful"] if "what_was_useful" in row.keys() else "",
+                "no_issues_encountered": bool(row["no_issues_encountered"]) if "no_issues_encountered" in row.keys() else False,
                 "encountered_issues": row["encountered_issues"],
                 "improvement_suggestions": row["improvement_suggestions"],
                 "workspace": row["workspace"],
@@ -150,6 +167,8 @@ def insert_feedback_to_supabase(
         "task_completion": payload.task_completion,
         "clarity_of_results": payload.clarity_of_results,
         "assistant_quality": payload.assistant_quality,
+        "what_was_useful": payload.what_was_useful.strip(),
+        "no_issues_encountered": payload.no_issues_encountered,
         "encountered_issues": payload.encountered_issues.strip(),
         "improvement_suggestions": payload.improvement_suggestions.strip(),
         "workspace": payload.workspace,
@@ -212,6 +231,8 @@ def fetch_feedback_from_supabase(
                     if r.get("assistant_quality") is not None
                     else None
                 ),
+                "what_was_useful": str(r.get("what_was_useful") or ""),
+                "no_issues_encountered": bool(r.get("no_issues_encountered", False)),
                 "encountered_issues": str(r.get("encountered_issues") or ""),
                 "improvement_suggestions": str(r.get("improvement_suggestions") or ""),
                 "workspace": str(r.get("workspace", "Farm Dashboard")),
@@ -248,6 +269,8 @@ def forward_feedback_to_webhook(
         "task_completion": payload.task_completion,
         "clarity_of_results": payload.clarity_of_results,
         "assistant_quality": payload.assistant_quality,
+        "what_was_useful": payload.what_was_useful.strip(),
+        "no_issues_encountered": payload.no_issues_encountered,
         "encountered_issues": payload.encountered_issues.strip(),
         "improvement_suggestions": payload.improvement_suggestions.strip(),
         "workspace": payload.workspace,
@@ -290,6 +313,8 @@ def build_anonymized_feedback_summary(rows: list[dict[str, Any]]) -> dict[str, A
             "task_completion": r["task_completion"],
             "clarity_of_results": r["clarity_of_results"],
             "assistant_quality": r["assistant_quality"],
+            "what_was_useful": r.get("what_was_useful", ""),
+            "no_issues_encountered": bool(r.get("no_issues_encountered", False)),
             "encountered_issues": r["encountered_issues"],
             "improvement_suggestions": r["improvement_suggestions"],
         }
@@ -337,6 +362,8 @@ def render_feedback_export(
             "task_completion",
             "clarity_of_results",
             "assistant_quality",
+            "what_was_useful",
+            "no_issues_encountered",
             "encountered_issues",
             "improvement_suggestions",
         ]
@@ -359,18 +386,19 @@ def render_feedback_export(
         "",
         "## Anonymized Participant Responses",
         "",
-        "| ID | Role | Device | Workspace | Lang | Ease (1-5) | Tasks | Clarity (1-5) | Assistant (1-5) | Issues | Suggestions |",
-        "| :--- | :--- | :--- | :--- | :---: | :---: | :--- | :---: | :---: | :--- | :--- |",
+        "| ID | Role | Device | Workspace | Lang | Ease (1-5) | Tasks | Clarity (1-5) | Assistant (1-5) | What Was Useful | Issues | Suggestions |",
+        "| :--- | :--- | :--- | :--- | :---: | :---: | :--- | :---: | :---: | :--- | :--- | :--- |",
     ]
     for r in summary.get("responses", []):
         aq = r["assistant_quality"] if r["assistant_quality"] is not None else "—"
-        issues = (r["encountered_issues"] or "—").replace("|", "/").replace("\n", " ")
+        useful = (r.get("what_was_useful") or "—").replace("|", "/").replace("\n", " ")
+        issues = (r["encountered_issues"] or ("No issues encountered" if r.get("no_issues_encountered") else "—")).replace("|", "/").replace("\n", " ")
         sugg = (r["improvement_suggestions"] or "—").replace("|", "/").replace("\n", " ")
         lines.append(
             f"| {r['participant_id']} | {r['participant_role']} | {r['device_type']} | {r['workspace']} | "
             f"{r['lang']} | {r['ease_of_use']} | {r['task_completion']} | {r['clarity_of_results']} | "
-            f"{aq} | {issues} | {sugg} |"
+            f"{aq} | {useful} | {issues} | {sugg} |"
         )
     if not summary.get("responses"):
-        lines.append("| — | No submissions recorded yet | — | — | — | — | — | — | — | — | — |")
+        lines.append("| — | No submissions recorded yet | — | — | — | — | — | — | — | — | — | — |")
     return "\n".join(lines).encode("utf-8"), "text/markdown; charset=utf-8"

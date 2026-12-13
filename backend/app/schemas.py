@@ -143,9 +143,29 @@ class AnonymousFeedbackCreate(BaseModel):
     ease_of_use: int = Field(ge=1, le=5)
     task_completion: Literal["all", "most", "some", "exploring"]
     clarity_of_results: int = Field(ge=1, le=5)
+    assistant_used: Literal["yes", "no"] = "no"
     assistant_quality: int | None = Field(default=None, ge=1, le=5)
+    what_was_useful: str = Field(min_length=5, max_length=1000)
+    no_issues_encountered: bool = False
     encountered_issues: str = Field(default="", max_length=1000)
     improvement_suggestions: str = Field(default="", max_length=1000)
     workspace: Literal["Farm Dashboard", "Advanced Analytics"] = "Farm Dashboard"
     lang: Literal["en", "ar"] = "en"
+
+    @model_validator(mode="after")
+    def validate_feedback_rules(self) -> "AnonymousFeedbackCreate":
+        self.what_was_useful = self.what_was_useful.strip()
+        if len(self.what_was_useful) < 5:
+            raise ValueError(
+                "Please provide a brief written response (at least 5 characters) describing what you learned or found useful."
+            )
+        if self.assistant_used == "yes" and self.assistant_quality is None:
+            raise ValueError("AI Assistant quality rating (1-5) is required when you tested the AI Assistant.")
+        if self.assistant_used == "no":
+            self.assistant_quality = None
+        self.encountered_issues = self.encountered_issues.strip()
+        if self.no_issues_encountered and not self.encountered_issues:
+            self.encountered_issues = "No issues encountered"
+        self.improvement_suggestions = self.improvement_suggestions.strip()
+        return self
 

@@ -1583,6 +1583,13 @@ with st.expander(tr("feedback.expander_title"), expanded=False):
             key="fb_ai_rating",
         )
 
+        fb_useful = st.text_area(
+            tr("feedback.useful_label"),
+            placeholder=tr("feedback.useful_placeholder"),
+            max_chars=1000,
+            key="fb_useful",
+        )
+        fb_no_issues = st.checkbox(tr("feedback.no_issues_label"), value=False, key="fb_no_issues")
         fb_issues = st.text_area(
             tr("feedback.issues_label"),
             placeholder=tr("feedback.issues_placeholder"),
@@ -1606,6 +1613,8 @@ with st.expander(tr("feedback.expander_title"), expanded=False):
             clarity_of_results=fb_clarity,
             assistant_used=fb_used_ai,
             assistant_quality=fb_ai_rating,
+            what_was_useful=fb_useful,
+            no_issues_encountered=fb_no_issues,
             encountered_issues=fb_issues,
             improvement_suggestions=fb_suggestions,
             workspace="Farm Dashboard" if ui_mode == "farmer" else "Advanced Analytics",

@@ -14,7 +14,7 @@ function doPost(e) {
     sheet.appendRow([
       "submitted_at", "app_version", "participant_role", "device_type",
       "workspace", "lang", "ease_of_use", "task_completion",
-      "clarity_of_results", "assistant_quality", "encountered_issues",
+      "clarity_of_results", "assistant_quality", "what_was_useful", "no_issues_encountered", "encountered_issues",
       "improvement_suggestions"
     ]);
   }
@@ -30,6 +30,8 @@ function doPost(e) {
     data.task_completion || "",
     data.clarity_of_results || "",
     data.assistant_quality === null || data.assistant_quality === undefined ? "" : data.assistant_quality,
+    data.what_was_useful || "",
+    data.no_issues_encountered ? "true" : "false",
     data.encountered_issues || "",
     data.improvement_suggestions || ""
   ]);

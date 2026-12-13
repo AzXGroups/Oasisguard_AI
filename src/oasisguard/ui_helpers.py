@@ -211,12 +211,14 @@ def validate_feedback_submission(
     clarity_of_results: int | None,
     assistant_used: str | None,
     assistant_quality: int | None,
+    what_was_useful: str,
+    no_issues_encountered: bool,
     encountered_issues: str,
     improvement_suggestions: str,
     workspace: str,
     lang: str,
 ) -> tuple[dict[str, Any] | None, list[str]]:
-    """Validate that the user explicitly selected all required feedback responses (no preselected defaults)."""
+    """Validate that the user explicitly selected all required feedback responses and wrote a brief takeaway."""
     missing: list[str] = []
     if not participant_role:
         missing.append("participant_role")
@@ -232,9 +234,16 @@ def validate_feedback_submission(
         missing.append("assistant_used")
     elif assistant_used == "yes" and assistant_quality not in {1, 2, 3, 4, 5}:
         missing.append("assistant_quality")
+    useful_clean = (what_was_useful or "").strip()
+    if len(useful_clean) < 5:
+        missing.append("what_was_useful")
 
     if missing:
         return None, missing
+
+    issues_clean = (encountered_issues or "").strip()
+    if no_issues_encountered and not issues_clean:
+        issues_clean = "No issues encountered"
 
     return {
         "participant_role": participant_role,
@@ -242,8 +251,11 @@ def validate_feedback_submission(
         "ease_of_use": int(ease_of_use),
         "task_completion": task_completion,
         "clarity_of_results": int(clarity_of_results),
+        "assistant_used": assistant_used,
         "assistant_quality": int(assistant_quality) if assistant_used == "yes" else None,
-        "encountered_issues": (encountered_issues or "").strip(),
+        "what_was_useful": useful_clean,
+        "no_issues_encountered": bool(no_issues_encountered),
+        "encountered_issues": issues_clean,
         "improvement_suggestions": (improvement_suggestions or "").strip(),
         "workspace": workspace,
         "lang": lang,
