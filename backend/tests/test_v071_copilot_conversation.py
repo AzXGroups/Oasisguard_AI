@@ -177,16 +177,36 @@ class CopilotConversationalTests(unittest.TestCase):
         self.assertNotIn("review_caveat_appended", res_greet["guardrail_flags"])
         self.assertNotIn("Guardrail Reminder", res_greet["reply"])
 
-        # 2. Live agricultural answer omitting review caveat -> guardrail STILL enforces caveat
-        def agri_handler(request: httpx.Request) -> httpx.Response:
+        # 2. Ordinary informational question -> answered directly WITHOUT appending unnecessary specialist warning
+        def info_handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(
                 200,
                 json={"candidates": [{"content": {"parts": [{"text": "Your palms need about 6,353 litres/day based on demo inputs."}]}}]},
             )
 
+        with httpx.Client(transport=httpx.MockTransport(info_handler)) as client:
+            res_info = run_copilot_chat(
+                question="How much water do my palms need?",
+                lang="en",
+                analysis_inputs=self.inputs,
+                analysis_result=self.analysis,
+                settings=live_settings,
+                audience="farmer",
+                http_client=client,
+            )
+        self.assertNotIn("review_caveat_appended", res_info["guardrail_flags"])
+        self.assertNotIn("specialist", res_info["reply"].lower())
+
+        # 3. Advisory/schedule-change question omitting review caveat -> guardrail STILL enforces withheld recommendation
+        def agri_handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": "You could look at around 7,521 litres/day based on demo inputs."}]}}]},
+            )
+
         with httpx.Client(transport=httpx.MockTransport(agri_handler)) as client:
             res_agri = run_copilot_chat(
-                question="Hi, how much water do my palms need?",
+                question="Hi, can I safely reduce irrigation water?",
                 lang="en",
                 analysis_inputs=self.inputs,
                 analysis_result=self.analysis,
@@ -196,6 +216,7 @@ class CopilotConversationalTests(unittest.TestCase):
             )
         self.assertIn("review_caveat_appended", res_agri["guardrail_flags"])
         self.assertIn("specialist", res_agri["reply"].lower())
+        self.assertIn("withheld", res_agri["reply"].lower())
         self.assertNotIn("recommendation_status=", res_agri["reply"])
         self.assertNotIn("Guardrail Reminder", res_agri["reply"])
         self.assertNotIn("feasible_requires_review", res_agri["reply"])
@@ -282,7 +303,7 @@ class CopilotConversationalTests(unittest.TestCase):
         self.assertIn("الأحمر", red_ar["reply"])
         self.assertIn("حجب", red_ar["reply"])
 
-        # 2. Missing salinity data (gray indicator)
+        # 2. Missing salinity data (gray indicator) -> specific next steps, NOT repetitive specialist referral
         missing_sal = _sample_inputs()
         missing_sal.pop("salinity")
         miss_res = run_analysis(AnalysisRequest(**missing_sal))
@@ -296,6 +317,23 @@ class CopilotConversationalTests(unittest.TestCase):
             audience="farmer",
         )
         self.assertIn("missing", miss_out["reply"].lower())
+        self.assertIn("drainage", miss_out["reply"].lower())
+        self.assertIn("soil salinity", miss_out["reply"].lower())
+        self.assertNotIn("specialist", miss_out["reply"].lower())
+
+        # Missing salinity advisory question also gives concrete data next steps and keeps recommendation withheld
+        miss_adv = run_copilot_chat(
+            question="Can I reduce irrigation water?",
+            lang="en",
+            analysis_inputs=missing_sal,
+            analysis_result=miss_res,
+            settings=self.settings,
+            farm_profile={"name": "No Sensor Farm", "origin": "measured"},
+            audience="farmer",
+        )
+        self.assertIn("withheld", miss_adv["reply"].lower())
+        self.assertIn("drainage", miss_adv["reply"].lower())
+        self.assertNotIn("specialist", miss_adv["reply"].lower())
 
         # 3. Identical question in Farm Dashboard vs Advanced Analytics produces distinct audience prompts & styles
         question = "How much water do my palms need and what do these results mean?"

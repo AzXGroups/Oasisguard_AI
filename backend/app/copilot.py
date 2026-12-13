@@ -116,6 +116,38 @@ _OFF_TOPIC_PATTERNS = (
     r"(?:نكتة|قصيدة|قصة|وصفة\s+طبخ|كرة\s+القدم|فيلم|أغنية|بتكوين|عملات\s+رقمية|الأسهم|سياسة|عاصمة|برمجة\s+لعبة)",
 )
 
+_ADVISORY_SCHEDULE_KEYWORDS = (
+    "reduc", "cut", "less water", "sav", "conserv", "chang", "adjust", "recommend",
+    "should i", "can i", "safe", "schedule", "alternative", "frontier", "optim",
+    "review", "specialist", "agronom", "withheld",
+    "تقليل", "خفض", "توفير", "ترشيد", "تغيير", "تعديل", "توصي", "آمن", "بديل",
+    "جدول", "مراجعة", "مهندس", "أقل", "ممكن",
+)
+
+
+def _is_advisory_or_schedule_query(question: str) -> bool:
+    """Return True when the user asks about irrigation schedule changes, savings, or recommendations."""
+    lower = question.lower()
+    return any(kw in lower for kw in _ADVISORY_SCHEDULE_KEYWORDS)
+
+
+def _engine_requires_specialist_review(context: dict[str, Any]) -> bool:
+    """Return True only when the deterministic engine explicitly indicates specialist review is needed."""
+    gating = context.get("recommendation_gating") or {}
+    status = gating.get("recommendation_status")
+    best_feas = gating.get("best_feasible_alternative") or {}
+    if status == "feasible_requires_review" or best_feas.get("expert_review_required") is True:
+        return True
+    b_risk = (context.get("baseline_s0") or {}).get("risk") or {}
+    b_raw_lvl = b_risk.get("level")
+    b_lvl = b_raw_lvl.value if hasattr(b_raw_lvl, "value") else str(b_raw_lvl or "")
+    if b_lvl == "high" or b_risk.get("expert_review_required") is True:
+        return True
+    sal_in = context.get("salinity_input_screening") or {}
+    if sal_in.get("status") in {"review", "high", "alert"}:
+        return True
+    return False
+
 
 def classify_conversational_intent(
     question: str,
@@ -465,8 +497,11 @@ def build_system_prompt(
         "CONVERSATIONAL & DASHBOARD AWARENESS GUIDELINES:\n"
         "- Respond naturally, warmly, and briefly to greetings (e.g., hello, hi, hey, مرحباً, السلام عليكم), introductions, thanks, and farewells.\n"
         "- For pure casual conversation (greetings, brief introductions, thanks, farewells) or unrelated non-advisory prompts, do NOT append agronomic review warnings, technical abbreviations, academic citations, or scientific disclaimers.\n"
+        "- For ordinary informational questions (such as daily water demand, weather, definitions, or model assumptions), answer directly without adding unnecessary warnings or repetitive specialist referrals.\n"
+        "- Avoid repetitive specialist referrals. ONLY require specialist/agronomic review when the deterministic engine explicitly indicates it (e.g., a conditional water-saving alternative with `expert_review_required: true` or high salinity risk).\n"
+        "- When evidence is insufficient (missing salinity or baseline irrigation records), give specific practical next steps—such as checking laboratory soil salinity, reviewing field drainage conditions, or updating irrigation volume and water salinity records—while keeping any withheld recommendation withheld.\n"
         "- Understand dashboard references such as 'this farm', 'these results', 'why is this red?', 'why is it amber?', 'هذه المزرعة', 'هذه النتائج', and 'لماذا هذا أحمر؟' by reading `dashboard_state`, `farm_profile`, `salinity_input_screening`, `baseline_s0`, and `recommendation_gating`.\n"
-        "- When agricultural review is required, integrate the explanation naturally into your answer—explain what conditional alternative exists, its modeled water-saving potential (clearly framed as modeled, not verified field savings), and why field confirmation is needed—rather than appending a robotic reminder.\n"
+        "- When agricultural review IS required by the engine for an advisory question, integrate the explanation naturally into your answer—explain what conditional alternative exists, its modeled water-saving potential (clearly framed as modeled, not verified field savings), and why field confirmation is needed—rather than appending a robotic reminder.\n"
         "- Maintain conversation context across prior turns for the current farm/scenario without mixing numbers from any previous farm or scenario.\n"
         "- Politely redirect unrelated/off-topic requests back toward OasisGuard's date palm irrigation, water demand, and salinity capabilities.\n\n"
         "NON-NEGOTIABLE SCIENTIFIC GUARDRAILS (ALWAYS APPLY TO AGRICULTURAL & DATA ANSWERS):\n"
@@ -474,7 +509,7 @@ def build_system_prompt(
         "2. Distinguish data origins clearly: measured, synthetic_demonstration, weather_model (Open-Meteo), and modeled_rule/calculated. NEVER describe synthetic demonstration inputs as actual measured field data.\n"
         "3. Keep irrigation-water salinity (ECw), saturated-paste soil salinity (ECe), and raw bulk sensor readings (EC_bulk) strictly separate.\n"
         "4. NEVER override recommendation_gating (`recommendation_status`, `recommended_candidate_id`, `expert_review_required`). "
-        "If `recommendation_status` is 'feasible_requires_review' or 'none_feasible', explicitly state that an actionable recommendation is withheld and agronomic review is required.\n"
+        "When advising on schedule changes or water reductions, if a recommendation is withheld, keep it withheld; require specialist review only when the engine flags it, and give concrete data/field next steps when evidence is insufficient.\n"
         "5. NEVER represent modeled volume differences (`water_saving_pct`) as verified or guaranteed field water savings.\n"
         "6. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations when giving technical irrigation advice.\n\n"
         f"GROUNDED CONTEXT:\n{ctx_json}"
@@ -488,6 +523,7 @@ def apply_response_guardrails(
     secret_to_scrub: str | None = None,
     intent: ConversationalIntent = "agricultural",
     audience: Literal["farmer", "expert"] = "expert",
+    requires_advisory_caveat: bool = True,
 ) -> tuple[str, list[str]]:
     """Enforce post-generation guardrails, scrub accidental secrets, and flag any policy adjustments."""
     cleaned = text.strip()
@@ -514,28 +550,39 @@ def apply_response_guardrails(
         )
         cleaned += notice
 
-    # Skip appending heavy scientific review caveats on pure casual chat (greetings, thanks, farewells, intro, redirects)
+    # Skip appending review caveats on pure casual chat OR ordinary informational queries not asking for schedule changes
     is_casual = intent in {"greeting", "identity", "thanks", "farewell", "off_topic"}
-    if not is_casual:
-        if status != "actionable" and lang == "en" and "review" not in cleaned.lower() and "withheld" not in cleaned.lower() and "specialist" not in cleaned.lower() and "agronom" not in cleaned.lower():
+    engine_needs_review = _engine_requires_specialist_review(context)
+    if not is_casual and requires_advisory_caveat and status != "actionable":
+        if lang == "en" and "review" not in cleaned.lower() and "withheld" not in cleaned.lower() and "specialist" not in cleaned.lower() and "agronom" not in cleaned.lower():
             flags.append("review_caveat_appended")
-            if audience == "farmer":
-                cleaned += (
-                    "\n\nBefore changing your watering schedule, please confirm soil and water salinity with an agricultural specialist—automatic schedule changes are withheld for safety."
-                )
+            if engine_needs_review:
+                if audience == "farmer":
+                    cleaned += (
+                        "\n\nBecause the model flags salinity trade-off risk here, an automatic schedule change is withheld until an agricultural specialist confirms soil salinity and drainage."
+                    )
+                else:
+                    cleaned += (
+                        "\n\nUnder current salinity and trade-off constraints, an actionable schedule change is withheld until an agronomist confirms root-zone salinity and drainage conditions."
+                    )
             else:
                 cleaned += (
-                    "\n\nUnder current salinity and trade-off constraints, an actionable schedule change is withheld until an agronomist confirms root-zone salinity and drainage conditions."
+                    "\n\nAn automatic irrigation recommendation is withheld due to incomplete evidence; next steps are to check laboratory soil salinity, review field drainage conditions, and update irrigation volume and water salinity records."
                 )
-        elif status != "actionable" and lang == "ar" and "مراجعة" not in cleaned and "محجوب" not in cleaned and "مهندس زراعي" not in cleaned:
+        elif lang == "ar" and "مراجعة" not in cleaned and "محجوب" not in cleaned and "مهندس زراعي" not in cleaned:
             flags.append("review_caveat_appended")
-            if audience == "farmer":
-                cleaned += (
-                    "\n\nقبل تعديل جدول الري، يُنصح بمراجعة مهندس زراعي للتحقق من ملوحة التربة والمياه، حيث تُحجب التوصية التلقائية حفاظاً على سلامة النخيل."
-                )
+            if engine_needs_review:
+                if audience == "farmer":
+                    cleaned += (
+                        "\n\nنظراً لوجود مؤشر مخاطر ملوحة في النموذج، تُحجب التوصية التلقائية لتغيير جدول الري لحين تأكيد مهندس زراعي لحالة ملوحة التربة والصرف."
+                    )
+                else:
+                    cleaned += (
+                        "\n\nملاحظة (تذكير الضوابط): وفق قيود الملوحة والمقايضة الحالية، تبقى التوصية التنفيذية محجوبة لحين المراجعة الزراعية المختصة لحالة ملوحة التربة والصرف."
+                    )
             else:
                 cleaned += (
-                    "\n\nملاحظة (تذكير الضوابط): وفق قيود الملوحة والمقايضة الحالية، تبقى التوصية التنفيذية محجوبة لحين المراجعة الزراعية المختصة لحالة ملوحة التربة والصرف."
+                    "\n\nتبقى التوصية التلقائية محجوبة لنقص البيانات؛ الخطوات العملية التالية هي فحص ملوحة التربة مخبرياً، ومراجعة حالة الصرف الميداني، وتحديث سجلات كمية الري وملوحة المياه."
                 )
 
     return cleaned, flags
@@ -684,8 +731,8 @@ def generate_deterministic_fallback(
                     )
                 if b_lvl == "insufficient_evidence":
                     return (
-                        f"يظهر المؤشر باللون **الرمادي** لـ **{farm_name}** ({origin_ar}) لعدم توفر قياس كافٍ للملوحة أو كمية الري الحالية.\n\n"
-                        f"- **الخطوة العملية التالية**: أدخل قراءة ملوحة مياه الري أو فحص التربة في صفحة **مزرعتي**، ولا تغير الري دون مراجعة مهندس زراعي."
+                        f"يظهر المؤشر باللون **الرمادي** لـ **{farm_name}** ({origin_ar}) لأن البيانات المطلوبة للملوحة أو كمية الري الحالية غير مكتملة، لذلك تبقى التوصية التلقائية محجوبة.\n\n"
+                        f"- **الخطوات العملية التالية**: افحص ملوحة التربة مخبرياً، وراجع حالة الصرف في الحقل، وحدّث سجلات كمية الري وملوحة المياه في صفحة **مزرعتي**."
                     )
                 return (
                     f"مؤشر الملوحة لـ **{farm_name}** ({origin_ar}) حالياً في النطاق **الأخضر (منخفض المخاطر)** للري الحالي (**{b_liters:,.0f} لتر/يوم**).\n\n"
@@ -702,12 +749,12 @@ def generate_deterministic_fallback(
                 return (
                     f"The status is **amber** for **{farm_name}** ({origin_en}) because estimated salt risk is **moderate** and needs close monitoring.\n\n"
                     f"- **Why this matters**: Reducing water without checking soil salt could push root-zone salinity into a risky range.\n"
-                    f"- **Practical next step**: Keep monitoring salt levels and review with an agricultural specialist before reducing irrigation."
+                    f"- **Practical next steps**: Check laboratory soil salinity, inspect field drainage conditions, and keep irrigation records updated before making reductions."
                 )
             if b_lvl == "insufficient_evidence":
                 return (
-                    f"The status is **gray (missing data)** for **{farm_name}** ({origin_en}) because required salinity or baseline watering inputs are missing.\n\n"
-                    f"- **Practical next step**: Enter your irrigation water salt reading or lab soil test in **My Farm**, and consult a specialist before changing watering."
+                    f"The status is **gray (missing data)** for **{farm_name}** ({origin_en}) because required salinity or baseline watering inputs are missing, so automatic recommendations remain withheld.\n\n"
+                    f"- **Practical next steps**: Check laboratory soil salinity, review field drainage conditions, and update your irrigation volume and water salinity records in **My Farm**."
                 )
             return (
                 f"The salt indicator for **{farm_name}** ({origin_en}) is currently **green (low risk)** at your current watering (**{b_liters:,.0f} litres/day**).\n\n"
@@ -733,10 +780,15 @@ def generate_deterministic_fallback(
                     f"**الإرشاد الحالي**: يوضح النموذج بديلاً مشروطاً بحوالي **{best_feas['daily_liters']:,.0f} لتر يومياً**{save_bit_ar}. "
                     f"لكن تم **حجب التوصية المباشرة** لحين تأكيد مهندس زراعي، لأن خفض المياه يقلل غسل الأملاح وقد يرفع الملوحة حول الجذور إذا لم يُؤكَّد الصرف وملوحة التربة ميدانياً."
                 )
+            elif b_lvl == "insufficient_evidence":
+                guide_ar = (
+                    "**الإرشاد الحالي**: تبقى التوصية التلقائية **محجوبة** لنقص القياسات المطلوبة. "
+                    "الخطوات العملية التالية هي فحص ملوحة التربة مخبرياً، ومراجعة حالة الصرف الميداني، وتحديث سجلات كمية الري وملوحة المياه في صفحة **مزرعتي**."
+                )
             else:
                 guide_ar = (
-                    "**الإرشاد الحالي**: تم **حجب التوصية المباشرة** لعدم توفر خيار آمن منخفض المخاطر أو لنقص القياسات؛ "
-                    "يرجى استشارة مهندس زراعي مختص قبل تعديل كمية الري."
+                    "**الإرشاد الحالي**: تم **حجب التوصية المباشرة** لارتفاع مخاطر الملوحة وعدم توفر خيار منخفض المخاطر؛ "
+                    "يُنصح بالتحقق من ملوحة التربة والصرف ومراجعة مهندس زراعي قبل تعديل الري."
                 )
             salt_map_ar = {"low": "منخفضة", "moderate": "متوسطة (تحتاج متابعة)", "high": "مرتفعة (تحتاج مراجعة خبير)", "insufficient_evidence": "غير مكتملة"}
             return "\n\n".join(
@@ -767,10 +819,15 @@ def generate_deterministic_fallback(
                 f"**Current guidance**: There is a conditional irrigation option around **{best_feas['daily_liters']:,.0f} litres/day**{save_bit_en}. "
                 f"However, an automatic recommendation is **withheld until an agricultural specialist confirms it**, because reducing water lowers salt flushing and could raise root-zone salt if actual soil salinity or drainage is less favorable than modeled."
             )
+        elif b_lvl == "insufficient_evidence":
+            guide_en = (
+                "**Current guidance**: An automatic recommendation is **withheld** because required salinity or watering records are incomplete. "
+                "Next steps: check laboratory soil salinity, review field drainage conditions, and update your irrigation volume and water salinity records in **My Farm**."
+            )
         else:
             guide_en = (
-                "**Current guidance**: An automatic recommendation is **withheld** because no low-risk option is confirmed "
-                "or required salt readings are missing. Please consult an agricultural specialist before changing irrigation."
+                "**Current guidance**: An automatic recommendation is **withheld** because salinity risk is high and no low-risk option is confirmed. "
+                "Check lab soil salinity and drainage conditions, and review with an agricultural specialist before changing irrigation."
             )
         salt_map_en = {
             "low": "Low risk",
@@ -976,6 +1033,7 @@ def run_copilot_chat(
             secret_to_scrub=secret_key,
             intent=intent,
             audience=audience,
+            requires_advisory_caveat=_is_advisory_or_schedule_query(question),
         )
         return {
             "reply": guarded_reply,
