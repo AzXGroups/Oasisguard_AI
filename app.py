@@ -1014,7 +1014,7 @@ if ui_mode == "farmer":
 
         f_dash_ctx = build_dashboard_context(
             workspace="Farm Dashboard",
-            active_page=farmer_page,
+            active_page=active_page,
             source_mode=source_mode,
             active_scenario=farmer_sum["farm_name"],
             salinity_level=farmer_sum["salinity_level"],
@@ -1424,7 +1424,7 @@ else:  # copilot
     b_lvl_str = b_raw_lvl.value if hasattr(b_raw_lvl, "value") else str(b_raw_lvl)
     e_dash_ctx = build_dashboard_context(
         workspace="Advanced Analytics",
-        active_page=page,
+        active_page=active_page,
         source_mode=source_mode,
         active_scenario=str(profile_ctx.get("name", "Active scenario")),
         salinity_level=b_lvl_str,

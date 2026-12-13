@@ -205,3 +205,49 @@ def test_ask_copilot_navigation_callback_updates_radio_state_and_preserves_conte
     # Invalid page target is rejected without mutating state
     assert navigate_workspace_page(state, "nav_farmer", "nonexistent", valid) is False
     assert state["nav_farmer"] == "assistant"
+
+
+def test_app_py_has_no_undefined_names_and_uses_active_page():
+    """Regression test preventing NameError such as undefined farmer_page/page in app.py."""
+    import ast
+    import builtins
+    from pathlib import Path
+
+    app_path = Path(__file__).resolve().parent.parent / "app.py"
+    source = app_path.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+
+    defined = set(dir(builtins))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defined.add(node.name)
+            if hasattr(node, "args"):
+                for a in node.args.args + node.args.posonlyargs + node.args.kwonlyargs:
+                    defined.add(a.arg)
+                if node.args.vararg:
+                    defined.add(node.args.vararg.arg)
+                if node.args.kwarg:
+                    defined.add(node.args.kwarg.arg)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                defined.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            defined.add(node.id)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            defined.add(node.name)
+        elif isinstance(node, ast.arg):
+            defined.add(node.arg)
+
+    undefined = sorted(
+        {
+            (node.lineno, node.id)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and node.id not in defined
+        }
+    )
+    assert undefined == [], f"Undefined variables in app.py: {undefined}"
+    assert "active_page=active_page" in source
+    assert "active_page=farmer_page" not in source
+    assert "active_page=page," not in source
