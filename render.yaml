@@ -35,3 +35,7 @@ services:
         sync: false # Optional external form URL (e.g. Google Forms / Tally)
       - key: OASISGUARD_FEEDBACK_ADMIN_TOKEN
         generateValue: true # Protects /api/v1/feedback/summary and /api/v1/feedback/export from public access
+      - key: OASISGUARD_FEEDBACK_SUPABASE_URL
+        sync: false # Optional private Supabase project URL for durable PostgreSQL feedback storage & export
+      - key: OASISGUARD_FEEDBACK_SUPABASE_KEY
+        sync: false # Optional server-side Supabase service_role key (never exposed to browser)

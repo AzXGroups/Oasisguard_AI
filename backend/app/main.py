@@ -15,7 +15,9 @@ from app.demos import find_scenario, list_scenarios
 from app.feedback import (
     SqliteFeedbackRepository,
     build_anonymized_feedback_summary,
+    fetch_feedback_from_supabase,
     forward_feedback_to_webhook,
+    insert_feedback_to_supabase,
     render_feedback_export,
 )
 from app.domain.forecasting import forecast_status
@@ -158,6 +160,11 @@ def create_app() -> FastAPI:
             "internal_auth_enabled": bool(active.internal_api_token),
             "demo_read_only_farms": active.demo_read_only_farms,
             "feedback_external_webhook_configured": bool(active.feedback_webhook_url),
+            "feedback_supabase_configured": bool(active.feedback_supabase_url and active.feedback_supabase_key),
+            "feedback_durable_storage_configured": bool(
+                (active.feedback_supabase_url and active.feedback_supabase_key)
+                or active.feedback_webhook_url
+            ),
             "feedback_external_form_url": active.feedback_form_url,
             "feedback_admin_protected": bool(active.feedback_admin_token) or active.public_demo_mode,
             "storage_limitation": (
@@ -427,24 +434,59 @@ def create_app() -> FastAPI:
         store: SqliteFeedbackRepository = Depends(fb_repo),
         active: Settings = Depends(current_settings),
     ) -> dict:
-        """Record strictly anonymous usability feedback; forwards to external durable webhook when configured."""
-        forwarded = forward_feedback_to_webhook(active.feedback_webhook_url, payload, app_version="0.7.1")
-        record = store.create_submission(payload, app_version="0.7.1", forwarded_to_external=forwarded)
+        """Record strictly anonymous usability feedback; persists durably to Supabase/webhook when configured."""
+        supa_saved = insert_feedback_to_supabase(
+            active.feedback_supabase_url,
+            active.feedback_supabase_key,
+            payload,
+            table=active.feedback_supabase_table,
+            app_version="0.7.1",
+        )
+        webhook_saved = forward_feedback_to_webhook(
+            active.feedback_webhook_url, payload, app_version="0.7.1"
+        )
+        durable = supa_saved or webhook_saved
+        record = store.create_submission(payload, app_version="0.7.1", forwarded_to_external=durable)
         return {
             "accepted": True,
             "submitted_at": record["submitted_at"],
-            "durable_external_stored": forwarded,
-            "local_ephemeral_fallback": active.public_demo_mode and not forwarded,
+            "durable_external_stored": durable,
+            "storage_backend": (
+                "supabase"
+                if supa_saved
+                else ("webhook" if webhook_saved else "sqlite_local")
+            ),
+            "local_ephemeral_fallback": active.public_demo_mode and not durable,
         }
+
+    def _load_feedback_rows(
+        store: SqliteFeedbackRepository,
+        active: Settings,
+    ) -> tuple[list[dict], str]:
+        if active.feedback_supabase_url and active.feedback_supabase_key:
+            remote_rows = fetch_feedback_from_supabase(
+                active.feedback_supabase_url,
+                active.feedback_supabase_key,
+                table=active.feedback_supabase_table,
+            )
+            if remote_rows is not None:
+                return remote_rows, "supabase"
+        return store.list_submissions(), "sqlite_local"
 
     @app.get(
         "/api/v1/feedback/summary",
         tags=["feedback"],
         dependencies=[Depends(require_internal_auth), Depends(require_feedback_admin)],
     )
-    def feedback_summary(store: SqliteFeedbackRepository = Depends(fb_repo)) -> dict:
+    def feedback_summary(
+        store: SqliteFeedbackRepository = Depends(fb_repo),
+        active: Settings = Depends(current_settings),
+    ) -> dict:
         """Protected anonymized summary for the team (never publicly accessible in cloud demo)."""
-        return build_anonymized_feedback_summary(store.list_submissions())
+        rows, source = _load_feedback_rows(store, active)
+        summary = build_anonymized_feedback_summary(rows)
+        summary["storage_source"] = source
+        return summary
 
     @app.get(
         "/api/v1/feedback/export",
@@ -454,9 +496,12 @@ def create_app() -> FastAPI:
     def feedback_export(
         fmt: Literal["md", "csv", "json"] = Query(default="md"),
         store: SqliteFeedbackRepository = Depends(fb_repo),
+        active: Settings = Depends(current_settings),
     ) -> Response:
         """Export anonymized usability feedback summary as Markdown, CSV, or JSON."""
-        summary = build_anonymized_feedback_summary(store.list_submissions())
+        rows, source = _load_feedback_rows(store, active)
+        summary = build_anonymized_feedback_summary(rows)
+        summary["storage_source"] = source
         content, media_type = render_feedback_export(summary, fmt=fmt)
         return Response(
             content=content,

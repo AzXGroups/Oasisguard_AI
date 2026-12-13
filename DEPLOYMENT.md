@@ -59,6 +59,8 @@ Never commit real credentials to Git. Use your hosting platform's secret manager
 | `OASISGUARD_FEEDBACK_WEBHOOK_URL` | Recommended (cloud) | *(Formspree / Google Apps Script URL)* | **Yes** | Durable external sink so anonymous feedback survives Render Free SQLite restarts |
 | `OASISGUARD_FEEDBACK_FORM_URL` | Optional | *(Google Forms / Tally URL)* | No | Optional external form button shown inside the Feedback panel |
 | `OASISGUARD_FEEDBACK_ADMIN_TOKEN` | Recommended (cloud) | Random 32+ byte secret (`generateValue: true`) | **Yes** | Protects `/api/v1/feedback/summary` and `/api/v1/feedback/export` from public access |
+| `OASISGUARD_FEEDBACK_SUPABASE_URL` | Recommended (cloud) | `https://<project>.supabase.co` | No | Private Supabase PostgreSQL URL for durable feedback writes AND in-app team exports (`scripts/supabase_feedback_table.sql`) |
+| `OASISGUARD_FEEDBACK_SUPABASE_KEY` | Recommended (cloud) | Supabase `service_role` key | **Yes** | Server-side key for private RLS-protected `feedback_submissions` table (never exposed to browser) |
 
 ---
 

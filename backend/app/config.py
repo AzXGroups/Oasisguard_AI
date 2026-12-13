@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     feedback_webhook_url: str | None = None
     feedback_form_url: str | None = None
     feedback_admin_token: str | None = None
+    feedback_supabase_url: str | None = None
+    feedback_supabase_key: str | None = None
+    feedback_supabase_table: str = "feedback_submissions"
 
     # LLM / OasisGuard Copilot settings (all loaded from environment; never hardcoded)
     llm_provider: str = "gemini"
@@ -52,6 +55,8 @@ class Settings(BaseSettings):
         "feedback_webhook_url",
         "feedback_form_url",
         "feedback_admin_token",
+        "feedback_supabase_url",
+        "feedback_supabase_key",
         mode="before",
     )
     @classmethod

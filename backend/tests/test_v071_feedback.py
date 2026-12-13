@@ -12,7 +12,11 @@ from fastapi.testclient import TestClient
 import httpx
 
 from app.config import get_settings
-from app.feedback import forward_feedback_to_webhook
+from app.feedback import (
+    fetch_feedback_from_supabase,
+    forward_feedback_to_webhook,
+    insert_feedback_to_supabase,
+)
 from app.main import create_app
 from app.schemas import AnonymousFeedbackCreate
 
@@ -159,6 +163,49 @@ class AnonymousFeedbackTests(unittest.TestCase):
         with httpx.Client(transport=httpx.MockTransport(err_handler)) as http_client:
             fail = forward_feedback_to_webhook("https://durable.example/hook", payload, client=http_client)
         self.assertFalse(fail)
+
+    def test_durable_supabase_feedback_insert_and_fetch_never_leaks_key(self) -> None:
+        supa_url = "https://proj.supabase.co"
+        supa_key = "sb-service-role-secret-9876"
+        stored_rows: list[dict] = []
+
+        def supa_handler(request: httpx.Request) -> httpx.Response:
+            self.assertEqual(request.headers.get("apikey"), supa_key)
+            self.assertEqual(request.headers.get("Authorization"), f"Bearer {supa_key}")
+            if request.method == "POST":
+                import json
+
+                stored_rows.append(json.loads(request.read().decode("utf-8")))
+                return httpx.Response(201)
+            return httpx.Response(200, json=stored_rows)
+
+        payload = AnonymousFeedbackCreate(**SAMPLE_FEEDBACK)
+        with httpx.Client(transport=httpx.MockTransport(supa_handler)) as http_client:
+            ok = insert_feedback_to_supabase(supa_url, supa_key, payload, client=http_client)
+            self.assertTrue(ok)
+            rows = fetch_feedback_from_supabase(supa_url, supa_key, client=http_client)
+        self.assertIsNotNone(rows)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["participant_role"], "grower")
+        self.assertEqual(rows[0]["ease_of_use"], 4)
+
+        # Verify /api/v1/meta reports feedback_supabase_configured=True without leaking key
+        client, tmp = self._build_client(
+            {
+                "OASISGUARD_FEEDBACK_SUPABASE_URL": supa_url,
+                "OASISGUARD_FEEDBACK_SUPABASE_KEY": supa_key,
+            }
+        )
+        try:
+            meta = client.get("/api/v1/meta")
+            self.assertEqual(meta.status_code, 200)
+            self.assertTrue(meta.json()["feedback_supabase_configured"])
+            self.assertTrue(meta.json()["feedback_durable_storage_configured"])
+            self.assertNotIn(supa_key, meta.text)
+        finally:
+            client.app.state.repository.close()
+            get_settings.cache_clear()
+            tmp.cleanup()
 
 
 if __name__ == "__main__":

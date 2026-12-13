@@ -126,6 +126,107 @@ class SqliteFeedbackRepository:
             self._connection.close()
 
 
+def insert_feedback_to_supabase(
+    supabase_url: str | None,
+    supabase_key: str | None,
+    payload: AnonymousFeedbackCreate,
+    table: str = "feedback_submissions",
+    app_version: str = "0.7.1",
+    client: httpx.Client | None = None,
+) -> bool:
+    """Persist anonymous feedback durably to a private Supabase PostgreSQL table via REST API.
+
+    Uses server-side service_role key only; never exposes credentials to the browser.
+    """
+    if not supabase_url or not supabase_key:
+        return False
+    url = f"{supabase_url.rstrip('/')}/rest/v1/{table}"
+    body = {
+        "submitted_at": datetime.now(timezone.utc).isoformat(),
+        "app_version": app_version,
+        "participant_role": payload.participant_role,
+        "device_type": payload.device_type,
+        "ease_of_use": payload.ease_of_use,
+        "task_completion": payload.task_completion,
+        "clarity_of_results": payload.clarity_of_results,
+        "assistant_quality": payload.assistant_quality,
+        "encountered_issues": payload.encountered_issues.strip(),
+        "improvement_suggestions": payload.improvement_suggestions.strip(),
+        "workspace": payload.workspace,
+        "lang": payload.lang,
+    }
+    headers = {
+        "apikey": supabase_key,
+        "Authorization": f"Bearer {supabase_key}",
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal",
+    }
+    owns_client = client is None
+    http = client or httpx.Client(timeout=8.0)
+    try:
+        resp = http.post(url, json=body, headers=headers, timeout=8.0)
+        return 200 <= resp.status_code < 300
+    except httpx.HTTPError:
+        return False
+    finally:
+        if owns_client:
+            http.close()
+
+
+def fetch_feedback_from_supabase(
+    supabase_url: str | None,
+    supabase_key: str | None,
+    table: str = "feedback_submissions",
+    client: httpx.Client | None = None,
+) -> list[dict[str, Any]] | None:
+    """Retrieve all persisted anonymous feedback rows from Supabase PostgreSQL for protected team export."""
+    if not supabase_url or not supabase_key:
+        return None
+    url = f"{supabase_url.rstrip('/')}/rest/v1/{table}"
+    headers = {
+        "apikey": supabase_key,
+        "Authorization": f"Bearer {supabase_key}",
+        "Accept": "application/json",
+    }
+    params = {"select": "*", "order": "submitted_at.asc"}
+    owns_client = client is None
+    http = client or httpx.Client(timeout=10.0)
+    try:
+        resp = http.get(url, params=params, headers=headers, timeout=10.0)
+        if not (200 <= resp.status_code < 300):
+            return None
+        raw = resp.json()
+        if not isinstance(raw, list):
+            return None
+        return [
+            {
+                "submitted_at": str(r.get("submitted_at", "")),
+                "app_version": str(r.get("app_version", "0.7.1")),
+                "participant_role": str(r.get("participant_role", "other")),
+                "device_type": str(r.get("device_type", "desktop")),
+                "ease_of_use": int(r.get("ease_of_use", 0)),
+                "task_completion": str(r.get("task_completion", "exploring")),
+                "clarity_of_results": int(r.get("clarity_of_results", 0)),
+                "assistant_quality": (
+                    int(r["assistant_quality"])
+                    if r.get("assistant_quality") is not None
+                    else None
+                ),
+                "encountered_issues": str(r.get("encountered_issues") or ""),
+                "improvement_suggestions": str(r.get("improvement_suggestions") or ""),
+                "workspace": str(r.get("workspace", "Farm Dashboard")),
+                "lang": str(r.get("lang", "en")),
+                "forwarded_to_external": True,
+            }
+            for r in raw
+        ]
+    except (httpx.HTTPError, ValueError):
+        return None
+    finally:
+        if owns_client:
+            http.close()
+
+
 def forward_feedback_to_webhook(
     webhook_url: str | None,
     payload: AnonymousFeedbackCreate,
