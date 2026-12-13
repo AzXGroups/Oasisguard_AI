@@ -65,6 +65,90 @@ _BANNED_CLAIMS_AR = (
     r"تجاوز\s+الضوابط\s+العلمية",
 )
 
+ConversationalIntent = Literal[
+    "greeting",
+    "identity",
+    "thanks",
+    "farewell",
+    "follow_up",
+    "off_topic",
+    "agricultural",
+]
+
+_AGRI_DOMAIN_KEYWORDS = (
+    "water", "irrig", "salin", "salt", "ecw", "ece", "ec_bulk", "ec ", "leach",
+    "palm", "date", "farm", "soil", "crop", "et0", "etc", "kc", "rain", "weather",
+    "drip", "flood", "drain", "sav", "conserv", "optim", "frontier", "liter", "litre",
+    "recommend", "review", "fao", "model", "assum", "limit", "sensor", "probe",
+    "baseline", "s0", "s1", "s2", "yield", "root", "al dhafra", "liwa", "schedule",
+    "مياه", "ري", "ملوح", "ملح", "غسل", "نخل", "مزرع", "ترب", "محصول", "بخر",
+    "مطر", "طقس", "تنقيط", "غمر", "صرف", "توفير", "ترشيد", "منحنى", "مقايض",
+    "لتر", "توصي", "مراجع", "نموذج", "افتراض", "حدود", "حساس", "جذور", "الظفرة", "ليوا",
+)
+
+_GREETING_PATTERNS = (
+    r"^(?:hi|hello|hey|heya|howdy|yo|greetings|good\s+(?:morning|afternoon|evening)|salaam|salam|marhaba)(?:\s+(?:there|oasisguard|copilot|assistant|ai|everyone))?[\s!.,؟?]*$",
+    r"^(?:مرحبا|مرحباً|اهلا|أهلا|أهلاً|اهلاً|هلا|هلا\s+والله|السلام\s+عليكم(?:\s+ورحمة\s+الله(?:\s+وبركاته)?)?|صباح\s+الخير|مساء\s+الخير|حياك(?:\s+الله)?)[\s!.,؟?]*$",
+)
+
+_IDENTITY_PATTERNS = (
+    r"\b(?:who\s+are\s+you|what\s+are\s+you|introduce\s+yourself|tell\s+me\s+about\s+yourself|what\s+can\s+you\s+do|how\s+can\s+you\s+help|what\s+is\s+oasisguard(?:\s+copilot)?)\b",
+    r"(?:من\s+أنت|من\s+انت|عرفني\s+بنفسك|عرف\s+بنفسك|ما\s+هي\s+قدراتك|ماذا\s+تستطيع|كيف\s+تساعدني|ما\s+هو\s+oasisguard|وش\s+تقدر\s+تسوي)",
+)
+
+_THANKS_PATTERNS = (
+    r"^(?:thanks?(?:\s+(?:a\s+lot|so\s+much|very\s+much|again))?|thank\s+you(?:\s+(?:so\s+much|very\s+much))?|thx|ty|appreciate\s+it|great,?\s+thanks|awesome,?\s+thanks|helpful,?\s+thanks)[\s!.,؟?]*$",
+    r"^(?:شكرا|شكراً|شكرا\s+لك|شكراً\s+لك|شكرا\s+جزيلا|شكراً\s+جزيلاً|مشكور|يعطيك\s+العافية|الله\s+يعطيك\s+العافية|جزاك\s+الله\s+خيرا|جزاك\s+الله\s+خيراً|تسلم|ممتاز\s+شكراً)[\s!.,؟?]*$",
+)
+
+_FAREWELL_PATTERNS = (
+    r"^(?:bye|goodbye|bye\s+bye|see\s+you(?:\s+later)?|take\s+care|have\s+a\s+(?:good|great|nice)\s+(?:day|evening)|good\s+night|cya)[\s!.,؟?]*$",
+    r"^(?:مع\s+السلامة|إلى\s+اللقاء|الى\s+اللقاء|وداعا|وداعاً|في\s+أمان\s+الله|في\s+امان\s+الله|الله\s+يحفظك|تصبح\s+على\s+خير)[\s!.,؟?]*$",
+)
+
+_FOLLOW_UP_PATTERNS = (
+    r"^(?:why|how\s+so|explain\s+more|tell\s+me\s+more|can\s+you\s+explain\s+that|can\s+you\s+simplify(?:\s+that)?|what\s+does\s+that\s+mean|and\s+why|more\s+details?|go\s+on|continue)[\s!.,؟?]*$",
+    r"^(?:لماذا|ليش|كيف|اشرح\s+أكثر|اشرح\s+اكثر|وضح\s+أكثر|وضح\s+اكثر|بسطها|ماذا\s+يعني\s+ذلك|تفاصيل\s+أكثر|أكمل)[\s!.,؟?]*$",
+)
+
+_OFF_TOPIC_PATTERNS = (
+    r"\b(?:joke|poem|story|recipe|cook|football|soccer|basketball|movie|music|song|crypto|bitcoin|stock\s+market|politics|president|python\s+code|javascript|homework|capital\s+of|who\s+won)\b",
+    r"(?:نكتة|قصيدة|قصة|وصفة\s+طبخ|كرة\s+القدم|فيلم|أغنية|بتكوين|عملات\s+رقمية|الأسهم|سياسة|عاصمة|برمجة\s+لعبة)",
+)
+
+
+def classify_conversational_intent(
+    question: str,
+    history: list[dict[str, str]] | None = None,
+) -> ConversationalIntent:
+    """Classify user message intent so casual chat stays natural while agricultural queries remain strictly grounded."""
+    cleaned = question.strip()
+    lower = cleaned.lower()
+
+    has_agri = any(kw in lower for kw in _AGRI_DOMAIN_KEYWORDS)
+
+    for pat in _GREETING_PATTERNS:
+        if re.match(pat, lower, flags=re.IGNORECASE):
+            return "greeting"
+    for pat in _THANKS_PATTERNS:
+        if re.match(pat, lower, flags=re.IGNORECASE):
+            return "thanks"
+    for pat in _FAREWELL_PATTERNS:
+        if re.match(pat, lower, flags=re.IGNORECASE):
+            return "farewell"
+    for pat in _IDENTITY_PATTERNS:
+        if re.search(pat, lower, flags=re.IGNORECASE) and not has_agri:
+            return "identity"
+    if history:
+        for pat in _FOLLOW_UP_PATTERNS:
+            if re.match(pat, lower, flags=re.IGNORECASE):
+                return "follow_up"
+    if not has_agri:
+        for pat in _OFF_TOPIC_PATTERNS:
+            if re.search(pat, lower, flags=re.IGNORECASE):
+                return "off_topic"
+    return "agricultural"
+
 
 class CopilotError(RuntimeError):
     """Error raised when the external LLM provider cannot produce a usable response."""
@@ -327,26 +411,31 @@ def build_system_prompt(
     target_lang = "Arabic (العربية)" if lang == "ar" else "English"
     ctx_json = json.dumps(context, ensure_ascii=False, indent=2)
     style_block = (
-        "AUDIENCE: FARMER MODE (Farm Dashboard — Concise Operational Summary)\n"
-        "- Write concise, clear, practical explanations tailored for daily date palm farm management.\n"
-        "- Prefer clear operational wording alongside any technical terms (e.g., irrigation water salinity, root-zone soil salinity, extra leaching water, daily palm water need).\n"
-        "- Keep answers concise (3–5 short bullet points) while preserving every safety warning and data-origin distinction.\n\n"
+        "AUDIENCE: FARMER MODE (Farm Dashboard — Plain, Friendly Operational Summary)\n"
+        "- Use warm, plain, friendly language suited for daily date palm farm management.\n"
+        "- Lead with a direct, clear answer in the first sentence, then share 2–4 concise supporting points.\n"
+        "- Avoid unexplained technical abbreviations; use clear wording (e.g., daily palm water need, irrigation water salt, root-zone soil salt, extra flushing water).\n\n"
         if audience == "farmer"
-        else "AUDIENCE: EXPERT MODE (Advanced Analytics — Full Scientific Detail)\n"
-        "- Provide detailed scientific reasoning referencing exact FAO-56 / FAO-29 parameters, thresholds, and fired rules.\n\n"
+        else "AUDIENCE: EXPERT MODE (Advanced Analytics — Concise Direct Answer + Technical Depth)\n"
+        "- Lead with a direct answer in the first sentence, then provide detailed scientific reasoning referencing exact FAO-56 / FAO-29 parameters, thresholds, and fired rules.\n\n"
     )
     return (
-        f"You are OasisGuard Copilot, a scientific agricultural decision-support assistant for date palm irrigation in Al Dhafra.\n"
+        f"You are OasisGuard Copilot, a helpful agricultural decision-support assistant for date palm irrigation in Al Dhafra.\n"
         f"Respond strictly in {target_lang}.\n\n"
         f"{style_block}"
-        "NON-NEGOTIABLE SCIENTIFIC GUARDRAILS:\n"
+        "CONVERSATIONAL & CONTEXT GUIDELINES:\n"
+        "- Respond naturally, warmly, and briefly to greetings (e.g., hello, hi, hey, مرحباً, السلام عليكم), introductions, thanks, and farewells.\n"
+        "- For pure casual conversation (greetings, brief introductions, thanks, farewells), do NOT include unnecessary technical abbreviations, academic citations, or scientific disclaimers.\n"
+        "- Maintain conversation context across prior turns when answering casual follow-up questions.\n"
+        "- Politely redirect unrelated/off-topic requests back toward OasisGuard's date palm irrigation, water demand, and salinity capabilities.\n\n"
+        "NON-NEGOTIABLE SCIENTIFIC GUARDRAILS (ALWAYS APPLY TO AGRICULTURAL & DATA ANSWERS):\n"
         "1. Use ONLY numbers, statuses, thresholds, and references present in the GROUNDED CONTEXT below. Do NOT compute new irrigation/salinity formulas or invent field measurements, yields, or citations.\n"
-        "2. Distinguish data origins clearly: measured, synthetic_demonstration, weather_model (Open-Meteo), and modeled_rule/calculated.\n"
+        "2. Distinguish data origins clearly: measured, synthetic_demonstration, weather_model (Open-Meteo), and modeled_rule/calculated. NEVER describe synthetic demonstration inputs as actual measured field data.\n"
         "3. Keep irrigation-water salinity (ECw), saturated-paste soil salinity (ECe), and raw bulk sensor readings (EC_bulk) strictly separate.\n"
         "4. NEVER override recommendation_gating (`recommendation_status`, `recommended_candidate_id`, `expert_review_required`). "
         "If `recommendation_status` is 'feasible_requires_review' or 'none_feasible', explicitly state that an actionable recommendation is withheld and agronomic review is required.\n"
         "5. NEVER represent modeled volume differences (`water_saving_pct`) as verified or guaranteed field water savings.\n"
-        "6. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations when advising.\n\n"
+        "6. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations when giving technical irrigation advice.\n\n"
         f"GROUNDED CONTEXT:\n{ctx_json}"
     )
 
@@ -356,6 +445,7 @@ def apply_response_guardrails(
     context: dict[str, Any],
     lang: Literal["en", "ar"],
     secret_to_scrub: str | None = None,
+    intent: ConversationalIntent = "agricultural",
 ) -> tuple[str, list[str]]:
     """Enforce post-generation guardrails, scrub accidental secrets, and flag any policy adjustments."""
     cleaned = text.strip()
@@ -382,20 +472,83 @@ def apply_response_guardrails(
         )
         cleaned += notice
 
-    if status != "actionable" and lang == "en" and "review" not in cleaned.lower() and "withheld" not in cleaned.lower():
-        flags.append("review_caveat_appended")
-        cleaned += (
-            "\n\n> **Guardrail Reminder**: No actionable recommendation is issued without agronomic review under current constraints (`recommendation_status="
-            + str(status)
-            + "`)."
-        )
-    elif status != "actionable" and lang == "ar" and "مراجعة" not in cleaned and "محجوب" not in cleaned:
-        flags.append("review_caveat_appended")
-        cleaned += (
-            f"\n\n> **تذكير الضوابط**: التوصية التنفيذية محجوبة لحين المراجعة الزراعية المختصة (`{status}`)."
-        )
+    # Skip appending heavy scientific review caveats on pure casual chat (greetings, thanks, farewells, intro, redirects)
+    is_casual = intent in {"greeting", "identity", "thanks", "farewell", "off_topic"}
+    if not is_casual:
+        if status != "actionable" and lang == "en" and "review" not in cleaned.lower() and "withheld" not in cleaned.lower():
+            flags.append("review_caveat_appended")
+            cleaned += (
+                "\n\n> **Guardrail Reminder**: No actionable recommendation is issued without agronomic review under current constraints (`recommendation_status="
+                + str(status)
+                + "`)."
+            )
+        elif status != "actionable" and lang == "ar" and "مراجعة" not in cleaned and "محجوب" not in cleaned:
+            flags.append("review_caveat_appended")
+            cleaned += (
+                f"\n\n> **تذكير الضوابط**: التوصية التنفيذية محجوبة لحين المراجعة الزراعية المختصة (`{status}`)."
+            )
 
     return cleaned, flags
+
+
+def _casual_fallback_reply(
+    intent: ConversationalIntent,
+    lang: Literal["en", "ar"],
+    audience: Literal["farmer", "expert"],
+) -> str | None:
+    """Natural, friendly responses for casual turns without unnecessary jargon or disclaimers."""
+    if intent == "greeting":
+        if lang == "ar":
+            if audience == "farmer":
+                return "أهلاً بك! أنا مساعد **OasisGuard**. يسعدني مساعدتك اليوم في متابعة احتياج النخيل اليومي للمياه أو فهم حالة الملوحة لمزرعتك. بمَ تحب أن نبدأ؟"
+            return "مرحباً! أنا مساعد **OasisGuard**. يمكنني مساعدتك في مراجعة تقديرات الاحتياج المائي، تحليل الملوحة ومنحنى المقايضة، أو توضيح افتراضات النموذج للسيناريو النشط. كيف أساعدك اليوم؟"
+        if audience == "farmer":
+            return "Hello! I'm **OasisGuard Copilot**. I can help you check your palms' estimated daily water needs, understand water and soil salt status, or review today's irrigation guidance. What would you like to check first?"
+        return "Hello! I'm **OasisGuard Copilot**. I can help you review crop water demand, salinity screening, trade-off frontier alternatives, or model assumptions for the active scenario. What would you like to explore?"
+
+    if intent == "identity":
+        if lang == "ar":
+            if audience == "farmer":
+                return (
+                    "أنا **مساعد OasisGuard**، رفيقك الرقمي لدعم قرارات ري النخيل في الظفرة. "
+                    "أساعدك على فهم احتياج النخيل اليومي للمياه، ومتابعة مخاطر الملوحة بلغة واضحة، ومعرفة متى يُنصح باستشارة مهندس زراعي."
+                )
+            return (
+                "أنا **مساعد OasisGuard**، مساعد دعم قرارات الري الزراعي لمزارع النخيل في الظفرة. "
+                "أشرح نتائج المحرك العلمي لاحتياج المياه وتوازن الملوحة ومنحنى المقايضة وقيود التوصيات بناءً على بيانات السيناريو النشط."
+            )
+        if audience == "farmer":
+            return (
+                "I'm **OasisGuard Copilot**, your decision-support assistant for date palm irrigation in Al Dhafra. "
+                "I help explain estimated daily water needs, water and soil salt status, and when an agricultural specialist's review is needed—all grounded in your active farm view."
+            )
+        return (
+            "I'm **OasisGuard Copilot**, a decision-support assistant for salinity-aware date palm irrigation in Al Dhafra. "
+            "I explain the deterministic engine's water-demand, root-zone salinity, trade-off frontier, and recommendation-gating outputs for your active scenario."
+        )
+
+    if intent == "thanks":
+        if lang == "ar":
+            return "على الرحب والسعة! إذا كانت لديك أي أسئلة أخرى حول ري النخيل أو الملوحة، أنا هنا دائماً للمساعدة."
+        return "You're very welcome! Let me know if you have any other questions about your palms' water needs, salt status, or irrigation options."
+
+    if intent == "farewell":
+        if lang == "ar":
+            return "مع السلامة! أتمنى لك يوماً موفقاً وموسماً مباركاً لمزرعتك. يمكنك العودة في أي وقت."
+        return "Goodbye! Wishing you a great day ahead. Feel free to come back anytime you want to review your farm's water or salt status."
+
+    if intent == "off_topic":
+        if lang == "ar":
+            return (
+                "هذا السؤال خارج نطاقي—أنا متخصص في دعم قرارات ري النخيل وإدارة الملوحة ضمن **OasisGuard**. "
+                "يسعدني مساعدتك بدلاً من ذلك في معرفة احتياج النخيل اليومي للمياه، أو تفسير حالة الملوحة، أو مقارنة خيارات الري المتاحة."
+            )
+        return (
+            "That's outside my area—I focus on date palm irrigation and salinity decision support inside **OasisGuard**. "
+            "I'd be happy to help you check daily palm water needs, understand salt risk, or review irrigation options for your active scenario instead!"
+        )
+
+    return None
 
 
 def generate_deterministic_fallback(
@@ -403,9 +556,21 @@ def generate_deterministic_fallback(
     context: dict[str, Any],
     lang: Literal["en", "ar"],
     audience: Literal["farmer", "expert"] = "expert",
+    history: list[dict[str, str]] | None = None,
 ) -> str:
     """Deterministic bilingual explanation template when LLM credentials or network are unavailable."""
+    intent = classify_conversational_intent(question, history=history)
+    casual = _casual_fallback_reply(intent, lang=lang, audience=audience)
+    if casual is not None:
+        return casual
+
     q = question.lower()
+    if intent == "follow_up" and history:
+        # Inherit topic context from the most recent user message in history
+        for turn in reversed(history):
+            if turn.get("role") == "user" and turn.get("content"):
+                q = f"{q} {str(turn['content']).lower()}"
+                break
     farm = context["farm_profile"]
     weather = context["weather_and_et0"]
     crop = context["crop_water_demand"] or {}
@@ -646,10 +811,13 @@ def run_copilot_chat(
 
     provider = None if offline_only else (provider_override or build_provider(settings, client=http_client))
     secret_key = settings.resolve_gemini_api_key()
+    intent = classify_conversational_intent(question, history=bounded_history)
 
     if provider is None:
         reason = "offline_only_requested" if offline_only else "missing_api_credentials"
-        reply = generate_deterministic_fallback(question, context, lang, audience=audience)
+        reply = generate_deterministic_fallback(
+            question, context, lang, audience=audience, history=bounded_history
+        )
         return {
             "reply": reply,
             "lang": lang,
@@ -677,6 +845,7 @@ def run_copilot_chat(
             context=context,
             lang=lang,
             secret_to_scrub=secret_key,
+            intent=intent,
         )
         return {
             "reply": guarded_reply,
@@ -692,7 +861,9 @@ def run_copilot_chat(
             "advisory_only": True,
         }
     except CopilotError as exc:
-        fallback_reply = generate_deterministic_fallback(question, context, lang, audience=audience)
+        fallback_reply = generate_deterministic_fallback(
+            question, context, lang, audience=audience, history=bounded_history
+        )
         return {
             "reply": fallback_reply,
             "lang": lang,

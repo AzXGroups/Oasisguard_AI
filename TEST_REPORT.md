@@ -10,10 +10,10 @@ Command:
 $env:PYTHONPATH = "src;backend"
 python -m pytest -v tests backend/tests
 ```
-- **Total Collected**: **89**
-- **Passed**: **89** (85 preserved v0.7.1 baseline tests + 4 cloud security & tester-isolation regression tests)
+- **Total Collected**: **93**
+- **Passed**: **93** (89 preserved v0.7.1 baseline tests + 4 Copilot conversational regression tests)
 - **Failed**: **0**
-- **Duration**: **10.08s**
+- **Duration**: **21.28s**
 - **Live `/api/v1/forecast/status` Latency**: **4.0ms** (restarted `v0.7.1` backend; down from ~6.7s warm / >8s cold `ReadTimeout`).
 
 ### Breakdown by Test File
@@ -33,6 +33,7 @@ python -m pytest -v tests backend/tests
 | `backend/tests/test_v06_api.py` | SQLite farm CRUD + demo protection, irrigation_method API, weather resolve/cache/Hargreaves | 3 | PASSED |
 | `backend/tests/test_v062_copilot.py` | Copilot credentials/status, EN/AR offline fallback, mocked Gemini success/503/timeout, guardrails, rate limit | 6 | PASSED |
 | `backend/tests/test_v071_cloud_security.py` | Internal API token (`401`), public demo session isolation (`403`), shared Demo Farm protection, read-only mode, offline fallbacks | 4 | PASSED |
+| `backend/tests/test_v071_copilot_conversation.py` | EN/AR greetings, self-intro, thanks, farewells, context follow-ups, polite off-topic redirect, direct-answer prompts, scientific guardrails | 4 | PASSED |
 
 ## 2. Windows Startup & Live UI Verification (Playwright)
 - **Services Verified**:
