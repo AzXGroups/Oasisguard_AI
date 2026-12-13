@@ -134,3 +134,18 @@ class CopilotChatRequest(BaseModel):
     history: list[CopilotTurn] = Field(default_factory=list, max_length=16)
     offline_only: bool = False
 
+
+class AnonymousFeedbackCreate(BaseModel):
+    """Strictly anonymous usability feedback (no names, emails, or personal identifiers)."""
+
+    participant_role: Literal["grower", "agronomist", "student_reviewer", "other"]
+    device_type: Literal["desktop", "mobile", "tablet"]
+    ease_of_use: int = Field(ge=1, le=5)
+    task_completion: Literal["all", "most", "some", "exploring"]
+    clarity_of_results: int = Field(ge=1, le=5)
+    assistant_quality: int | None = Field(default=None, ge=1, le=5)
+    encountered_issues: str = Field(default="", max_length=1000)
+    improvement_suggestions: str = Field(default="", max_length=1000)
+    workspace: Literal["Farm Dashboard", "Advanced Analytics"] = "Farm Dashboard"
+    lang: Literal["en", "ar"] = "en"
+

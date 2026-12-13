@@ -1,0 +1,165 @@
+"""Regression tests for anonymous Milestone 3 usability feedback, webhook forwarding, and admin protection."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+
+from fastapi.testclient import TestClient
+import httpx
+
+from app.config import get_settings
+from app.feedback import forward_feedback_to_webhook
+from app.main import create_app
+from app.schemas import AnonymousFeedbackCreate
+
+
+SAMPLE_FEEDBACK = {
+    "participant_role": "grower",
+    "device_type": "mobile",
+    "ease_of_use": 4,
+    "task_completion": "all",
+    "clarity_of_results": 5,
+    "assistant_quality": 4,
+    "encountered_issues": "Slightly small font on charts",
+    "improvement_suggestions": "Add larger quick buttons",
+    "workspace": "Farm Dashboard",
+    "lang": "ar",
+}
+
+
+class AnonymousFeedbackTests(unittest.TestCase):
+    def _build_client(self, env_overrides: dict[str, str]) -> tuple[TestClient, tempfile.TemporaryDirectory]:
+        tmp = tempfile.TemporaryDirectory()
+        db_path = Path(tmp.name) / "fb_test.db"
+        env = {
+            "OASISGUARD_DATABASE_PATH": str(db_path),
+            "OASISGUARD_GEMINI_API_KEY": "",
+            "OASISGUARD_FEEDBACK_WEBHOOK_URL": "",
+            "OASISGUARD_FEEDBACK_FORM_URL": "",
+            "OASISGUARD_FEEDBACK_ADMIN_TOKEN": "",
+            "OASISGUARD_INTERNAL_API_TOKEN": "",
+            **env_overrides,
+        }
+        get_settings.cache_clear()
+        with mock.patch.dict(os.environ, env, clear=False):
+            app = create_app()
+        return TestClient(app), tmp
+
+    def test_public_demo_blocks_unauthenticated_export_and_protects_secrets(self) -> None:
+        s2s = "s2s-token-xyz"
+        admin = "admin-export-secret-999"
+        webhook = "https://example.invalid/secret-webhook-123"
+        client, tmp = self._build_client(
+            {
+                "OASISGUARD_PUBLIC_DEMO_MODE": "true",
+                "OASISGUARD_INTERNAL_API_TOKEN": s2s,
+                "OASISGUARD_FEEDBACK_ADMIN_TOKEN": admin,
+                "OASISGUARD_FEEDBACK_WEBHOOK_URL": webhook,
+            }
+        )
+        try:
+            # /meta never leaks webhook URL or admin token
+            meta = client.get("/api/v1/meta")
+            self.assertEqual(meta.status_code, 200)
+            self.assertTrue(meta.json()["feedback_external_webhook_configured"])
+            self.assertTrue(meta.json()["feedback_admin_protected"])
+            self.assertNotIn(webhook, meta.text)
+            self.assertNotIn(admin, meta.text)
+
+            # Summary & export blocked without admin token (401)
+            hdr_s2s = {"X-OasisGuard-Internal-Token": s2s}
+            self.assertEqual(client.get("/api/v1/feedback/summary", headers=hdr_s2s).status_code, 401)
+            self.assertEqual(client.get("/api/v1/feedback/export?fmt=csv", headers=hdr_s2s).status_code, 401)
+
+            # With valid admin token -> empty summary has 0 fabricated responses
+            hdr_admin = {**hdr_s2s, "X-OasisGuard-Admin-Token": admin}
+            empty = client.get("/api/v1/feedback/summary", headers=hdr_admin)
+            self.assertEqual(empty.status_code, 200)
+            self.assertEqual(empty.json()["total_responses"], 0)
+            self.assertEqual(empty.json()["responses"], [])
+        finally:
+            client.app.state.repository.close()
+            get_settings.cache_clear()
+            tmp.cleanup()
+
+    def test_public_demo_without_admin_token_forbids_export(self) -> None:
+        client, tmp = self._build_client({"OASISGUARD_PUBLIC_DEMO_MODE": "true"})
+        try:
+            self.assertEqual(client.get("/api/v1/feedback/summary").status_code, 403)
+            self.assertEqual(client.get("/api/v1/feedback/export?fmt=md").status_code, 403)
+        finally:
+            client.app.state.repository.close()
+            get_settings.cache_clear()
+            tmp.cleanup()
+
+    def test_anonymous_submission_and_anonymized_exports_csv_md_json(self) -> None:
+        admin = "team-secret-77"
+        client, tmp = self._build_client({"OASISGUARD_FEEDBACK_ADMIN_TOKEN": admin})
+        try:
+            # Out-of-range rating rejected
+            bad = dict(SAMPLE_FEEDBACK, ease_of_use=6)
+            self.assertEqual(client.post("/api/v1/feedback", json=bad).status_code, 422)
+
+            # Valid anonymous submission
+            r1 = client.post("/api/v1/feedback", json=SAMPLE_FEEDBACK)
+            self.assertEqual(r1.status_code, 201)
+            self.assertTrue(r1.json()["accepted"])
+
+            # Second submission without AI assistant rating
+            sub2 = dict(SAMPLE_FEEDBACK, participant_role="agronomist", device_type="desktop", ease_of_use=5, assistant_quality=None, lang="en")
+            self.assertEqual(client.post("/api/v1/feedback", json=sub2).status_code, 201)
+
+            hdr = {"X-OasisGuard-Admin-Token": admin}
+            summary = client.get("/api/v1/feedback/summary", headers=hdr).json()
+            self.assertEqual(summary["total_responses"], 2)
+            self.assertEqual(summary["averages"]["ease_of_use"], 4.5)
+            self.assertEqual(summary["averages"]["assistant_quality"], 4.0)
+            self.assertEqual([r["participant_id"] for r in summary["responses"]], ["P01", "P02"])
+            # Ensure no PII keys exist
+            for row in summary["responses"]:
+                for pii in ("name", "email", "phone", "ip"):
+                    self.assertNotIn(pii, row)
+
+            csv_res = client.get("/api/v1/feedback/export?fmt=csv", headers=hdr)
+            self.assertEqual(csv_res.status_code, 200)
+            self.assertIn("participant_id,submitted_at", csv_res.text)
+            self.assertIn("P01", csv_res.text)
+
+            md_res = client.get("/api/v1/feedback/export?fmt=md", headers=hdr)
+            self.assertEqual(md_res.status_code, 200)
+            self.assertIn("Total Real Submissions", md_res.text)
+            self.assertIn("| P01 |", md_res.text)
+        finally:
+            client.app.state.repository.close()
+            get_settings.cache_clear()
+            tmp.cleanup()
+
+    def test_durable_webhook_forwarding_sends_anonymous_payload(self) -> None:
+        captured: list[dict] = []
+
+        def ok_handler(request: httpx.Request) -> httpx.Response:
+            captured.append(request.read().decode("utf-8"))
+            return httpx.Response(200, json={"ok": True})
+
+        payload = AnonymousFeedbackCreate(**SAMPLE_FEEDBACK)
+        with httpx.Client(transport=httpx.MockTransport(ok_handler)) as http_client:
+            ok = forward_feedback_to_webhook("https://durable.example/hook", payload, client=http_client)
+        self.assertTrue(ok)
+        self.assertEqual(len(captured), 1)
+        self.assertIn("grower", captured[0])
+        self.assertNotIn("email", captured[0])
+
+        def err_handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(503)
+
+        with httpx.Client(transport=httpx.MockTransport(err_handler)) as http_client:
+            fail = forward_feedback_to_webhook("https://durable.example/hook", payload, client=http_client)
+        self.assertFalse(fail)
+
+
+if __name__ == "__main__":
+    unittest.main()

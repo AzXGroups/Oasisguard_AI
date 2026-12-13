@@ -56,6 +56,9 @@ Never commit real credentials to Git. Use your hosting platform's secret manager
 | `OASISGUARD_LLM_RATE_LIMIT_RPM` | Optional | `15` | No | Per-client Copilot requests per minute |
 | `OASISGUARD_LLM_TIMEOUT_SECONDS` | Optional | `15.0` | No | Upstream LLM request timeout |
 | `OASISGUARD_OPEN_METEO_BASE_URL` | Optional | `https://api.open-meteo.com` | No | Open-Meteo API endpoint (CC BY 4.0) |
+| `OASISGUARD_FEEDBACK_WEBHOOK_URL` | Recommended (cloud) | *(Formspree / Google Apps Script URL)* | **Yes** | Durable external sink so anonymous feedback survives Render Free SQLite restarts |
+| `OASISGUARD_FEEDBACK_FORM_URL` | Optional | *(Google Forms / Tally URL)* | No | Optional external form button shown inside the Feedback panel |
+| `OASISGUARD_FEEDBACK_ADMIN_TOKEN` | Recommended (cloud) | Random 32+ byte secret (`generateValue: true`) | **Yes** | Protects `/api/v1/feedback/summary` and `/api/v1/feedback/export` from public access |
 
 ---
 

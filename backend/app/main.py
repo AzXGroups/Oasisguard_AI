@@ -5,18 +5,24 @@ import re
 from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, Response
 from pathlib import Path
 
 from app.config import Settings, get_settings
 from app.copilot import RateLimitExceeded, run_copilot_chat
 from app.db import DEMO_FARM_ID, FarmRepository, SqliteFarmRepository
 from app.demos import find_scenario, list_scenarios
+from app.feedback import (
+    SqliteFeedbackRepository,
+    build_anonymized_feedback_summary,
+    forward_feedback_to_webhook,
+    render_feedback_export,
+)
 from app.domain.forecasting import forecast_status
 from app.domain.iot import sensor_contract
 from app.domain.irrigation import IrrigationError
 from app.domain.salinity import SalinityError
-from app.schemas import AnalysisRequest, CopilotChatRequest, FarmCreate, FarmUpdate
+from app.schemas import AnalysisRequest, AnonymousFeedbackCreate, CopilotChatRequest, FarmCreate, FarmUpdate
 from app.services import run_analysis
 from app.weather import WeatherError, fetch_open_meteo_et0, resolve_weather_et0
 
@@ -28,6 +34,7 @@ OPENAPI_TAGS = [
     {"name": "copilot", "description": "Grounded OasisGuard Copilot assistant with deterministic fallback."},
     {"name": "forecast", "description": "Machine-learning forecast boundary. No model is served."},
     {"name": "iot", "description": "Future ESP32/MQTT contract. No live readings."},
+    {"name": "feedback", "description": "Anonymous Milestone 3 usability feedback with durable webhook forwarding and admin-protected export."},
 ]
 
 
@@ -63,8 +70,11 @@ def create_app() -> FastAPI:
     repository = SqliteFarmRepository(settings.database_path)
     repository.migrate()
     repository.seed_demo_if_empty()
+    feedback_repo = SqliteFeedbackRepository(settings.database_path, connection=repository._connection)
+    feedback_repo.migrate()
     app.state.settings = settings
     app.state.repository = repository
+    app.state.feedback_repository = feedback_repo
 
     @app.exception_handler(IrrigationError)
     @app.exception_handler(SalinityError)
@@ -74,8 +84,31 @@ def create_app() -> FastAPI:
     def repo(request: Request) -> FarmRepository:
         return request.app.state.repository
 
+    def fb_repo(request: Request) -> SqliteFeedbackRepository:
+        return request.app.state.feedback_repository
+
     def current_settings(request: Request) -> Settings:
         return request.app.state.settings
+
+    def require_feedback_admin(
+        request: Request,
+        active: Settings = Depends(current_settings),
+    ) -> None:
+        """Protect collected feedback responses from public access."""
+        expected = active.feedback_admin_token
+        if not expected:
+            if active.public_demo_mode:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Feedback export is disabled in public demo mode unless OASISGUARD_FEEDBACK_ADMIN_TOKEN is configured.",
+                )
+            return
+        provided = (request.headers.get("X-OasisGuard-Admin-Token") or "").strip()
+        if not provided or not hmac.compare_digest(provided, expected):
+            raise HTTPException(
+                status_code=401,
+                detail="Unauthorized: valid feedback admin token required.",
+            )
 
     def require_internal_auth(
         request: Request,
@@ -124,6 +157,9 @@ def create_app() -> FastAPI:
             "public_demo_mode": active.public_demo_mode,
             "internal_auth_enabled": bool(active.internal_api_token),
             "demo_read_only_farms": active.demo_read_only_farms,
+            "feedback_external_webhook_configured": bool(active.feedback_webhook_url),
+            "feedback_external_form_url": active.feedback_form_url,
+            "feedback_admin_protected": bool(active.feedback_admin_token) or active.public_demo_mode,
             "storage_limitation": (
                 "SQLite file storage is single-instance and ephemeral on free cloud tiers; "
                 "not intended for multi-user production persistence."
@@ -379,6 +415,54 @@ def create_app() -> FastAPI:
     @app.get("/api/v1/iot/contract", tags=["iot"])
     def iot() -> dict:
         return sensor_contract()
+
+    @app.post(
+        "/api/v1/feedback",
+        tags=["feedback"],
+        status_code=201,
+        dependencies=[Depends(require_internal_auth)],
+    )
+    def submit_feedback(
+        payload: AnonymousFeedbackCreate,
+        store: SqliteFeedbackRepository = Depends(fb_repo),
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        """Record strictly anonymous usability feedback; forwards to external durable webhook when configured."""
+        forwarded = forward_feedback_to_webhook(active.feedback_webhook_url, payload, app_version="0.7.1")
+        record = store.create_submission(payload, app_version="0.7.1", forwarded_to_external=forwarded)
+        return {
+            "accepted": True,
+            "submitted_at": record["submitted_at"],
+            "durable_external_stored": forwarded,
+            "local_ephemeral_fallback": active.public_demo_mode and not forwarded,
+        }
+
+    @app.get(
+        "/api/v1/feedback/summary",
+        tags=["feedback"],
+        dependencies=[Depends(require_internal_auth), Depends(require_feedback_admin)],
+    )
+    def feedback_summary(store: SqliteFeedbackRepository = Depends(fb_repo)) -> dict:
+        """Protected anonymized summary for the team (never publicly accessible in cloud demo)."""
+        return build_anonymized_feedback_summary(store.list_submissions())
+
+    @app.get(
+        "/api/v1/feedback/export",
+        tags=["feedback"],
+        dependencies=[Depends(require_internal_auth), Depends(require_feedback_admin)],
+    )
+    def feedback_export(
+        fmt: Literal["md", "csv", "json"] = Query(default="md"),
+        store: SqliteFeedbackRepository = Depends(fb_repo),
+    ) -> Response:
+        """Export anonymized usability feedback summary as Markdown, CSV, or JSON."""
+        summary = build_anonymized_feedback_summary(store.list_submissions())
+        content, media_type = render_feedback_export(summary, fmt=fmt)
+        return Response(
+            content=content,
+            media_type=media_type,
+            headers={"Content-Disposition": f'attachment; filename="oasisguard_feedback_summary.{fmt}"'},
+        )
 
     @app.get("/", include_in_schema=False)
     def dashboard():

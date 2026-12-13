@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     public_demo_mode: bool = False
     demo_read_only_farms: bool = False
 
+    # Anonymous Milestone 3 feedback (durable external sink + admin-protected export)
+    feedback_webhook_url: str | None = None
+    feedback_form_url: str | None = None
+    feedback_admin_token: str | None = None
+
     # LLM / OasisGuard Copilot settings (all loaded from environment; never hardcoded)
     llm_provider: str = "gemini"
     gemini_api_key: str | None = None
@@ -39,7 +44,16 @@ class Settings(BaseSettings):
     llm_max_history_turns: int = 8
     llm_max_question_chars: int = 1500
 
-    @field_validator("supabase_url", "supabase_key", "gemini_api_key", "internal_api_token", mode="before")
+    @field_validator(
+        "supabase_url",
+        "supabase_key",
+        "gemini_api_key",
+        "internal_api_token",
+        "feedback_webhook_url",
+        "feedback_form_url",
+        "feedback_admin_token",
+        mode="before",
+    )
     @classmethod
     def blank_secret(cls, value: str | None) -> str | None:
         if value is None or (isinstance(value, str) and not value.strip()):

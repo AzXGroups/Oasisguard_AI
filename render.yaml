@@ -29,3 +29,9 @@ services:
         generateValue: true
       - key: OASISGUARD_GEMINI_API_KEY
         sync: false # Set securely in Render Dashboard, or leave blank for deterministic offline Copilot
+      - key: OASISGUARD_FEEDBACK_WEBHOOK_URL
+        sync: false # Optional durable external sink (e.g. Formspree / Google Apps Script Web App)
+      - key: OASISGUARD_FEEDBACK_FORM_URL
+        sync: false # Optional external form URL (e.g. Google Forms / Tally)
+      - key: OASISGUARD_FEEDBACK_ADMIN_TOKEN
+        generateValue: true # Protects /api/v1/feedback/summary and /api/v1/feedback/export from public access

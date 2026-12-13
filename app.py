@@ -1504,4 +1504,126 @@ else:  # copilot
         )
 
 st.divider()
+
+# Lightweight Anonymous Usability Feedback (Desktop & Mobile, EN & AR)
+with st.expander(tr("feedback.expander_title"), expanded=False):
+    st.caption(tr("feedback.privacy_note"))
+    ext_form_url = (meta_resp or {}).get("feedback_external_form_url") if backend_online else None
+    if ext_form_url:
+        st.link_button(tr("feedback.external_form_btn"), ext_form_url, use_container_width=True)
+
+    with st.form("anonymous_feedback_form", clear_on_submit=True):
+        fb_c1, fb_c2 = st.columns(2)
+        fb_role = fb_c1.selectbox(
+            tr("feedback.role_label"),
+            ["grower", "agronomist", "student_reviewer", "other"],
+            format_func=lambda k: tr(f"feedback.roles.{k}"),
+            key="fb_role",
+        )
+        fb_device = fb_c2.selectbox(
+            tr("feedback.device_label"),
+            ["desktop", "mobile", "tablet"],
+            format_func=lambda k: tr(f"feedback.devices.{k}"),
+            key="fb_device",
+        )
+        fb_c3, fb_c4 = st.columns(2)
+        fb_ease = fb_c3.slider(tr("feedback.ease_label"), 1, 5, 4, key="fb_ease")
+        fb_clarity = fb_c4.slider(tr("feedback.clarity_label"), 1, 5, 4, key="fb_clarity")
+
+        fb_tasks = st.selectbox(
+            tr("feedback.tasks_label"),
+            ["all", "most", "some", "exploring"],
+            format_func=lambda k: tr(f"feedback.tasks.{k}"),
+            key="fb_tasks",
+        )
+        fb_used_ai = st.checkbox(tr("feedback.assistant_used_label"), value=True, key="fb_used_ai")
+        fb_ai_rating = st.slider(tr("feedback.assistant_label"), 1, 5, 4, key="fb_ai_rating") if fb_used_ai else None
+
+        fb_issues = st.text_area(
+            tr("feedback.issues_label"),
+            placeholder=tr("feedback.issues_placeholder"),
+            max_chars=1000,
+            key="fb_issues",
+        )
+        fb_suggestions = st.text_area(
+            tr("feedback.suggestions_label"),
+            placeholder=tr("feedback.suggestions_placeholder"),
+            max_chars=1000,
+            key="fb_suggestions",
+        )
+        fb_submit = st.form_submit_button(tr("feedback.submit_btn"), type="primary", use_container_width=True)
+
+    if fb_submit:
+        if not backend_online:
+            st.error(tr("feedback.error_msg"))
+        else:
+            try:
+                fb_resp = api_post(
+                    "/feedback",
+                    {
+                        "participant_role": fb_role,
+                        "device_type": fb_device,
+                        "ease_of_use": int(fb_ease),
+                        "task_completion": fb_tasks,
+                        "clarity_of_results": int(fb_clarity),
+                        "assistant_quality": int(fb_ai_rating) if fb_ai_rating is not None else None,
+                        "encountered_issues": fb_issues.strip(),
+                        "improvement_suggestions": fb_suggestions.strip(),
+                        "workspace": "Farm Dashboard" if ui_mode == "farmer" else "Advanced Analytics",
+                        "lang": LANG,
+                    },
+                    timeout=12.0,
+                )
+                if fb_resp.get("durable_external_stored"):
+                    st.success(tr("feedback.success_durable"))
+                else:
+                    st.success(tr("feedback.success_local"))
+                    if fb_resp.get("local_ephemeral_fallback"):
+                        st.caption(tr("feedback.ephemeral_note"))
+            except (requests.RequestException, ValueError) as exc:
+                st.error(f"{tr('feedback.error_msg')} ({exc})")
+
+    # Protected Team Export (Advanced Analytics only; requires OASISGUARD_FEEDBACK_ADMIN_TOKEN in cloud demo)
+    if ui_mode == "expert" and backend_online:
+        with st.expander(tr("feedback.team_export_title"), expanded=False):
+            admin_tok = st.text_input(tr("feedback.admin_token_label"), type="password", key="fb_admin_token_in")
+            if st.button(tr("feedback.load_summary_btn"), key="btn_load_fb_summary"):
+                try:
+                    hdrs = _session_headers()
+                    if admin_tok.strip():
+                        hdrs["X-OasisGuard-Admin-Token"] = admin_tok.strip()
+                    summary_data = _client_get(API_SESSION, API_V1, "/feedback/summary", timeout=10.0, max_retries=1, headers=hdrs)
+                    st.session_state["fb_team_summary"] = summary_data
+                    csv_resp = API_SESSION.get(f"{API_V1}/feedback/export", params={"fmt": "csv"}, headers=hdrs, timeout=10.0)
+                    csv_resp.raise_for_status()
+                    md_resp = API_SESSION.get(f"{API_V1}/feedback/export", params={"fmt": "md"}, headers=hdrs, timeout=10.0)
+                    md_resp.raise_for_status()
+                    st.session_state["fb_team_csv"] = csv_resp.content
+                    st.session_state["fb_team_md"] = md_resp.content
+                except (requests.RequestException, ValueError) as exc:
+                    st.error(f"Protected export unavailable ({exc})")
+            if st.session_state.get("fb_team_summary") is not None:
+                s_data = st.session_state["fb_team_summary"]
+                st.metric("Total Real Submissions", s_data.get("total_responses", 0))
+                st.json(s_data.get("averages", {}))
+                ex1, ex2 = st.columns(2)
+                if st.session_state.get("fb_team_csv"):
+                    ex1.download_button(
+                        tr("feedback.dl_csv"),
+                        data=st.session_state["fb_team_csv"],
+                        file_name="oasisguard_feedback_summary.csv",
+                        mime="text/csv",
+                        key="dl_fb_csv",
+                        use_container_width=True,
+                    )
+                if st.session_state.get("fb_team_md"):
+                    ex2.download_button(
+                        tr("feedback.dl_md"),
+                        data=st.session_state["fb_team_md"],
+                        file_name="oasisguard_feedback_summary.md",
+                        mime="text/markdown",
+                        key="dl_fb_md",
+                        use_container_width=True,
+                    )
+
 st.caption(tr("footer_text"))

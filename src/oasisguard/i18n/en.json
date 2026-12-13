@@ -296,5 +296,48 @@
     "report_intro": "Download a clear, shareable summary of today's farm water and salt check (includes data source and verification hash).",
     "dl_farmer_html": "Download Farm Summary (HTML)",
     "dl_farmer_md": "Download Farm Summary (Markdown)"
+  },
+  "feedback": {
+    "expander_title": "📝 Share Anonymous Feedback (Milestone 3)",
+    "privacy_note": "100% anonymous — please do not enter your name, email address, or phone number.",
+    "external_form_btn": "Open Durable External Feedback Form",
+    "role_label": "Your role",
+    "roles": {
+      "grower": "Farm Manager / Grower",
+      "agronomist": "Agricultural Engineer / Researcher",
+      "student_reviewer": "Student / Reviewer",
+      "other": "Other"
+    },
+    "device_label": "Device used",
+    "devices": {
+      "desktop": "Desktop / Laptop",
+      "mobile": "Mobile Phone",
+      "tablet": "Tablet"
+    },
+    "ease_label": "Ease of use (1 = difficult, 5 = very easy)",
+    "tasks_label": "Task completion",
+    "tasks": {
+      "all": "Completed all tasks",
+      "most": "Completed most tasks",
+      "some": "Completed some tasks",
+      "exploring": "Just exploring"
+    },
+    "clarity_label": "Clarity of water & salinity results (1–5)",
+    "assistant_used_label": "I tested the AI Assistant",
+    "assistant_label": "AI Assistant quality (1–5)",
+    "issues_label": "Issues encountered (optional, anonymous)",
+    "issues_placeholder": "Any confusing terms, errors, or layout issues?",
+    "suggestions_label": "Suggestions for improvement (optional, anonymous)",
+    "suggestions_placeholder": "What would make OasisGuard more useful?",
+    "submit_btn": "Submit Anonymous Feedback",
+    "success_durable": "Thank you! Your anonymous feedback was recorded and forwarded to durable storage.",
+    "success_local": "Thank you! Your anonymous feedback was recorded locally.",
+    "ephemeral_note": "Note: On free cloud hosting without an external webhook configured, local SQLite storage resets on container restart.",
+    "error_msg": "Could not submit feedback right now",
+    "team_export_title": "🔒 Team Feedback Export (Protected)",
+    "admin_token_label": "Team Admin Token",
+    "load_summary_btn": "Load Anonymized Summary",
+    "dl_csv": "Download Anonymized CSV",
+    "dl_md": "Download Anonymized Markdown"
   }
 }

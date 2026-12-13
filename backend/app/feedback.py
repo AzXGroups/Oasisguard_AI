@@ -1,0 +1,275 @@
+"""Anonymous Milestone 3 usability feedback storage, durable webhook forwarding, and anonymized exports."""
+
+from __future__ import annotations
+
+from collections import Counter
+import csv
+from datetime import datetime, timezone
+import io
+import json
+from pathlib import Path
+import sqlite3
+from typing import Any, Literal
+import uuid
+
+import httpx
+
+from app.schemas import AnonymousFeedbackCreate
+
+
+class SqliteFeedbackRepository:
+    """Stores strictly anonymous usability feedback (no names, emails, or IP addresses)."""
+
+    def __init__(self, path: Path, connection: sqlite3.Connection | None = None) -> None:
+        self.path = path
+        self._owns_connection = connection is None
+        if connection is not None:
+            self._connection = connection
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self._connection = sqlite3.connect(path, check_same_thread=False)
+            self._connection.row_factory = sqlite3.Row
+
+    def migrate(self) -> None:
+        self._connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS feedback_submissions (
+                id TEXT PRIMARY KEY,
+                submitted_at TEXT NOT NULL,
+                app_version TEXT NOT NULL,
+                participant_role TEXT NOT NULL,
+                device_type TEXT NOT NULL,
+                ease_of_use INTEGER NOT NULL,
+                task_completion TEXT NOT NULL,
+                clarity_of_results INTEGER NOT NULL,
+                assistant_quality INTEGER,
+                encountered_issues TEXT NOT NULL DEFAULT '',
+                improvement_suggestions TEXT NOT NULL DEFAULT '',
+                workspace TEXT NOT NULL,
+                lang TEXT NOT NULL,
+                forwarded_to_external INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        self._connection.commit()
+
+    def create_submission(
+        self,
+        payload: AnonymousFeedbackCreate,
+        app_version: str = "0.7.1",
+        forwarded_to_external: bool = False,
+    ) -> dict[str, Any]:
+        sub_id = str(uuid.uuid4())
+        submitted_at = datetime.now(timezone.utc).isoformat()
+        self._connection.execute(
+            """
+            INSERT INTO feedback_submissions (
+                id, submitted_at, app_version, participant_role, device_type,
+                ease_of_use, task_completion, clarity_of_results, assistant_quality,
+                encountered_issues, improvement_suggestions, workspace, lang,
+                forwarded_to_external
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                sub_id,
+                submitted_at,
+                app_version,
+                payload.participant_role,
+                payload.device_type,
+                payload.ease_of_use,
+                payload.task_completion,
+                payload.clarity_of_results,
+                payload.assistant_quality,
+                payload.encountered_issues.strip(),
+                payload.improvement_suggestions.strip(),
+                payload.workspace,
+                payload.lang,
+                int(forwarded_to_external),
+            ),
+        )
+        self._connection.commit()
+        return {
+            "id": sub_id,
+            "submitted_at": submitted_at,
+            "forwarded_to_external": forwarded_to_external,
+        }
+
+    def list_submissions(self) -> list[dict[str, Any]]:
+        rows = self._connection.execute(
+            "SELECT * FROM feedback_submissions ORDER BY submitted_at ASC"
+        ).fetchall()
+        return [
+            {
+                "submitted_at": row["submitted_at"],
+                "app_version": row["app_version"],
+                "participant_role": row["participant_role"],
+                "device_type": row["device_type"],
+                "ease_of_use": int(row["ease_of_use"]),
+                "task_completion": row["task_completion"],
+                "clarity_of_results": int(row["clarity_of_results"]),
+                "assistant_quality": (
+                    int(row["assistant_quality"])
+                    if row["assistant_quality"] is not None
+                    else None
+                ),
+                "encountered_issues": row["encountered_issues"],
+                "improvement_suggestions": row["improvement_suggestions"],
+                "workspace": row["workspace"],
+                "lang": row["lang"],
+                "forwarded_to_external": bool(row["forwarded_to_external"]),
+            }
+            for row in rows
+        ]
+
+    def close(self) -> None:
+        if self._owns_connection:
+            self._connection.close()
+
+
+def forward_feedback_to_webhook(
+    webhook_url: str | None,
+    payload: AnonymousFeedbackCreate,
+    app_version: str = "0.7.1",
+    client: httpx.Client | None = None,
+) -> bool:
+    """Forward strictly anonymous feedback JSON to a durable external webhook (e.g., Formspree / Apps Script).
+
+    Never logs or returns the webhook URL. Returns True on HTTP 2xx, False otherwise.
+    """
+    if not webhook_url or not webhook_url.strip():
+        return False
+    body = {
+        "submitted_at": datetime.now(timezone.utc).isoformat(),
+        "app_version": app_version,
+        "participant_role": payload.participant_role,
+        "device_type": payload.device_type,
+        "ease_of_use": payload.ease_of_use,
+        "task_completion": payload.task_completion,
+        "clarity_of_results": payload.clarity_of_results,
+        "assistant_quality": payload.assistant_quality,
+        "encountered_issues": payload.encountered_issues.strip(),
+        "improvement_suggestions": payload.improvement_suggestions.strip(),
+        "workspace": payload.workspace,
+        "lang": payload.lang,
+    }
+    owns_client = client is None
+    http = client or httpx.Client(timeout=8.0)
+    try:
+        resp = http.post(
+            webhook_url.strip(),
+            json=body,
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            timeout=8.0,
+        )
+        return 200 <= resp.status_code < 300
+    except httpx.HTTPError:
+        return False
+    finally:
+        if owns_client:
+            http.close()
+
+
+def build_anonymized_feedback_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Aggregate strictly real submitted responses into an anonymized team summary (never fabricated)."""
+    total = len(rows)
+    ease_vals = [r["ease_of_use"] for r in rows]
+    clarity_vals = [r["clarity_of_results"] for r in rows]
+    assist_vals = [r["assistant_quality"] for r in rows if r.get("assistant_quality") is not None]
+
+    anonymized_responses = [
+        {
+            "participant_id": f"P{idx:02d}",
+            "submitted_at": r["submitted_at"],
+            "app_version": r["app_version"],
+            "participant_role": r["participant_role"],
+            "device_type": r["device_type"],
+            "workspace": r["workspace"],
+            "lang": r["lang"],
+            "ease_of_use": r["ease_of_use"],
+            "task_completion": r["task_completion"],
+            "clarity_of_results": r["clarity_of_results"],
+            "assistant_quality": r["assistant_quality"],
+            "encountered_issues": r["encountered_issues"],
+            "improvement_suggestions": r["improvement_suggestions"],
+        }
+        for idx, r in enumerate(rows, start=1)
+    ]
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "total_responses": total,
+        "averages": {
+            "ease_of_use": round(sum(ease_vals) / len(ease_vals), 2) if ease_vals else None,
+            "clarity_of_results": round(sum(clarity_vals) / len(clarity_vals), 2) if clarity_vals else None,
+            "assistant_quality": round(sum(assist_vals) / len(assist_vals), 2) if assist_vals else None,
+        },
+        "breakdowns": {
+            "participant_role": dict(Counter(r["participant_role"] for r in rows)),
+            "device_type": dict(Counter(r["device_type"] for r in rows)),
+            "task_completion": dict(Counter(r["task_completion"] for r in rows)),
+            "workspace": dict(Counter(r["workspace"] for r in rows)),
+            "lang": dict(Counter(r["lang"] for r in rows)),
+        },
+        "responses": anonymized_responses,
+    }
+
+
+def render_feedback_export(
+    summary: dict[str, Any],
+    fmt: Literal["md", "csv", "json"],
+) -> tuple[bytes, str]:
+    """Render anonymized feedback summary in Markdown, CSV, or JSON."""
+    if fmt == "json":
+        return json.dumps(summary, ensure_ascii=False, indent=2).encode("utf-8"), "application/json"
+
+    if fmt == "csv":
+        buf = io.StringIO()
+        fieldnames = [
+            "participant_id",
+            "submitted_at",
+            "app_version",
+            "participant_role",
+            "device_type",
+            "workspace",
+            "lang",
+            "ease_of_use",
+            "task_completion",
+            "clarity_of_results",
+            "assistant_quality",
+            "encountered_issues",
+            "improvement_suggestions",
+        ]
+        writer = csv.DictWriter(buf, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in summary.get("responses", []):
+            writer.writerow(row)
+        return buf.getvalue().encode("utf-8"), "text/csv; charset=utf-8"
+
+    # Markdown report
+    avg = summary.get("averages", {})
+    lines = [
+        "# OasisGuard AI — Anonymized Usability Feedback Summary (Milestone 3)",
+        "",
+        f"- **Generated (UTC)**: `{summary.get('generated_at', '')}`",
+        f"- **Total Real Submissions**: **{summary.get('total_responses', 0)}** *(no fabricated entries; automated tests excluded)*",
+        f"- **Average Ease of Use (1–5)**: `{avg.get('ease_of_use') if avg.get('ease_of_use') is not None else '—'}`",
+        f"- **Average Clarity of Results (1–5)**: `{avg.get('clarity_of_results') if avg.get('clarity_of_results') is not None else '—'}`",
+        f"- **Average AI Assistant Quality (1–5)**: `{avg.get('assistant_quality') if avg.get('assistant_quality') is not None else '—'}`",
+        "",
+        "## Anonymized Participant Responses",
+        "",
+        "| ID | Role | Device | Workspace | Lang | Ease (1-5) | Tasks | Clarity (1-5) | Assistant (1-5) | Issues | Suggestions |",
+        "| :--- | :--- | :--- | :--- | :---: | :---: | :--- | :---: | :---: | :--- | :--- |",
+    ]
+    for r in summary.get("responses", []):
+        aq = r["assistant_quality"] if r["assistant_quality"] is not None else "—"
+        issues = (r["encountered_issues"] or "—").replace("|", "/").replace("\n", " ")
+        sugg = (r["improvement_suggestions"] or "—").replace("|", "/").replace("\n", " ")
+        lines.append(
+            f"| {r['participant_id']} | {r['participant_role']} | {r['device_type']} | {r['workspace']} | "
+            f"{r['lang']} | {r['ease_of_use']} | {r['task_completion']} | {r['clarity_of_results']} | "
+            f"{aq} | {issues} | {sugg} |"
+        )
+    if not summary.get("responses"):
+        lines.append("| — | No submissions recorded yet | — | — | — | — | — | — | — | — | — |")
+    return "\n".join(lines).encode("utf-8"), "text/markdown; charset=utf-8"
