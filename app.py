@@ -23,7 +23,13 @@ from oasisguard.api_client import (
 from oasisguard.config import load_thresholds
 from oasisguard.decision.report import build_report, render_farmer_summary_report, render_report
 from oasisguard.i18n import t
-from oasisguard.ui_helpers import build_farmer_summary, navigate_workspace_page
+from oasisguard.ui_helpers import (
+    build_dashboard_context,
+    build_farmer_summary,
+    compute_copilot_context_fingerprint,
+    navigate_workspace_page,
+    sync_copilot_context,
+)
 from oasisguard.validation.processor import temp_correct_ec25
 
 st.set_page_config(page_title="OasisGuard AI v0.7.1", page_icon="🌴", layout="wide")
@@ -986,8 +992,36 @@ if ui_mode == "farmer":
             st.session_state["farmer_copilot_messages"] = []
             st.rerun()
 
-        if "farmer_copilot_messages" not in st.session_state:
-            st.session_state["farmer_copilot_messages"] = []
+        f_ctx_fp = compute_copilot_context_fingerprint(
+            workspace="Farm Dashboard",
+            source_mode=source_mode,
+            state_tag=state_tag,
+            lang=LANG,
+            analysis_payload=payload,
+            weather_provenance=weather_meta.get("provenance"),
+        )
+        if sync_copilot_context(
+            st.session_state,
+            "farmer_copilot_messages",
+            "farmer_copilot_context_fp",
+            f_ctx_fp,
+        ):
+            st.info(
+                f"تم تحديث سياق المساعد للبيانات الحالية: **{farmer_sum['farm_name']}**."
+                if IS_AR
+                else f"Assistant context refreshed for **{farmer_sum['farm_name']}** (previous scenario history cleared)."
+            )
+
+        f_dash_ctx = build_dashboard_context(
+            workspace="Farm Dashboard",
+            active_page=farmer_page,
+            source_mode=source_mode,
+            active_scenario=farmer_sum["farm_name"],
+            salinity_level=farmer_sum["salinity_level"],
+            salinity_label=farmer_sum["salinity_label"],
+            salinity_reading=result.get("salinity"),
+            modeled_baseline_ece=(baseline_assess.get("risk") or {}).get("ece_projected_ds_m"),
+        )
 
         st.markdown(f"**{tr('copilot.quick_heading')}**")
         fq_cols = st.columns(2)
@@ -1022,6 +1056,7 @@ if ui_mode == "farmer":
                             "analysis": payload,
                             "farm_profile": profile_ctx,
                             "weather_meta": weather_meta,
+                            "dashboard_context": f_dash_ctx,
                             "history": f_hist,
                             "offline_only": f_offline,
                         },
@@ -1365,8 +1400,38 @@ else:  # copilot
         st.session_state["copilot_messages"] = []
         st.rerun()
 
-    if "copilot_messages" not in st.session_state:
-        st.session_state["copilot_messages"] = []
+    e_ctx_fp = compute_copilot_context_fingerprint(
+        workspace="Advanced Analytics",
+        source_mode=source_mode,
+        state_tag=state_tag,
+        lang=LANG,
+        analysis_payload=payload,
+        weather_provenance=weather_meta.get("provenance"),
+    )
+    if sync_copilot_context(
+        st.session_state,
+        "copilot_messages",
+        "copilot_context_fp",
+        e_ctx_fp,
+    ):
+        st.info(
+            f"تم تحديث سياق المساعد للبيانات الحالية: **{profile_ctx.get('name', 'Active scenario')}**."
+            if IS_AR
+            else f"Copilot context refreshed for **{profile_ctx.get('name', 'Active scenario')}** (previous scenario history cleared)."
+        )
+
+    b_raw_lvl = (baseline_assess.get("risk") or {}).get("level", "insufficient_evidence")
+    b_lvl_str = b_raw_lvl.value if hasattr(b_raw_lvl, "value") else str(b_raw_lvl)
+    e_dash_ctx = build_dashboard_context(
+        workspace="Advanced Analytics",
+        active_page=page,
+        source_mode=source_mode,
+        active_scenario=str(profile_ctx.get("name", "Active scenario")),
+        salinity_level=b_lvl_str,
+        salinity_label=tr(f"farmer.salinity_badge.{b_lvl_str}"),
+        salinity_reading=result.get("salinity"),
+        modeled_baseline_ece=(baseline_assess.get("risk") or {}).get("ece_projected_ds_m"),
+    )
 
     st.markdown(f"**{tr('copilot.quick_heading')}**")
     q_cols = st.columns(2)
@@ -1406,6 +1471,7 @@ else:  # copilot
                         "analysis": payload,
                         "farm_profile": profile_ctx,
                         "weather_meta": weather_meta,
+                        "dashboard_context": e_dash_ctx,
                         "history": history_payload,
                         "offline_only": offline_only,
                     },

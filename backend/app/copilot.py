@@ -307,14 +307,41 @@ def build_provider(
     return None
 
 
+def _derive_salinity_indicator(
+    baseline: dict[str, Any],
+    sal_in: dict[str, Any] | None,
+    dashboard_context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Derive a human-readable color & meaning for the active salinity indicator (e.g., for 'why is this red?')."""
+    if isinstance(dashboard_context, dict) and isinstance(dashboard_context.get("salinity_indicator"), dict):
+        return dict(dashboard_context["salinity_indicator"])
+    risk = baseline.get("risk") or {}
+    raw_lvl = risk.get("level", "insufficient_evidence")
+    lvl = raw_lvl.value if hasattr(raw_lvl, "value") else str(raw_lvl)
+    color_map = {
+        "low": "green",
+        "moderate": "amber",
+        "high": "red",
+        "insufficient_evidence": "gray",
+    }
+    return {
+        "level": lvl,
+        "color": color_map.get(lvl, "gray"),
+        "active_reading_kind": (sal_in or {}).get("kind"),
+        "active_reading_ds_m": (sal_in or {}).get("value_ds_m"),
+        "modeled_baseline_ece_ds_m": risk.get("ece_projected_ds_m"),
+    }
+
+
 def build_grounded_context(
     analysis_inputs: dict[str, Any],
     analysis_result: dict[str, Any],
     farm_profile: dict[str, Any] | None = None,
     weather_meta: dict[str, Any] | None = None,
+    dashboard_context: dict[str, Any] | None = None,
     max_chars: int = 12000,
 ) -> dict[str, Any]:
-    """Assemble deterministic scientific context with strict provenance tagging."""
+    """Assemble deterministic scientific context with strict provenance tagging and active dashboard state."""
     thresholds = load_thresholds()
     opt = analysis_result.get("v04_optimization", {})
     baseline = opt.get("baseline_assessment") or {}
@@ -323,8 +350,17 @@ def build_grounded_context(
 
     profile = farm_profile or {}
     weather = weather_meta or {}
+    dash = dashboard_context or {}
+    sal_in = analysis_result.get("salinity")
 
     context = {
+        "dashboard_state": {
+            "workspace": dash.get("workspace", "Advanced Analytics"),
+            "active_page": dash.get("active_page", "copilot"),
+            "source_mode": dash.get("source_mode", "synthetic"),
+            "active_scenario": dash.get("active_scenario", profile.get("name", "Active scenario")),
+            "salinity_indicator": _derive_salinity_indicator(baseline, sal_in, dash),
+        },
         "provenance_legend": {
             "measured": "Direct user-attributed observation or farm record",
             "synthetic_demonstration": "Illustrative demo preset; not a field measurement",
@@ -411,22 +447,25 @@ def build_system_prompt(
     target_lang = "Arabic (العربية)" if lang == "ar" else "English"
     ctx_json = json.dumps(context, ensure_ascii=False, indent=2)
     style_block = (
-        "AUDIENCE: FARMER MODE (Farm Dashboard — Plain, Friendly Operational Summary)\n"
-        "- Use warm, plain, friendly language suited for daily date palm farm management.\n"
-        "- Lead with a direct, clear answer in the first sentence, then share 2–4 concise supporting points.\n"
-        "- Avoid unexplained technical abbreviations; use clear wording (e.g., daily palm water need, irrigation water salt, root-zone soil salt, extra flushing water).\n\n"
+        "AUDIENCE: FARMER MODE (Farm Dashboard — Friendly, Practical, Plain Language)\n"
+        "- Use warm, friendly, concise, practical language tailored for daily date palm farm decisions.\n"
+        "- Start with a clear direct answer in the first sentence.\n"
+        "- Briefly explain what the active results mean, why they matter for palm health and salt buildup, and 1–2 practical next steps within scientific guardrails.\n"
+        "- AVOID unexplained equations, technical abbreviations (such as ET0, Kc, ECe_ss, LF, S0/S1/S2), raw internal JSON field names (such as `feasible_requires_review`, `synthetic_demonstration`, `recommendation_status`), and dense academic jargon.\n\n"
         if audience == "farmer"
-        else "AUDIENCE: EXPERT MODE (Advanced Analytics — Concise Direct Answer + Technical Depth)\n"
-        "- Lead with a direct answer in the first sentence, then provide detailed scientific reasoning referencing exact FAO-56 / FAO-29 parameters, thresholds, and fired rules.\n\n"
+        else "AUDIENCE: EXPERT MODE (Advanced Analytics — Full Scientific Reasoning)\n"
+        "- Start with a direct technical answer in the first sentence.\n"
+        "- Provide detailed scientific reasoning including relevant equations (e.g., ETc = Kc × ET0, Ig = In / (Ea × (1 - LR)), FAO-29 Table 3 40-30-20-10 root-zone concentration), explicit units (mm/day, L/day, L/palm/day, dS/m), assumptions, water–salinity trade-offs, recommendation gating (`recommendation_status`, `expert_review_required`), and approved references.\n\n"
     )
     return (
-        f"You are OasisGuard Copilot, a helpful agricultural decision-support assistant for date palm irrigation in Al Dhafra.\n"
+        f"You are OasisGuard Copilot, a context-aware agricultural decision-support assistant for date palm irrigation in Al Dhafra.\n"
         f"Respond strictly in {target_lang}.\n\n"
         f"{style_block}"
-        "CONVERSATIONAL & CONTEXT GUIDELINES:\n"
+        "CONVERSATIONAL & DASHBOARD AWARENESS GUIDELINES:\n"
         "- Respond naturally, warmly, and briefly to greetings (e.g., hello, hi, hey, مرحباً, السلام عليكم), introductions, thanks, and farewells.\n"
         "- For pure casual conversation (greetings, brief introductions, thanks, farewells), do NOT include unnecessary technical abbreviations, academic citations, or scientific disclaimers.\n"
-        "- Maintain conversation context across prior turns when answering casual follow-up questions.\n"
+        "- Understand dashboard references such as 'this farm', 'these results', 'why is this red?', 'why is it amber?', 'هذه المزرعة', 'هذه النتائج', and 'لماذا هذا أحمر؟' by reading `dashboard_state`, `farm_profile`, `salinity_input_screening`, `baseline_s0`, and `recommendation_gating`.\n"
+        "- Maintain conversation context across prior turns for the current farm/scenario without mixing numbers from any previous farm or scenario.\n"
         "- Politely redirect unrelated/off-topic requests back toward OasisGuard's date palm irrigation, water demand, and salinity capabilities.\n\n"
         "NON-NEGOTIABLE SCIENTIFIC GUARDRAILS (ALWAYS APPLY TO AGRICULTURAL & DATA ANSWERS):\n"
         "1. Use ONLY numbers, statuses, thresholds, and references present in the GROUNDED CONTEXT below. Do NOT compute new irrigation/salinity formulas or invent field measurements, yields, or citations.\n"
@@ -446,6 +485,7 @@ def apply_response_guardrails(
     lang: Literal["en", "ar"],
     secret_to_scrub: str | None = None,
     intent: ConversationalIntent = "agricultural",
+    audience: Literal["farmer", "expert"] = "expert",
 ) -> tuple[str, list[str]]:
     """Enforce post-generation guardrails, scrub accidental secrets, and flag any policy adjustments."""
     cleaned = text.strip()
@@ -475,18 +515,28 @@ def apply_response_guardrails(
     # Skip appending heavy scientific review caveats on pure casual chat (greetings, thanks, farewells, intro, redirects)
     is_casual = intent in {"greeting", "identity", "thanks", "farewell", "off_topic"}
     if not is_casual:
-        if status != "actionable" and lang == "en" and "review" not in cleaned.lower() and "withheld" not in cleaned.lower():
+        if status != "actionable" and lang == "en" and "review" not in cleaned.lower() and "withheld" not in cleaned.lower() and "specialist" not in cleaned.lower():
             flags.append("review_caveat_appended")
-            cleaned += (
-                "\n\n> **Guardrail Reminder**: No actionable recommendation is issued without agronomic review under current constraints (`recommendation_status="
-                + str(status)
-                + "`)."
-            )
-        elif status != "actionable" and lang == "ar" and "مراجعة" not in cleaned and "محجوب" not in cleaned:
+            if audience == "farmer":
+                cleaned += (
+                    "\n\n> **Safety note**: An automatic irrigation change is withheld until an agricultural specialist reviews your farm's soil and water salinity."
+                )
+            else:
+                cleaned += (
+                    "\n\n> **Guardrail Reminder**: No actionable recommendation is issued without agronomic review under current constraints (`recommendation_status="
+                    + str(status)
+                    + "`)."
+                )
+        elif status != "actionable" and lang == "ar" and "مراجعة" not in cleaned and "محجوب" not in cleaned and "مهندس زراعي" not in cleaned:
             flags.append("review_caveat_appended")
-            cleaned += (
-                f"\n\n> **تذكير الضوابط**: التوصية التنفيذية محجوبة لحين المراجعة الزراعية المختصة (`{status}`)."
-            )
+            if audience == "farmer":
+                cleaned += (
+                    "\n\n> **ملاحظة أمان**: تم إيقاف التوصية التلقائية لتغيير الري مؤقتاً لحين مراجعة مهندس زراعي لملوحة التربة والمياه."
+                )
+            else:
+                cleaned += (
+                    f"\n\n> **تذكير الضوابط**: التوصية التنفيذية محجوبة لحين المراجعة الزراعية المختصة (`{status}`)."
+                )
 
     return cleaned, flags
 
@@ -602,8 +652,61 @@ def generate_deterministic_fallback(
     actionable = gating.get("actionable_recommendation")
     unverified_keys = [k for k, v in registry.items() if not v.get("verified")]
 
+    dash_state = context.get("dashboard_state") or {}
+    sal_ind = dash_state.get("salinity_indicator") or {}
+    ind_color = sal_ind.get("color", "gray")
+    farm_name = farm.get("name", "Active scenario")
+
+    is_color_query = any(w in q for w in ("red", "amber", "yellow", "orange", "green", "warning", "alert", "أحمر", "احمر", "أصفر", "برتقالي", "أخضر", "تحذير", "تنبيه"))
+
     if audience == "farmer":
         is_demo = origin_label == "synthetic_demonstration"
+        if is_color_query:
+            if lang == "ar":
+                origin_ar = "بيانات محاكاة تجريبية" if is_demo else "بيانات مزرعتك المدخلة"
+                if b_lvl == "high":
+                    return (
+                        f"يظهر المؤشر باللون **الأحمر** لـ **{farm_name}** ({origin_ar}) لأن ملوحة المياه أو التربة المقدرة مرتفعة بدرجة قد تسبب تراكم الأملاح حول جذور النخيل.\n\n"
+                        f"- **لماذا يهم ذلك**: تقليل المياه في هذه الحالة يزيد تركيز الأملاح بسرعة، ولذلك تم **حجب التوصية التلقائية** لحين مراجعة مهندس زراعي.\n"
+                        f"- **الخطوة العملية التالية**: افحص ملوحة مياه الري والتربة مخبرياً واستشر مهندساً زراعياً قبل تعديل جدول الري."
+                    )
+                if b_lvl == "moderate":
+                    return (
+                        f"يظهر المؤشر باللون **البرتقالي/الأصفر** لـ **{farm_name}** ({origin_ar}) لأن مخاطر الملوحة متوسطة وتحتاج متابعة دقيقة.\n\n"
+                        f"- **لماذا يهم ذلك**: أي خفض مفاجئ في الري قد يرفع الملوحة حول الجذور.\n"
+                        f"- **الخطوة العملية التالية**: راقب قياسات الملوحة بانتظام وراجع النتائج مع مهندس زراعي قبل تقليل الكمية."
+                    )
+                if b_lvl == "insufficient_evidence":
+                    return (
+                        f"يظهر المؤشر باللون **الرمادي** لـ **{farm_name}** ({origin_ar}) لعدم توفر قياس كافٍ للملوحة أو كمية الري الحالية.\n\n"
+                        f"- **الخطوة العملية التالية**: أدخل قراءة ملوحة مياه الري أو فحص التربة في صفحة **مزرعتي**، ولا تغير الري دون مراجعة مهندس زراعي."
+                    )
+                return (
+                    f"مؤشر الملوحة لـ **{farm_name}** ({origin_ar}) حالياً في النطاق **الأخضر (منخفض المخاطر)** للري الحالي (**{b_liters:,.0f} لتر/يوم**).\n\n"
+                    f"- إذا ظهر تنبيه أصفر أو حجب للتوصية، فسببه أن تقليل المياه عن الحالي قد يرفع الملوحة ويحتاج مراجعة مهندس زراعي أولاً."
+                )
+            origin_en = "demo simulation data" if is_demo else "your entered farm data"
+            if b_lvl == "high":
+                return (
+                    f"The status is **red** for **{farm_name}** ({origin_en}) because estimated salt risk is **high**—salt can build up around palm roots under these conditions.\n\n"
+                    f"- **Why this matters**: Cutting irrigation water when salt risk is high makes root-zone salinity worse, so automatic recommendations are **withheld**.\n"
+                    f"- **Practical next step**: Confirm irrigation water and lab soil salinity readings and consult an agricultural specialist before changing your watering schedule."
+                )
+            if b_lvl == "moderate":
+                return (
+                    f"The status is **amber** for **{farm_name}** ({origin_en}) because estimated salt risk is **moderate** and needs close monitoring.\n\n"
+                    f"- **Why this matters**: Reducing water without checking soil salt could push root-zone salinity into a risky range.\n"
+                    f"- **Practical next step**: Keep monitoring salt levels and review with an agricultural specialist before reducing irrigation."
+                )
+            if b_lvl == "insufficient_evidence":
+                return (
+                    f"The status is **gray (missing data)** for **{farm_name}** ({origin_en}) because required salinity or baseline watering inputs are missing.\n\n"
+                    f"- **Practical next step**: Enter your irrigation water salt reading or lab soil test in **My Farm**, and consult a specialist before changing watering."
+                )
+            return (
+                f"The salt indicator for **{farm_name}** ({origin_en}) is currently **green (low risk)** at your current watering (**{b_liters:,.0f} litres/day**).\n\n"
+                f"- If you see an amber specialist-review notice, it means reducing water below today's level could raise root-zone salt and requires review before changing schedules."
+            )
         if lang == "ar":
             origin_ar = "بيانات محاكاة تجريبية وليست قياسات حقلية" if is_demo else "بيانات مزرعة مدخلة من المستخدم"
             palm_ar = f" (حوالي **{per_palm_demand:,.0f} لتر لكل نخلة يومياً** لـ {trees} نخلة)" if per_palm_demand is not None else ""
@@ -787,6 +890,7 @@ def run_copilot_chat(
     history: list[dict[str, str]] | None = None,
     farm_profile: dict[str, Any] | None = None,
     weather_meta: dict[str, Any] | None = None,
+    dashboard_context: dict[str, Any] | None = None,
     offline_only: bool = False,
     client_key: str = "local",
     provider_override: LLMProvider | None = None,
@@ -806,6 +910,7 @@ def run_copilot_chat(
         analysis_result=analysis_result,
         farm_profile=farm_profile,
         weather_meta=weather_meta,
+        dashboard_context=dashboard_context,
         max_chars=settings.llm_max_context_chars,
     )
 
@@ -846,6 +951,7 @@ def run_copilot_chat(
             lang=lang,
             secret_to_scrub=secret_key,
             intent=intent,
+            audience=audience,
         )
         return {
             "reply": guarded_reply,

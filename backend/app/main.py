@@ -364,6 +364,7 @@ def create_app() -> FastAPI:
                 history=[h.model_dump() for h in payload.history],
                 farm_profile=payload.farm_profile,
                 weather_meta=payload.weather_meta,
+                dashboard_context=payload.dashboard_context,
                 offline_only=payload.offline_only,
                 client_key=client_host,
                 audience=payload.audience,

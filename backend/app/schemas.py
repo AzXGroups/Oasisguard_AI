@@ -130,6 +130,7 @@ class CopilotChatRequest(BaseModel):
     analysis: AnalysisRequest
     farm_profile: dict | None = None
     weather_meta: dict | None = None
+    dashboard_context: dict | None = None
     history: list[CopilotTurn] = Field(default_factory=list, max_length=16)
     offline_only: bool = False
 

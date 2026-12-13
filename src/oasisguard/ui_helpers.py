@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any, Dict, Literal, MutableMapping, Sequence
 
 from oasisguard.i18n import t
@@ -120,4 +122,82 @@ def build_farmer_summary(
         "guidance_tone": guidance_tone,
         "guidance_title": guidance_title,
         "guidance_body": guidance_body,
+    }
+
+
+def compute_copilot_context_fingerprint(
+    workspace: str,
+    source_mode: str,
+    state_tag: str,
+    lang: str,
+    analysis_payload: dict[str, Any],
+    weather_provenance: str | None = None,
+) -> str:
+    """Deterministic fingerprint of the active farm/scenario/inputs/language/workspace for stale-context prevention."""
+    canonical = json.dumps(
+        {
+            "workspace": workspace,
+            "source_mode": source_mode,
+            "state_tag": state_tag,
+            "lang": lang,
+            "weather_provenance": weather_provenance or "",
+            "analysis": analysis_payload,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+
+
+def sync_copilot_context(
+    state: MutableMapping[str, Any],
+    messages_key: str,
+    fingerprint_key: str,
+    new_fingerprint: str,
+) -> bool:
+    """Reset chat history whenever the active farm, scenario, inputs, language, or workspace changes.
+
+    Returns True when stale history was cleared due to a context change.
+    """
+    prev_fp = state.get(fingerprint_key)
+    state[fingerprint_key] = new_fingerprint
+    if prev_fp is not None and prev_fp != new_fingerprint and state.get(messages_key):
+        state[messages_key] = []
+        return True
+    if messages_key not in state:
+        state[messages_key] = []
+    return False
+
+
+def build_dashboard_context(
+    workspace: str,
+    active_page: str,
+    source_mode: str,
+    active_scenario: str,
+    salinity_level: str,
+    salinity_label: str,
+    salinity_reading: dict[str, Any] | None = None,
+    modeled_baseline_ece: float | None = None,
+) -> dict[str, Any]:
+    """Build structured active dashboard UI state sent to OasisGuard Copilot."""
+    color_map = {
+        "low": "green",
+        "moderate": "amber",
+        "high": "red",
+        "insufficient_evidence": "gray",
+    }
+    return {
+        "workspace": workspace,
+        "active_page": active_page,
+        "source_mode": source_mode,
+        "active_scenario": active_scenario,
+        "salinity_indicator": {
+            "level": salinity_level,
+            "color": color_map.get(salinity_level, "gray"),
+            "label": salinity_label,
+            "active_reading_kind": (salinity_reading or {}).get("kind"),
+            "active_reading_ds_m": (salinity_reading or {}).get("value_ds_m"),
+            "modeled_baseline_ece_ds_m": modeled_baseline_ece,
+        },
     }

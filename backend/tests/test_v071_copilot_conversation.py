@@ -18,6 +18,11 @@ from app.copilot import (
 )
 from app.schemas import AnalysisRequest
 from app.services import run_analysis
+from oasisguard.ui_helpers import (
+    build_dashboard_context,
+    compute_copilot_context_fingerprint,
+    sync_copilot_context,
+)
 
 
 def _sample_inputs() -> dict:
@@ -190,7 +195,8 @@ class CopilotConversationalTests(unittest.TestCase):
                 http_client=client,
             )
         self.assertIn("review_caveat_appended", res_agri["guardrail_flags"])
-        self.assertIn("Guardrail Reminder", res_agri["reply"])
+        self.assertIn("Safety note", res_agri["reply"])
+        self.assertNotIn("recommendation_status=", res_agri["reply"])
 
         # 3. Casual follow-up preserves conversation history in offline fallback
         hist = [
@@ -215,10 +221,10 @@ class CopilotConversationalTests(unittest.TestCase):
         prompt_expert = build_system_prompt("en", ctx, audience="expert")
 
         self.assertIn("FARMER MODE", prompt_farmer)
-        self.assertIn("Lead with a direct", prompt_farmer)
+        self.assertIn("Start with a clear direct answer", prompt_farmer)
         self.assertIn("NEVER describe synthetic demonstration inputs as actual measured field data", prompt_farmer)
         self.assertIn("EXPERT MODE", prompt_expert)
-        self.assertIn("Lead with a direct answer", prompt_expert)
+        self.assertIn("Start with a direct technical answer", prompt_expert)
 
         # Even on casual intent, secret scrubbing & banned overclaim checks still run
         guarded, flags = apply_response_guardrails(
@@ -231,6 +237,145 @@ class CopilotConversationalTests(unittest.TestCase):
         self.assertIn("secret_scrubbed", flags)
         self.assertIn("banned_overclaim_detected", flags)
         self.assertNotIn("MYSECRET", guarded)
+
+    def test_workspace_adaptive_comparison_and_why_is_this_red_and_missing_data(self) -> None:
+        # 1. High-salinity scenario (red indicator): "Why is this red?" in EN & AR
+        high_sal = _sample_inputs()
+        high_sal["salinity"] = {"kind": "ecw", "value_ds_m": 10.0, "origin": "synthetic_demonstration"}
+        high_res = run_analysis(AnalysisRequest(**high_sal))
+        dash_high = build_dashboard_context(
+            workspace="Farm Dashboard",
+            active_page="assistant",
+            source_mode="synthetic",
+            active_scenario="High salinity",
+            salinity_level="high",
+            salinity_label="High Risk",
+            salinity_reading=high_res.get("salinity"),
+        )
+        red_en = run_copilot_chat(
+            question="Why is this red?",
+            lang="en",
+            analysis_inputs=high_sal,
+            analysis_result=high_res,
+            settings=self.settings,
+            farm_profile={"name": "High salinity", "origin": "synthetic_demonstration"},
+            dashboard_context=dash_high,
+            audience="farmer",
+        )
+        self.assertIn("red", red_en["reply"].lower())
+        self.assertIn("withheld", red_en["reply"].lower())
+        self.assertNotIn("feasible_requires_review", red_en["reply"])
+        self.assertNotIn("ECe_ss", red_en["reply"])
+
+        red_ar = run_copilot_chat(
+            question="لماذا هذا أحمر؟",
+            lang="ar",
+            analysis_inputs=high_sal,
+            analysis_result=high_res,
+            settings=self.settings,
+            farm_profile={"name": "ملوحة مرتفعة", "origin": "synthetic_demonstration"},
+            dashboard_context=dash_high,
+            audience="farmer",
+        )
+        self.assertIn("الأحمر", red_ar["reply"])
+        self.assertIn("حجب", red_ar["reply"])
+
+        # 2. Missing salinity data (gray indicator)
+        missing_sal = _sample_inputs()
+        missing_sal.pop("salinity")
+        miss_res = run_analysis(AnalysisRequest(**missing_sal))
+        miss_out = run_copilot_chat(
+            question="Why is this warning shown?",
+            lang="en",
+            analysis_inputs=missing_sal,
+            analysis_result=miss_res,
+            settings=self.settings,
+            farm_profile={"name": "No Sensor Farm", "origin": "measured"},
+            audience="farmer",
+        )
+        self.assertIn("missing", miss_out["reply"].lower())
+
+        # 3. Identical question in Farm Dashboard vs Advanced Analytics produces distinct audience prompts & styles
+        question = "How much water do my palms need and what do these results mean?"
+        out_farmer = run_copilot_chat(
+            question=question,
+            lang="en",
+            analysis_inputs=self.inputs,
+            analysis_result=self.analysis,
+            settings=self.settings,
+            farm_profile={"name": "Normal conditions", "origin": "synthetic_demonstration"},
+            audience="farmer",
+        )
+        out_expert = run_copilot_chat(
+            question=question,
+            lang="en",
+            analysis_inputs=self.inputs,
+            analysis_result=self.analysis,
+            settings=self.settings,
+            farm_profile={"name": "Normal conditions", "origin": "synthetic_demonstration"},
+            audience="expert",
+        )
+        self.assertNotEqual(out_farmer["reply"], out_expert["reply"])
+        self.assertNotIn("FAO-56", out_farmer["reply"])
+        self.assertIn("FAO-56", out_expert["reply"])
+
+        # 4. Farmer-mode guardrail caveat uses plain language without internal JSON field names
+        ctx = build_grounded_context(self.inputs, self.analysis)
+        f_guarded, f_flags = apply_response_guardrails(
+            "Your palms need about 6,353 litres/day.",
+            ctx,
+            lang="en",
+            intent="agricultural",
+            audience="farmer",
+        )
+        self.assertIn("review_caveat_appended", f_flags)
+        self.assertNotIn("recommendation_status=", f_guarded)
+        self.assertIn("Safety note", f_guarded)
+
+    def test_stale_context_prevention_clears_history_on_scenario_farm_or_language_switch(self) -> None:
+        state: dict = {}
+        fp_normal_en = compute_copilot_context_fingerprint(
+            workspace="Farm Dashboard",
+            source_mode="synthetic",
+            state_tag="preset_0",
+            lang="en",
+            analysis_payload=self.inputs,
+            weather_provenance="synthetic_demonstration",
+        )
+        # Initial setup -> no reset
+        self.assertFalse(sync_copilot_context(state, "msgs", "fp", fp_normal_en))
+        state["msgs"].append({"role": "user", "content": "How much water for this farm?"})
+
+        # Same context -> history preserved
+        self.assertFalse(sync_copilot_context(state, "msgs", "fp", fp_normal_en))
+        self.assertEqual(len(state["msgs"]), 1)
+
+        # Scenario switch (Normal -> High salinity) -> stale history cleared
+        high_inputs = dict(self.inputs)
+        high_inputs["salinity"] = {"kind": "ecw", "value_ds_m": 10.0, "origin": "synthetic_demonstration"}
+        fp_high_en = compute_copilot_context_fingerprint(
+            workspace="Farm Dashboard",
+            source_mode="synthetic",
+            state_tag="preset_2",
+            lang="en",
+            analysis_payload=high_inputs,
+            weather_provenance="synthetic_demonstration",
+        )
+        self.assertTrue(sync_copilot_context(state, "msgs", "fp", fp_high_en))
+        self.assertEqual(state["msgs"], [])
+
+        # Language switch (en -> ar) -> stale history cleared
+        state["msgs"].append({"role": "user", "content": "Why is this red?"})
+        fp_high_ar = compute_copilot_context_fingerprint(
+            workspace="Farm Dashboard",
+            source_mode="synthetic",
+            state_tag="preset_2",
+            lang="ar",
+            analysis_payload=high_inputs,
+            weather_provenance="synthetic_demonstration",
+        )
+        self.assertTrue(sync_copilot_context(state, "msgs", "fp", fp_high_ar))
+        self.assertEqual(state["msgs"], [])
 
 
 if __name__ == "__main__":
