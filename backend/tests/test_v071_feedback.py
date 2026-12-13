@@ -19,6 +19,7 @@ from app.feedback import (
 )
 from app.main import create_app
 from app.schemas import AnonymousFeedbackCreate
+from oasisguard.ui_helpers import validate_feedback_submission
 
 
 SAMPLE_FEEDBACK = {
@@ -206,6 +207,64 @@ class AnonymousFeedbackTests(unittest.TestCase):
             client.app.state.repository.close()
             get_settings.cache_clear()
             tmp.cleanup()
+
+    def test_validate_feedback_submission_requires_explicit_selections_no_defaults(self) -> None:
+        # All unselected -> rejected with all required fields listed
+        payload, missing = validate_feedback_submission(
+            participant_role=None,
+            device_type=None,
+            ease_of_use=None,
+            task_completion=None,
+            clarity_of_results=None,
+            assistant_used=None,
+            assistant_quality=None,
+            encountered_issues="",
+            improvement_suggestions="",
+            workspace="Farm Dashboard",
+            lang="ar",
+        )
+        self.assertIsNone(payload)
+        self.assertEqual(
+            set(missing),
+            {"participant_role", "device_type", "ease_of_use", "task_completion", "clarity_of_results", "assistant_used"},
+        )
+
+        # assistant_used="yes" without rating -> requires assistant_quality
+        payload2, missing2 = validate_feedback_submission(
+            participant_role="grower",
+            device_type="mobile",
+            ease_of_use=2,
+            task_completion="most",
+            clarity_of_results=5,
+            assistant_used="yes",
+            assistant_quality=None,
+            encountered_issues="",
+            improvement_suggestions="",
+            workspace="Farm Dashboard",
+            lang="ar",
+        )
+        self.assertIsNone(payload2)
+        self.assertEqual(missing2, ["assistant_quality"])
+
+        # assistant_used="no" -> succeeds with assistant_quality=None
+        payload3, missing3 = validate_feedback_submission(
+            participant_role="grower",
+            device_type="mobile",
+            ease_of_use=2,
+            task_completion="most",
+            clarity_of_results=5,
+            assistant_used="no",
+            assistant_quality=None,
+            encountered_issues="None",
+            improvement_suggestions="Great",
+            workspace="Farm Dashboard",
+            lang="ar",
+        )
+        self.assertEqual(missing3, [])
+        assert payload3 is not None
+        self.assertEqual(payload3["ease_of_use"], 2)
+        self.assertEqual(payload3["clarity_of_results"], 5)
+        self.assertIsNone(payload3["assistant_quality"])
 
 
 if __name__ == "__main__":

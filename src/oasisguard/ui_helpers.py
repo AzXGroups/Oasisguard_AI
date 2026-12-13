@@ -201,3 +201,50 @@ def build_dashboard_context(
             "modeled_baseline_ece_ds_m": modeled_baseline_ece,
         },
     }
+
+
+def validate_feedback_submission(
+    participant_role: str | None,
+    device_type: str | None,
+    ease_of_use: int | None,
+    task_completion: str | None,
+    clarity_of_results: int | None,
+    assistant_used: str | None,
+    assistant_quality: int | None,
+    encountered_issues: str,
+    improvement_suggestions: str,
+    workspace: str,
+    lang: str,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Validate that the user explicitly selected all required feedback responses (no preselected defaults)."""
+    missing: list[str] = []
+    if not participant_role:
+        missing.append("participant_role")
+    if not device_type:
+        missing.append("device_type")
+    if ease_of_use not in {1, 2, 3, 4, 5}:
+        missing.append("ease_of_use")
+    if not task_completion:
+        missing.append("task_completion")
+    if clarity_of_results not in {1, 2, 3, 4, 5}:
+        missing.append("clarity_of_results")
+    if assistant_used not in {"yes", "no"}:
+        missing.append("assistant_used")
+    elif assistant_used == "yes" and assistant_quality not in {1, 2, 3, 4, 5}:
+        missing.append("assistant_quality")
+
+    if missing:
+        return None, missing
+
+    return {
+        "participant_role": participant_role,
+        "device_type": device_type,
+        "ease_of_use": int(ease_of_use),
+        "task_completion": task_completion,
+        "clarity_of_results": int(clarity_of_results),
+        "assistant_quality": int(assistant_quality) if assistant_used == "yes" else None,
+        "encountered_issues": (encountered_issues or "").strip(),
+        "improvement_suggestions": (improvement_suggestions or "").strip(),
+        "workspace": workspace,
+        "lang": lang,
+    }, []

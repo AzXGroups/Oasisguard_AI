@@ -29,6 +29,7 @@ from oasisguard.ui_helpers import (
     compute_copilot_context_fingerprint,
     navigate_workspace_page,
     sync_copilot_context,
+    validate_feedback_submission,
 )
 from oasisguard.validation.processor import temp_correct_ec25
 
@@ -130,6 +131,13 @@ rtl_css = (
         direction: ltr;
         unicode-bidi: isolate;
         display: inline-block;
+    }
+    [data-testid="stButtonGroup"],
+    [data-testid="stSegmentedControl"] [data-baseweb="button-group"],
+    [data-baseweb="button-group"],
+    [data-testid="stSlider"] {
+        direction: ltr !important;
+        unicode-bidi: isolate;
     }
     """
     if IS_AR
@@ -1512,32 +1520,68 @@ with st.expander(tr("feedback.expander_title"), expanded=False):
     if ext_form_url:
         st.link_button(tr("feedback.external_form_btn"), ext_form_url, use_container_width=True)
 
-    with st.form("anonymous_feedback_form", clear_on_submit=True):
+    with st.form("anonymous_feedback_form", clear_on_submit=False):
         fb_c1, fb_c2 = st.columns(2)
         fb_role = fb_c1.selectbox(
             tr("feedback.role_label"),
             ["grower", "agronomist", "student_reviewer", "other"],
+            index=None,
+            placeholder=tr("feedback.role_placeholder"),
             format_func=lambda k: tr(f"feedback.roles.{k}"),
             key="fb_role",
         )
         fb_device = fb_c2.selectbox(
             tr("feedback.device_label"),
             ["desktop", "mobile", "tablet"],
+            index=None,
+            placeholder=tr("feedback.device_placeholder"),
             format_func=lambda k: tr(f"feedback.devices.{k}"),
             key="fb_device",
         )
         fb_c3, fb_c4 = st.columns(2)
-        fb_ease = fb_c3.slider(tr("feedback.ease_label"), 1, 5, 4, key="fb_ease")
-        fb_clarity = fb_c4.slider(tr("feedback.clarity_label"), 1, 5, 4, key="fb_clarity")
+        with fb_c3:
+            fb_ease = st.segmented_control(
+                tr("feedback.ease_label"),
+                options=[1, 2, 3, 4, 5],
+                selection_mode="single",
+                default=None,
+                format_func=str,
+                key="fb_ease",
+            )
+        with fb_c4:
+            fb_clarity = st.segmented_control(
+                tr("feedback.clarity_label"),
+                options=[1, 2, 3, 4, 5],
+                selection_mode="single",
+                default=None,
+                format_func=str,
+                key="fb_clarity",
+            )
 
         fb_tasks = st.selectbox(
             tr("feedback.tasks_label"),
             ["all", "most", "some", "exploring"],
+            index=None,
+            placeholder=tr("feedback.tasks_placeholder"),
             format_func=lambda k: tr(f"feedback.tasks.{k}"),
             key="fb_tasks",
         )
-        fb_used_ai = st.checkbox(tr("feedback.assistant_used_label"), value=True, key="fb_used_ai")
-        fb_ai_rating = st.slider(tr("feedback.assistant_label"), 1, 5, 4, key="fb_ai_rating") if fb_used_ai else None
+        fb_used_ai = st.radio(
+            tr("feedback.assistant_used_label"),
+            ["yes", "no"],
+            index=None,
+            horizontal=True,
+            format_func=lambda k: tr("feedback.assistant_yes") if k == "yes" else tr("feedback.assistant_no"),
+            key="fb_used_ai",
+        )
+        fb_ai_rating = st.segmented_control(
+            tr("feedback.assistant_label"),
+            options=[1, 2, 3, 4, 5],
+            selection_mode="single",
+            default=None,
+            format_func=str,
+            key="fb_ai_rating",
+        )
 
         fb_issues = st.text_area(
             tr("feedback.issues_label"),
@@ -1554,26 +1598,26 @@ with st.expander(tr("feedback.expander_title"), expanded=False):
         fb_submit = st.form_submit_button(tr("feedback.submit_btn"), type="primary", use_container_width=True)
 
     if fb_submit:
-        if not backend_online:
+        fb_payload, fb_missing = validate_feedback_submission(
+            participant_role=fb_role,
+            device_type=fb_device,
+            ease_of_use=fb_ease,
+            task_completion=fb_tasks,
+            clarity_of_results=fb_clarity,
+            assistant_used=fb_used_ai,
+            assistant_quality=fb_ai_rating,
+            encountered_issues=fb_issues,
+            improvement_suggestions=fb_suggestions,
+            workspace="Farm Dashboard" if ui_mode == "farmer" else "Advanced Analytics",
+            lang=LANG,
+        )
+        if fb_missing:
+            st.warning(tr("feedback.validation_missing"))
+        elif not backend_online or fb_payload is None:
             st.error(tr("feedback.error_msg"))
         else:
             try:
-                fb_resp = api_post(
-                    "/feedback",
-                    {
-                        "participant_role": fb_role,
-                        "device_type": fb_device,
-                        "ease_of_use": int(fb_ease),
-                        "task_completion": fb_tasks,
-                        "clarity_of_results": int(fb_clarity),
-                        "assistant_quality": int(fb_ai_rating) if fb_ai_rating is not None else None,
-                        "encountered_issues": fb_issues.strip(),
-                        "improvement_suggestions": fb_suggestions.strip(),
-                        "workspace": "Farm Dashboard" if ui_mode == "farmer" else "Advanced Analytics",
-                        "lang": LANG,
-                    },
-                    timeout=12.0,
-                )
+                fb_resp = api_post("/feedback", fb_payload, timeout=12.0)
                 if fb_resp.get("durable_external_stored"):
                     st.success(tr("feedback.success_durable"))
                 else:
