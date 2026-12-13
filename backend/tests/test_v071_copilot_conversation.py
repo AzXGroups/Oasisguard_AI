@@ -195,8 +195,10 @@ class CopilotConversationalTests(unittest.TestCase):
                 http_client=client,
             )
         self.assertIn("review_caveat_appended", res_agri["guardrail_flags"])
-        self.assertIn("Safety note", res_agri["reply"])
+        self.assertIn("specialist", res_agri["reply"].lower())
         self.assertNotIn("recommendation_status=", res_agri["reply"])
+        self.assertNotIn("Guardrail Reminder", res_agri["reply"])
+        self.assertNotIn("feasible_requires_review", res_agri["reply"])
 
         # 3. Casual follow-up preserves conversation history in offline fallback
         hist = [
@@ -319,7 +321,7 @@ class CopilotConversationalTests(unittest.TestCase):
         self.assertNotIn("FAO-56", out_farmer["reply"])
         self.assertIn("FAO-56", out_expert["reply"])
 
-        # 4. Farmer-mode guardrail caveat uses plain language without internal JSON field names
+        # 4. Guardrail caveats in BOTH modes use natural language without raw internal status/flag identifiers
         ctx = build_grounded_context(self.inputs, self.analysis)
         f_guarded, f_flags = apply_response_guardrails(
             "Your palms need about 6,353 litres/day.",
@@ -330,7 +332,27 @@ class CopilotConversationalTests(unittest.TestCase):
         )
         self.assertIn("review_caveat_appended", f_flags)
         self.assertNotIn("recommendation_status=", f_guarded)
-        self.assertIn("Safety note", f_guarded)
+        self.assertNotIn("feasible_requires_review", f_guarded)
+        self.assertNotIn("Guardrail Reminder", f_guarded)
+        self.assertIn("specialist", f_guarded.lower())
+
+        e_guarded, e_flags = apply_response_guardrails(
+            "Crop demand is 6,353 L/day.",
+            ctx,
+            lang="en",
+            intent="agricultural",
+            audience="expert",
+        )
+        self.assertIn("review_caveat_appended", e_flags)
+        self.assertNotIn("recommendation_status=", e_guarded)
+        self.assertNotIn("feasible_requires_review", e_guarded)
+        self.assertNotIn("Guardrail Reminder", e_guarded)
+        self.assertIn("agronomist", e_guarded.lower())
+
+        # 5. Conditional alternative explanation includes modeled water-saving potential & why confirmation is needed
+        self.assertIn("modeled", out_farmer["reply"].lower())
+        self.assertIn("%", out_farmer["reply"])
+        self.assertIn("confirm", out_farmer["reply"].lower())
 
     def test_stale_context_prevention_clears_history_on_scenario_farm_or_language_switch(self) -> None:
         state: dict = {}

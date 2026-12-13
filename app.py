@@ -1063,13 +1063,8 @@ if ui_mode == "farmer":
                         timeout=30,
                     )
                     reply_text = cp_resp["reply"]
-                    mode_label = f"llm ({cp_resp['model']})" if cp_resp["mode_used"] == "llm" and cp_resp.get("model") else cp_resp["mode_used"]
-                    meta_text = f"{tr('copilot.mode_used_label')}: `{mode_label}`"
-                    if cp_resp.get("fallback_reason"):
-                        meta_text += f" • reason: `{cp_resp['fallback_reason']}`"
                     st.markdown(reply_text)
-                    st.caption(meta_text)
-                    st.session_state["farmer_copilot_messages"].append({"role": "assistant", "content": reply_text, "meta": meta_text})
+                    st.session_state["farmer_copilot_messages"].append({"role": "assistant", "content": reply_text})
                 except (requests.RequestException, ValueError) as exc:
                     st.error(f"{tr('copilot.error_msg')} ({exc})")
 
@@ -1478,25 +1473,26 @@ else:  # copilot
                     timeout=30,
                 )
                 reply_text = cp_resp["reply"]
-                mode_label = cp_resp["mode_used"]
-                if mode_label == "llm" and cp_resp.get("model"):
-                    mode_label = f"llm ({cp_resp['model']})"
-                meta_text = f"{tr('copilot.mode_used_label')}: `{mode_label}`"
-                if cp_resp.get("fallback_reason"):
-                    meta_text += f" • reason: `{cp_resp['fallback_reason']}`"
-                if cp_resp.get("guardrail_flags"):
-                    meta_text += f" • {tr('copilot.guardrails_label')}: `{', '.join(cp_resp['guardrail_flags'])}`"
                 st.markdown(reply_text)
-                st.caption(meta_text)
                 st.session_state["copilot_messages"].append(
-                    {"role": "assistant", "content": reply_text, "meta": meta_text}
+                    {"role": "assistant", "content": reply_text}
                 )
+                st.session_state["copilot_last_diagnostics"] = {
+                    "mode_used": cp_resp.get("mode_used"),
+                    "provider": cp_resp.get("provider"),
+                    "model": cp_resp.get("model"),
+                    "audience": cp_resp.get("audience"),
+                    "fallback_reason": cp_resp.get("fallback_reason"),
+                    "guardrail_flags": cp_resp.get("guardrail_flags", []),
+                    "recommendation_status": cp_resp.get("recommendation_status"),
+                }
             except (requests.RequestException, ValueError) as exc:
                 st.error(f"{tr('copilot.error_msg')} ({exc})")
 
     with st.expander(tr("copilot.context_expander"), expanded=False):
         st.json(
             {
+                "last_copilot_diagnostics": st.session_state.get("copilot_last_diagnostics"),
                 "farm_profile": profile_ctx,
                 "weather_meta": weather_meta,
                 "crop": result["crop"],

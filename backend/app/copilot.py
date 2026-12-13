@@ -450,12 +450,13 @@ def build_system_prompt(
         "AUDIENCE: FARMER MODE (Farm Dashboard — Friendly, Practical, Plain Language)\n"
         "- Use warm, friendly, concise, practical language tailored for daily date palm farm decisions.\n"
         "- Start with a clear direct answer in the first sentence.\n"
-        "- Briefly explain what the active results mean, why they matter for palm health and salt buildup, and 1–2 practical next steps within scientific guardrails.\n"
-        "- AVOID unexplained equations, technical abbreviations (such as ET0, Kc, ECe_ss, LF, S0/S1/S2), raw internal JSON field names (such as `feasible_requires_review`, `synthetic_demonstration`, `recommendation_status`), and dense academic jargon.\n\n"
+        "- Briefly explain what the active results mean, why they matter for palm health and salt buildup, any conditional water-saving alternative (with its modeled potential and why specialist confirmation is needed), and 1–2 practical next steps within scientific guardrails.\n"
+        "- NEVER output raw internal status codes, JSON keys, or guardrail identifiers (such as `feasible_requires_review`, `none_feasible`, `synthetic_demonstration`, `recommendation_status`, `review_caveat_appended`), unexplained equations, or unexplained abbreviations (`ET0`, `Kc`, `ECe_ss`, `LF`, `S0/S1/S2`).\n\n"
         if audience == "farmer"
         else "AUDIENCE: EXPERT MODE (Advanced Analytics — Full Scientific Reasoning)\n"
         "- Start with a direct technical answer in the first sentence.\n"
-        "- Provide detailed scientific reasoning including relevant equations (e.g., ETc = Kc × ET0, Ig = In / (Ea × (1 - LR)), FAO-29 Table 3 40-30-20-10 root-zone concentration), explicit units (mm/day, L/day, L/palm/day, dS/m), assumptions, water–salinity trade-offs, recommendation gating (`recommendation_status`, `expert_review_required`), and approved references.\n\n"
+        "- Provide detailed scientific reasoning including relevant equations (e.g., ETc = Kc × ET0, Ig = In / (Ea × (1 - LR)), FAO-29 Table 3 40-30-20-10 root-zone concentration), explicit units (mm/day, L/day, L/palm/day, dS/m), assumptions, water–salinity trade-offs, conditional frontier alternatives (with modeled saving potential and why agronomic confirmation is needed), and approved references.\n"
+        "- NEVER dump raw internal JSON keys or guardrail flag names (`feasible_requires_review`, `none_feasible`, `review_caveat_appended`, `recommendation_status=...`) in prose; translate recommendation gating into natural agronomic explanation.\n\n"
     )
     return (
         f"You are OasisGuard Copilot, a context-aware agricultural decision-support assistant for date palm irrigation in Al Dhafra.\n"
@@ -463,8 +464,9 @@ def build_system_prompt(
         f"{style_block}"
         "CONVERSATIONAL & DASHBOARD AWARENESS GUIDELINES:\n"
         "- Respond naturally, warmly, and briefly to greetings (e.g., hello, hi, hey, مرحباً, السلام عليكم), introductions, thanks, and farewells.\n"
-        "- For pure casual conversation (greetings, brief introductions, thanks, farewells), do NOT include unnecessary technical abbreviations, academic citations, or scientific disclaimers.\n"
+        "- For pure casual conversation (greetings, brief introductions, thanks, farewells) or unrelated non-advisory prompts, do NOT append agronomic review warnings, technical abbreviations, academic citations, or scientific disclaimers.\n"
         "- Understand dashboard references such as 'this farm', 'these results', 'why is this red?', 'why is it amber?', 'هذه المزرعة', 'هذه النتائج', and 'لماذا هذا أحمر؟' by reading `dashboard_state`, `farm_profile`, `salinity_input_screening`, `baseline_s0`, and `recommendation_gating`.\n"
+        "- When agricultural review is required, integrate the explanation naturally into your answer—explain what conditional alternative exists, its modeled water-saving potential (clearly framed as modeled, not verified field savings), and why field confirmation is needed—rather than appending a robotic reminder.\n"
         "- Maintain conversation context across prior turns for the current farm/scenario without mixing numbers from any previous farm or scenario.\n"
         "- Politely redirect unrelated/off-topic requests back toward OasisGuard's date palm irrigation, water demand, and salinity capabilities.\n\n"
         "NON-NEGOTIABLE SCIENTIFIC GUARDRAILS (ALWAYS APPLY TO AGRICULTURAL & DATA ANSWERS):\n"
@@ -515,27 +517,25 @@ def apply_response_guardrails(
     # Skip appending heavy scientific review caveats on pure casual chat (greetings, thanks, farewells, intro, redirects)
     is_casual = intent in {"greeting", "identity", "thanks", "farewell", "off_topic"}
     if not is_casual:
-        if status != "actionable" and lang == "en" and "review" not in cleaned.lower() and "withheld" not in cleaned.lower() and "specialist" not in cleaned.lower():
+        if status != "actionable" and lang == "en" and "review" not in cleaned.lower() and "withheld" not in cleaned.lower() and "specialist" not in cleaned.lower() and "agronom" not in cleaned.lower():
             flags.append("review_caveat_appended")
             if audience == "farmer":
                 cleaned += (
-                    "\n\n> **Safety note**: An automatic irrigation change is withheld until an agricultural specialist reviews your farm's soil and water salinity."
+                    "\n\nBefore changing your watering schedule, please confirm soil and water salinity with an agricultural specialist—automatic schedule changes are withheld for safety."
                 )
             else:
                 cleaned += (
-                    "\n\n> **Guardrail Reminder**: No actionable recommendation is issued without agronomic review under current constraints (`recommendation_status="
-                    + str(status)
-                    + "`)."
+                    "\n\nUnder current salinity and trade-off constraints, an actionable schedule change is withheld until an agronomist confirms root-zone salinity and drainage conditions."
                 )
         elif status != "actionable" and lang == "ar" and "مراجعة" not in cleaned and "محجوب" not in cleaned and "مهندس زراعي" not in cleaned:
             flags.append("review_caveat_appended")
             if audience == "farmer":
                 cleaned += (
-                    "\n\n> **ملاحظة أمان**: تم إيقاف التوصية التلقائية لتغيير الري مؤقتاً لحين مراجعة مهندس زراعي لملوحة التربة والمياه."
+                    "\n\nقبل تعديل جدول الري، يُنصح بمراجعة مهندس زراعي للتحقق من ملوحة التربة والمياه، حيث تُحجب التوصية التلقائية حفاظاً على سلامة النخيل."
                 )
             else:
                 cleaned += (
-                    f"\n\n> **تذكير الضوابط**: التوصية التنفيذية محجوبة لحين المراجعة الزراعية المختصة (`{status}`)."
+                    "\n\nملاحظة (تذكير الضوابط): وفق قيود الملوحة والمقايضة الحالية، تبقى التوصية التنفيذية محجوبة لحين المراجعة الزراعية المختصة لحالة ملوحة التربة والصرف."
                 )
 
     return cleaned, flags
@@ -657,7 +657,13 @@ def generate_deterministic_fallback(
     ind_color = sal_ind.get("color", "gray")
     farm_name = farm.get("name", "Active scenario")
 
-    is_color_query = any(w in q for w in ("red", "amber", "yellow", "orange", "green", "warning", "alert", "أحمر", "احمر", "أصفر", "برتقالي", "أخضر", "تحذير", "تنبيه"))
+    is_color_query = bool(
+        re.search(
+            r"\b(?:red|amber|yellow|orange|green|warning|alert)\b|(?:أحمر|احمر|أصفر|برتقالي|أخضر|تحذير|تنبيه)",
+            q,
+            flags=re.IGNORECASE,
+        )
+    )
 
     if audience == "farmer":
         is_demo = origin_label == "synthetic_demonstration"
@@ -716,10 +722,16 @@ def generate_deterministic_fallback(
                     f"للمساعدة على تقليل تراكم الأملاح مقارنة بالري الحالي."
                 )
             elif status == "feasible_requires_review" and best_feas:
+                diff_l = (b_liters - best_feas["daily_liters"]) if b_liters else None
+                pct_val = best_feas.get("water_saving_pct")
+                save_bit_ar = (
+                    f" (فارق نمذجة محتمل بنحو **{diff_l:,.0f} لتر/يوم** أو **{pct_val:.1f}%** — مقارنة نموذجية وليست وفورات ميدانية مثبتة)"
+                    if diff_l is not None and diff_l > 0 and pct_val is not None
+                    else ""
+                )
                 guide_ar = (
-                    f"**الإرشاد الحالي**: تم **حجب التوصية المباشرة** لحين مراجعة مهندس زراعي. "
-                    f"يظهر النموذج احتمال استخدام حوالي **{best_feas['daily_liters']:,.0f} لتر يومياً**، "
-                    f"لكن خفض المياه دون فحص ميداني للتربة قد يرفع الملوحة حول الجذور."
+                    f"**الإرشاد الحالي**: يوضح النموذج بديلاً مشروطاً بحوالي **{best_feas['daily_liters']:,.0f} لتر يومياً**{save_bit_ar}. "
+                    f"لكن تم **حجب التوصية المباشرة** لحين تأكيد مهندس زراعي، لأن خفض المياه يقلل غسل الأملاح وقد يرفع الملوحة حول الجذور إذا لم يُؤكَّد الصرف وملوحة التربة ميدانياً."
                 )
             else:
                 guide_ar = (
@@ -744,10 +756,16 @@ def generate_deterministic_fallback(
                 f"that reduces modeled salt risk compared with your current watering."
             )
         elif status == "feasible_requires_review" and best_feas:
+            diff_l = (b_liters - best_feas["daily_liters"]) if b_liters else None
+            pct_val = best_feas.get("water_saving_pct")
+            save_bit_en = (
+                f" (a modeled difference of about **{diff_l:,.0f} litres/day**, or **{pct_val:.1f}%**—modeled potential only, not verified field savings)"
+                if diff_l is not None and diff_l > 0 and pct_val is not None
+                else ""
+            )
             guide_en = (
-                f"**Current guidance**: An automatic recommendation is **withheld pending review by an agricultural specialist**. "
-                f"The model shows a possible option around **{best_feas['daily_liters']:,.0f} litres/day**, "
-                f"but cutting water without checking real soil salt can raise salt around palm roots."
+                f"**Current guidance**: There is a conditional irrigation option around **{best_feas['daily_liters']:,.0f} litres/day**{save_bit_en}. "
+                f"However, an automatic recommendation is **withheld until an agricultural specialist confirms it**, because reducing water lowers salt flushing and could raise root-zone salt if actual soil salinity or drainage is less favorable than modeled."
             )
         else:
             guide_en = (
@@ -810,9 +828,12 @@ def generate_deterministic_fallback(
             if status == "actionable" and actionable:
                 gate_txt = f"التوصية التنفيذية المعتمدة: `{actionable['option_id']}` ({actionable['daily_liters']:,.0f} لتر/يوم، ECe مقدرة `{actionable['modeled_ece_ss']:.2f} dS/m`)."
             elif status == "feasible_requires_review" and best_feas:
+                pct_ar = best_feas.get("water_saving_pct")
+                pct_bit_ar = f"، فارق نمذجة محتمل `{pct_ar:.1f}%`" if pct_ar is not None else ""
                 gate_txt = (
-                    f"التوصية التنفيذية **محجوبة** لحين المراجعة الزراعية. يوجد بديل نمذجة محتمل على منحنى المقايضة: "
-                    f"`{best_feas['option_id']}` ({best_feas['daily_liters']:,.0f} لتر/يوم، ملوحة مقدرة `{best_feas['modeled_ece_ss']:.2f} dS/m`)."
+                    f"التوصية التنفيذية **محجوبة** لحين المراجعة الزراعية. يوجد بديل مشروط على منحنى المقايضة: "
+                    f"`{best_feas['option_id']}` ({best_feas['daily_liters']:,.0f} لتر/يوم{pct_bit_ar}، ملوحة مقدرة `{best_feas['modeled_ece_ss']:.2f} dS/m`)، "
+                    f"ويتطلب تأكيداً زراعياً لأن خفض المياه يرفع الملوحة المقدرة مقارنة بالمرجع (`S0`) ويحتاج التحقق من الصرف الفعلي."
                 )
             else:
                 gate_txt = "التوصية التنفيذية **محجوبة**: لا يوجد بديل منخفض المخاطر يحقق قيود الملوحة والاحتياج والأدلة."
@@ -860,9 +881,12 @@ def generate_deterministic_fallback(
         if status == "actionable" and actionable:
             gate_txt_en = f"Actionable low-risk option: `{actionable['option_id']}` ({actionable['daily_liters']:,.0f} L/day, modeled `ECe = {actionable['modeled_ece_ss']:.2f} dS/m`)."
         elif status == "feasible_requires_review" and best_feas:
+            pct_en = best_feas.get("water_saving_pct")
+            pct_bit_en = f", modeled reduction `{pct_en:.1f}%`" if pct_en is not None else ""
             gate_txt_en = (
-                f"Actionable recommendation is **withheld pending agronomic review**. Potentially feasible frontier alternative: "
-                f"`{best_feas['option_id']}` ({best_feas['daily_liters']:,.0f} L/day, modeled `ECe = {best_feas['modeled_ece_ss']:.2f} dS/m`)."
+                f"Actionable recommendation is **withheld pending agronomic review**. Conditional frontier alternative: "
+                f"`{best_feas['option_id']}` ({best_feas['daily_liters']:,.0f} L/day{pct_bit_en}, modeled `ECe = {best_feas['modeled_ece_ss']:.2f} dS/m`); "
+                f"field confirmation is required because reducing volume raises modeled root-zone `ECe` relative to baseline (`S0`) and actual subsurface drainage is unmeasured."
             )
         else:
             gate_txt_en = "Actionable recommendation is **withheld**: no candidate or frontier point satisfies low-risk salinity, crop demand, and evidence constraints."
