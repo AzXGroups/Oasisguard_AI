@@ -196,12 +196,16 @@ class AnonymousFeedbackTests(unittest.TestCase):
 
     def test_durable_supabase_feedback_insert_and_fetch_never_leaks_key(self) -> None:
         supa_url = "https://proj.supabase.co"
-        supa_key = "sb-service-role-secret-9876"
+        # 1. Newer opaque sb_secret_ key MUST send ONLY `apikey` header (NO Authorization: Bearer!)
+        sb_secret_key = "sb_secret_opaque_test_token_9876"
         stored_rows: list[dict] = []
 
-        def supa_handler(request: httpx.Request) -> httpx.Response:
-            self.assertEqual(request.headers.get("apikey"), supa_key)
-            self.assertEqual(request.headers.get("Authorization"), f"Bearer {supa_key}")
+        def sb_secret_handler(request: httpx.Request) -> httpx.Response:
+            self.assertEqual(request.headers.get("apikey"), sb_secret_key)
+            self.assertIsNone(
+                request.headers.get("authorization"),
+                "sb_secret_ key must NOT be sent in Authorization: Bearer header",
+            )
             if request.method == "POST":
                 import json
 
@@ -210,20 +214,31 @@ class AnonymousFeedbackTests(unittest.TestCase):
             return httpx.Response(200, json=stored_rows)
 
         payload = AnonymousFeedbackCreate(**SAMPLE_FEEDBACK)
-        with httpx.Client(transport=httpx.MockTransport(supa_handler)) as http_client:
-            ok = insert_feedback_to_supabase(supa_url, supa_key, payload, client=http_client)
+        with httpx.Client(transport=httpx.MockTransport(sb_secret_handler)) as http_client:
+            ok = insert_feedback_to_supabase(supa_url, sb_secret_key, payload, client=http_client)
             self.assertTrue(ok)
-            rows = fetch_feedback_from_supabase(supa_url, supa_key, client=http_client)
+            rows = fetch_feedback_from_supabase(supa_url, sb_secret_key, client=http_client)
         self.assertIsNotNone(rows)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["participant_role"], "grower")
         self.assertEqual(rows[0]["ease_of_use"], 4)
 
-        # Verify /api/v1/meta reports feedback_supabase_configured=True without leaking key
+        # 2. Legacy 3-segment JWT key sends BOTH `apikey` and `Authorization: Bearer`
+        legacy_jwt = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig123"
+
+        def jwt_handler(request: httpx.Request) -> httpx.Response:
+            self.assertEqual(request.headers.get("apikey"), legacy_jwt)
+            self.assertEqual(request.headers.get("authorization"), f"Bearer {legacy_jwt}")
+            return httpx.Response(201)
+
+        with httpx.Client(transport=httpx.MockTransport(jwt_handler)) as http_client:
+            self.assertTrue(insert_feedback_to_supabase(supa_url, legacy_jwt, payload, client=http_client))
+
+        # 3. Verify /api/v1/meta reports feedback_supabase_configured=True without leaking key
         client, tmp = self._build_client(
             {
                 "OASISGUARD_FEEDBACK_SUPABASE_URL": supa_url,
-                "OASISGUARD_FEEDBACK_SUPABASE_KEY": supa_key,
+                "OASISGUARD_FEEDBACK_SUPABASE_KEY": sb_secret_key,
             }
         )
         try:
@@ -231,7 +246,17 @@ class AnonymousFeedbackTests(unittest.TestCase):
             self.assertEqual(meta.status_code, 200)
             self.assertTrue(meta.json()["feedback_supabase_configured"])
             self.assertTrue(meta.json()["feedback_durable_storage_configured"])
-            self.assertNotIn(supa_key, meta.text)
+            self.assertNotIn(sb_secret_key, meta.text)
+
+            # 4. When Supabase is configured and insert fails, POST /api/v1/feedback MUST return 502 (never false 201)
+            with mock.patch(
+                "app.main.insert_feedback_to_supabase_detailed",
+                return_value=(False, "HTTP 401: Invalid API key"),
+            ):
+                fail_resp = client.post("/api/v1/feedback", json=SAMPLE_FEEDBACK)
+            self.assertEqual(fail_resp.status_code, 502)
+            self.assertNotIn(sb_secret_key, fail_resp.text)
+            self.assertIn("Supabase feedback persistence failed", fail_resp.json()["detail"])
         finally:
             client.app.state.repository.close()
             get_settings.cache_clear()

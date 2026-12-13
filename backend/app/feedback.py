@@ -7,6 +7,7 @@ import csv
 from datetime import datetime, timezone
 import io
 import json
+import logging
 from pathlib import Path
 import sqlite3
 from typing import Any, Literal
@@ -15,6 +16,43 @@ import uuid
 import httpx
 
 from app.schemas import AnonymousFeedbackCreate
+
+logger = logging.getLogger("oasisguard.feedback")
+
+
+def _is_legacy_jwt_key(key: str) -> bool:
+    """Return True only for legacy 3-segment JWT keys (eyJ...); False for opaque sb_secret_ keys."""
+    stripped = key.strip()
+    if stripped.startswith("sb_"):
+        return False
+    return stripped.count(".") == 2
+
+
+def _build_supabase_headers(
+    supabase_key: str,
+    *,
+    include_json: bool = False,
+    prefer_minimal: bool = False,
+) -> dict[str, str]:
+    """Build PostgREST headers compatible with both new sb_secret_ keys and legacy JWT keys."""
+    key = supabase_key.strip()
+    headers: dict[str, str] = {"apikey": key}
+    if _is_legacy_jwt_key(key):
+        headers["Authorization"] = f"Bearer {key}"
+    if include_json:
+        headers["Content-Type"] = "application/json"
+    else:
+        headers["Accept"] = "application/json"
+    if prefer_minimal:
+        headers["Prefer"] = "return=minimal"
+    return headers
+
+
+def _sanitize_error_text(raw: str, secret: str | None = None) -> str:
+    cleaned = raw.strip()
+    if secret and secret in cleaned:
+        cleaned = cleaned.replace(secret, "[REDACTED]")
+    return cleaned[:240]
 
 
 class SqliteFeedbackRepository:
@@ -143,20 +181,21 @@ class SqliteFeedbackRepository:
             self._connection.close()
 
 
-def insert_feedback_to_supabase(
+def insert_feedback_to_supabase_detailed(
     supabase_url: str | None,
     supabase_key: str | None,
     payload: AnonymousFeedbackCreate,
     table: str = "feedback_submissions",
     app_version: str = "0.7.1",
     client: httpx.Client | None = None,
-) -> bool:
+) -> tuple[bool, str | None]:
     """Persist anonymous feedback durably to a private Supabase PostgreSQL table via REST API.
 
-    Uses server-side service_role key only; never exposes credentials to the browser.
+    Supports both newer opaque `sb_secret_...` keys (apikey header only) and legacy JWT `service_role` keys.
+    Returns (success, sanitized_error_detail). Never logs or exposes API keys.
     """
     if not supabase_url or not supabase_key:
-        return False
+        return False, "supabase_not_configured"
     url = f"{supabase_url.rstrip('/')}/rest/v1/{table}"
     body = {
         "submitted_at": datetime.now(timezone.utc).isoformat(),
@@ -174,22 +213,61 @@ def insert_feedback_to_supabase(
         "workspace": payload.workspace,
         "lang": payload.lang,
     }
-    headers = {
-        "apikey": supabase_key,
-        "Authorization": f"Bearer {supabase_key}",
-        "Content-Type": "application/json",
-        "Prefer": "return=minimal",
-    }
+    headers = _build_supabase_headers(supabase_key, include_json=True, prefer_minimal=True)
+    key_kind = "legacy_jwt" if _is_legacy_jwt_key(supabase_key) else "sb_secret_opaque"
     owns_client = client is None
     http = client or httpx.Client(timeout=8.0)
     try:
         resp = http.post(url, json=body, headers=headers, timeout=8.0)
-        return 200 <= resp.status_code < 300
-    except httpx.HTTPError:
-        return False
+        if 200 <= resp.status_code < 300:
+            logger.info(
+                "Feedback persisted to Supabase table=%s status=%s key_kind=%s",
+                table,
+                resp.status_code,
+                key_kind,
+            )
+            return True, None
+        detail = _sanitize_error_text(resp.text or f"HTTP {resp.status_code}", supabase_key)
+        logger.error(
+            "Supabase feedback insert failed table=%s status=%s key_kind=%s detail=%s",
+            table,
+            resp.status_code,
+            key_kind,
+            detail,
+        )
+        return False, f"HTTP {resp.status_code}: {detail}"
+    except httpx.HTTPError as exc:
+        detail = _sanitize_error_text(type(exc).__name__, supabase_key)
+        logger.error(
+            "Supabase feedback insert network error table=%s key_kind=%s error=%s",
+            table,
+            key_kind,
+            detail,
+        )
+        return False, f"Network error: {detail}"
     finally:
         if owns_client:
             http.close()
+
+
+def insert_feedback_to_supabase(
+    supabase_url: str | None,
+    supabase_key: str | None,
+    payload: AnonymousFeedbackCreate,
+    table: str = "feedback_submissions",
+    app_version: str = "0.7.1",
+    client: httpx.Client | None = None,
+) -> bool:
+    """Backward-compatible boolean wrapper around insert_feedback_to_supabase_detailed."""
+    ok, _ = insert_feedback_to_supabase_detailed(
+        supabase_url,
+        supabase_key,
+        payload,
+        table=table,
+        app_version=app_version,
+        client=client,
+    )
+    return ok
 
 
 def fetch_feedback_from_supabase(
@@ -202,17 +280,20 @@ def fetch_feedback_from_supabase(
     if not supabase_url or not supabase_key:
         return None
     url = f"{supabase_url.rstrip('/')}/rest/v1/{table}"
-    headers = {
-        "apikey": supabase_key,
-        "Authorization": f"Bearer {supabase_key}",
-        "Accept": "application/json",
-    }
+    headers = _build_supabase_headers(supabase_key, include_json=False, prefer_minimal=False)
     params = {"select": "*", "order": "submitted_at.asc"}
     owns_client = client is None
     http = client or httpx.Client(timeout=10.0)
     try:
         resp = http.get(url, params=params, headers=headers, timeout=10.0)
         if not (200 <= resp.status_code < 300):
+            detail = _sanitize_error_text(resp.text or f"HTTP {resp.status_code}", supabase_key)
+            logger.error(
+                "Supabase feedback fetch failed table=%s status=%s detail=%s",
+                table,
+                resp.status_code,
+                detail,
+            )
             return None
         raw = resp.json()
         if not isinstance(raw, list):

@@ -17,7 +17,7 @@ from app.feedback import (
     build_anonymized_feedback_summary,
     fetch_feedback_from_supabase,
     forward_feedback_to_webhook,
-    insert_feedback_to_supabase,
+    insert_feedback_to_supabase_detailed,
     render_feedback_export,
 )
 from app.domain.forecasting import forecast_status
@@ -435,18 +435,33 @@ def create_app() -> FastAPI:
         active: Settings = Depends(current_settings),
     ) -> dict:
         """Record strictly anonymous usability feedback; persists durably to Supabase/webhook when configured."""
-        supa_saved = insert_feedback_to_supabase(
-            active.feedback_supabase_url,
-            active.feedback_supabase_key,
-            payload,
-            table=active.feedback_supabase_table,
-            app_version="0.7.1",
-        )
+        supa_configured = bool(active.feedback_supabase_url and active.feedback_supabase_key)
+        supa_saved = False
+        supa_error: str | None = None
+        if supa_configured:
+            supa_saved, supa_error = insert_feedback_to_supabase_detailed(
+                active.feedback_supabase_url,
+                active.feedback_supabase_key,
+                payload,
+                table=active.feedback_supabase_table,
+                app_version="0.7.1",
+            )
         webhook_saved = forward_feedback_to_webhook(
             active.feedback_webhook_url, payload, app_version="0.7.1"
         )
         durable = supa_saved or webhook_saved
         record = store.create_submission(payload, app_version="0.7.1", forwarded_to_external=durable)
+
+        # Never report durable success when Supabase is configured and failed without an external fallback
+        if supa_configured and not durable:
+            raise HTTPException(
+                status_code=502,
+                detail=(
+                    f"Durable Supabase feedback persistence failed ({supa_error or 'unknown error'}). "
+                    "A temporary local copy was saved on the server; please check Render logs and Supabase config."
+                ),
+            )
+
         return {
             "accepted": True,
             "submitted_at": record["submitted_at"],

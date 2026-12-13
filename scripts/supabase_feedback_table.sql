@@ -21,6 +21,10 @@ CREATE TABLE IF NOT EXISTS public.feedback_submissions (
     lang TEXT NOT NULL
 );
 
+ALTER TABLE public.feedback_submissions
+    ADD COLUMN IF NOT EXISTS what_was_useful TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS no_issues_encountered BOOLEAN NOT NULL DEFAULT FALSE;
+
 ALTER TABLE public.feedback_submissions ENABLE ROW LEVEL SECURITY;
 
 -- Intentionally NO anon/authenticated SELECT or INSERT policies:
