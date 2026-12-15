@@ -39,6 +39,7 @@ BASE_URL = f"http://127.0.0.1:{API_PORT}"
 ENGINES = ("chromium", "firefox", "webkit")
 VIEWPORT_CASES = (
     ("desktop", 1440, 900),
+    ("tablet_emulated", 768, 1024),
     ("mobile_emulated", 390, 844),
 )
 
@@ -333,6 +334,10 @@ def test_cross_browser_matrix_a11y_and_performance(
             page.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=8000)
             time.sleep(0.35)
 
+        # Capture clean resting screenshot for every browser × viewport × language (desktop, tablet, mobile in EN & AR)
+        shot_name = f"{engine_name}_{viewport_label}_{width}px_{lang}.png"
+        page.screenshot(path=str(SHOTS_DIR / shot_name), full_page=False)
+
         # Verify keyboard focus traversal (Tab reaches an interactive focusable element)
         page.keyboard.press("Tab")
         focused_tag = page.evaluate("() => document.activeElement ? document.activeElement.tagName : ''")
@@ -340,12 +345,6 @@ def test_cross_browser_matrix_a11y_and_performance(
 
         snap = page.evaluate(A11Y_COLLECTOR_JS)
         perf_raw = page.evaluate(PERF_COLLECTOR_JS)
-
-        # Capture representative screenshots for Chromium, Firefox, and WebKit
-        shot_name = None
-        if (viewport_label == "desktop" and lang == "en") or (viewport_label == "mobile_emulated" and lang == "en") or (viewport_label == "desktop" and lang == "ar"):
-            shot_name = f"{engine_name}_{viewport_label}_{width}px_{lang}.png"
-            page.screenshot(path=str(SHOTS_DIR / shot_name), full_page=False)
 
         ctx.close()
         browser.close()

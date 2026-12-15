@@ -1,11 +1,12 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.0-dev` (Strict TDD & Cross-Browser QA Gate)
+## Release Record: `v0.8.0-dev` (Responsive Redesign & 3-Browser Desktop/Tablet/Mobile QA Release Gate)
 
 - **Date**: 2026-12-15
 - **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`)
 - **Host Environment**: Windows (`win32`), Python `3.14.5`, Pytest `9.1.1`, Playwright `1.57.0`
 - **Browser Engines Audited**: Chromium `143.0.7499.4`, Firefox `144.0.2`, WebKit `26.0`
+- **Viewports Audited**: Desktop (`1440×900`), Tablet Emulated (`768×1024`), Mobile Emulated (`390×844`) — in both **English (LTR)** and **Arabic (RTL)**
 - **Execution Mode**: **Headless Browser Viewport Emulation (`physical_device_tested = false`)** — NOT physical smartphone/tablet hardware testing
 - **Workflow Standard**: [`docs/TDD_WORKFLOW.md`](docs/TDD_WORKFLOW.md)
 - **Raw Measured JSON Output**: [`docs/qa_audit_latest.json`](docs/qa_audit_latest.json)
@@ -16,11 +17,11 @@
 
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
-| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **128 / 128** (`19.71s`) | `0` failed, `0` skipped guardrails (`python -m pytest -v tests backend/tests`) |
-| **Cross-Browser Playwright + WCAG 2.1 AA + Performance Suite** | **PASSED** | **15 / 15** (`91.30s`) | Chromium, Firefox, WebKit × Desktop (`1440×900`) & Mobile Emulated (`390×844`) × EN/AR + Interactive/503 Recovery |
-| **Total Automated Release Gate** | **PASSED** | **143 / 143** | Run via `python scripts/run_qa_audit.py` (exit code `0`) |
-| **Failed Automated Tests** | **NONE** | **0** | All 3 defects discovered in the initial TDD Red run were fixed and re-verified (see Section 5) |
-| **Pending Verification Items** | **PENDING** | **3** | Physical iOS Safari & Android Chrome device tests, Al Dhafra field/sensor validation, and external usability testing of the `v0.8` responsive PWA |
+| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **128 / 128** | `0` failed, `0` skipped guardrails (`python -m pytest -v tests backend/tests`) |
+| **Cross-Browser Playwright + WCAG 2.1 AA + Performance Suite** | **PASSED** | **21 / 21** (`128.42s`) | 18 matrix cells (Chromium, Firefox, WebKit × Desktop/Tablet/Mobile × EN/AR) + 3 cross-browser interactive & HTTP `503` recovery tests |
+| **Total Automated Release Gate** | **PASSED** | **149 / 149** | Executed via `python scripts/run_qa_audit.py` (exit code `0`) |
+| **Failed Automated Tests** | **NONE** | **0** | All 3 critical defects discovered during TDD Red runs were resolved and re-verified (Section 5) |
+| **Pending Verification Items** | **PENDING** | **4** | Phase D historical Al Dhafra seasonal/annual simulation, physical iOS/Android hardware testing, Al Dhafra field/sensor validation, and external `v0.8` usability sessions |
 
 ---
 
@@ -30,7 +31,6 @@ Command:
 ```powershell
 python -m pytest -v tests backend/tests
 ```
-(`pytest.ini` configures `pythonpath = backend src` and `addopts = -m "not e2e"` so the fast deterministic suite runs cleanly by default, while `-m e2e` executes the cross-browser Playwright suite.)
 
 | Test File | Scope | Passed | Failed |
 | :--- | :--- | :---: | :---: |
@@ -59,32 +59,38 @@ python -m pytest -v tests backend/tests
 
 ---
 
-## 3. Passed Tests — Cross-Browser Playwright, Accessibility & Performance Matrix (`15 passed`, `0 failed`)
+## 3. Passed Tests — Cross-Browser Playwright, Accessibility & Performance Matrix (`21 passed`, `0 failed`)
 
 Command:
 ```powershell
 python -m pytest -v -m e2e tests/e2e
 ```
 
-> **Emulation Disclosure**: Every mobile row below (`390×844`) was executed in **headless browser viewport emulation** on Windows (`physical_device_tested = false`). It verifies responsive layout, DOM accessibility, network behavior, and engine rendering parity, and does **not** replace physical iOS Safari or Android Chrome device testing.
+> **Emulation Disclosure**: Every tablet (`768×1024`) and mobile (`390×844`) row below was executed in **headless browser viewport emulation** on Windows (`physical_device_tested = false`). It validates responsive layout, WCAG 2.1 AA DOM rules, API integration, and 3-engine rendering parity, and does **not** replace physical iOS Safari or Android Chrome device testing.
 
-### A. Measured Accessibility & Performance Matrix (12/12 PASSED)
+### A. Measured Accessibility & Performance Matrix (18/18 PASSED)
 Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI <= 3500ms`, `/api/v1/health <= 250ms`, `/api/v1/analyze <= 1200ms`, `Assets <= 1500 KB`, `Overflow <= 1px`, `WCAG 2.1 AA Violations == 0`, `Browser Errors == 0`.
 
 | Browser Engine | Viewport (Emulated) | Lang | Overflow | WCAG A11y (10 Contrast Checks) | DCL (ms) | Load (ms) | Time to KPI (ms) | `/analyze` API (ms) | Assets (KB) | Result |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Chromium `143.0.7499.4` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `179.2` | `328.4` | `1416.8` | `89.5` | `577.0` | **PASS** |
-| Firefox `144.0.2` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `470.0` | `480.0` | `1858.8` | `173.0` | `577.0` | **PASS** |
-| WebKit `26.0` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `77.0` | `142.0` | `1238.8` | `168.8` | `577.0` | **PASS** |
-| Chromium `143.0.7499.4` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `49.7` | `165.1` | `1306.9` | `141.2` | `577.0` | **PASS** |
-| Firefox `144.0.2` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `402.0` | `403.0` | `1778.9` | `77.9` | `577.0` | **PASS** |
-| WebKit `26.0` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `55.0` | `101.0` | `1172.3` | `123.4` | `577.0` | **PASS** |
-| Chromium `143.0.7499.4` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `55.1` | `174.8` | `1272.1` | `122.1` | `577.0` | **PASS** |
-| Firefox `144.0.2` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `506.0` | `510.0` | `2152.2` | `127.1` | `577.0` | **PASS** |
-| WebKit `26.0` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `64.0` | `94.0` | `1299.7` | `119.5` | `1019.0` | **PASS** |
-| Chromium `143.0.7499.4` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `47.0` | `169.5` | `1310.1` | `113.6` | `577.0` | **PASS** |
-| Firefox `144.0.2` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `383.0` | `393.0` | `1799.5` | `162.2` | `577.0` | **PASS** |
-| WebKit `26.0` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `57.0` | `111.0` | `1250.9` | `141.1` | `1019.0` | **PASS** |
+| Chromium `143.0.7499.4` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `201.5` | `318.7` | `1392.1` | `98.4` | `577.0` | **PASS** |
+| Firefox `144.0.2` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `415.0` | `417.0` | `1771.7` | `71.5` | `577.0` | **PASS** |
+| WebKit `26.0` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `49.0` | `96.0` | `1090.7` | `81.0` | `577.0` | **PASS** |
+| Chromium `143.0.7499.4` | Tablet `768×1024` (emul.) | EN | `0px` | PASS (`0` violations) | `50.2` | `140.2` | `1049.1` | `102.5` | `577.0` | **PASS** |
+| Firefox `144.0.2` | Tablet `768×1024` (emul.) | EN | `0px` | PASS (`0` violations) | `454.0` | `456.0` | `1759.7` | `64.9` | `577.0` | **PASS** |
+| WebKit `26.0` | Tablet `768×1024` (emul.) | EN | `0px` | PASS (`0` violations) | `42.0` | `80.0` | `1010.6` | `66.6` | `577.0` | **PASS** |
+| Chromium `143.0.7499.4` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `35.2` | `105.9` | `964.7` | `67.8` | `577.0` | **PASS** |
+| Firefox `144.0.2` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `349.0` | `361.0` | `1568.8` | `74.5` | `577.0` | **PASS** |
+| WebKit `26.0` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `54.0` | `91.0` | `997.1` | `87.6` | `577.0` | **PASS** |
+| Chromium `143.0.7499.4` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `33.9` | `114.3` | `966.1` | `67.2` | `577.0` | **PASS** |
+| Firefox `144.0.2` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `379.0` | `388.0` | `1654.7` | `76.6` | `577.0` | **PASS** |
+| WebKit `26.0` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `81.0` | `103.0` | `1044.6` | `80.0` | `1019.0` | **PASS** |
+| Chromium `143.0.7499.4` | Tablet `768×1024` (emul.) | AR | `0px` | PASS (`0` violations) | `35.8` | `104.3` | `1102.5` | `74.2` | `577.0` | **PASS** |
+| Firefox `144.0.2` | Tablet `768×1024` (emul.) | AR | `0px` | PASS (`0` violations) | `416.0` | `435.0` | `1760.4` | `77.1` | `577.0` | **PASS** |
+| WebKit `26.0` | Tablet `768×1024` (emul.) | AR | `0px` | PASS (`0` violations) | `44.0` | `82.0` | `984.2` | `72.1` | `1019.0` | **PASS** |
+| Chromium `143.0.7499.4` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `37.0` | `126.8` | `1011.4` | `70.8` | `577.0` | **PASS** |
+| Firefox `144.0.2` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `403.0` | `405.0` | `1756.2` | `73.4` | `577.0` | **PASS** |
+| WebKit `26.0` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `41.0` | `58.0` | `990.0` | `66.9` | `1019.0` | **PASS** |
 
 ### B. Interactive Functional & HTTP 503 Error-Recovery Matrix (3/3 PASSED)
 - **Chromium `143.0.7499.4`**, **Firefox `144.0.2`**, and **WebKit `26.0`** all passed:
@@ -93,44 +99,40 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
   - Live grounded AI Assistant response (`6,353 L/day` verified).
   - Transient HTTP `503` fault injection → visible error banner → **Retry** recovery (`0` unhandled errors).
 
-### C. Captured Cross-Browser Screenshots (`docs/screenshots/v08_qa_matrix/`)
-- `chromium_desktop_1440px_en.png`, `chromium_mobile_emulated_390px_en.png`, `chromium_desktop_1440px_ar.png`
-- `firefox_desktop_1440px_en.png`, `firefox_mobile_emulated_390px_en.png`, `firefox_desktop_1440px_ar.png`
-- `webkit_desktop_1440px_en.png`, `webkit_mobile_emulated_390px_en.png`, `webkit_desktop_1440px_ar.png`
+### C. Captured Desktop, Tablet & Mobile Screenshots (`docs/screenshots/v08_qa_matrix/` — 18 PNGs)
+- **Chromium** (EN & AR): `chromium_desktop_1440px_{en,ar}.png`, `chromium_tablet_emulated_768px_{en,ar}.png`, `chromium_mobile_emulated_390px_{en,ar}.png`
+- **Firefox** (EN & AR): `firefox_desktop_1440px_{en,ar}.png`, `firefox_tablet_emulated_768px_{en,ar}.png`, `firefox_mobile_emulated_390px_{en,ar}.png`
+- **WebKit** (EN & AR): `webkit_desktop_1440px_{en,ar}.png`, `webkit_tablet_emulated_768px_{en,ar}.png`, `webkit_mobile_emulated_390px_{en,ar}.png`
 
 ---
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`143/143` passing).
+- **Current Automated Failures**: **`0`** (`149/149` passing).
 
 ---
 
 ## 5. Defects Discovered & Fixed During TDD Red → Green Cycles
 
-1. **`pytest.ini` Root `app.py` Shadowing (`17` collection errors on initial run)**:
-   - *Root Cause*: Adding `pytest.ini` placed repo root ahead of `PYTHONPATH`, causing `import app` to load root Streamlit `app.py` instead of `backend/app`.
-   - *Fix*: Configured `pythonpath = backend src` in `pytest.ini`. Verified `128/128` collection and pass without manual `PYTHONPATH`.
-2. **Static Asset Payload Budget Violation (`2,082.4 KB` / WebKit AR `4,029.6 KB` > `1,500 KB` budget)**:
-   - *Root Cause*: Uncompressed 2K JPEGs (`liwa_palms_hero.jpg` `1,100.4 KB` + `palm_drip_cutaway.jpg` `853.6 KB`) plus missing `Cache-Control` headers on `/static/assets/*` causing WebKit to re-fetch images on language re-render.
-   - *Fix*: Optimized both images to progressive `1280×720` JPEGs (`261.1 KB` and `187.5 KB`, ~77% reduction), added `Cache-Control: public, max-age=86400` middleware in `backend/app/main.py`, and added a size/header regression assertion in `tests/test_v080_responsive_web.py`. Verified payload dropped to **`577.0 KB`** (`1,019.0 KB` on WebKit AR switch).
-3. **WebKit WinCairo Loopback Proxy & Service Worker Route Interception**:
-   - *Root Cause*: WebKit WinCairo routed `127.0.0.1` through the Windows system proxy (`HTTP 400`) and bypassed `page.route()` after Service Worker activation during HTTP 503 fault injection.
-   - *Fix*: Stripped local `HTTP(S)_PROXY` variables inside the local loopback test harness fixture and set `service_workers="block"` strictly on the HTTP 503 fault-injection context (while keeping Service Workers active in all 12 matrix tests). Verified all 15 cross-browser checks pass in Chromium, Firefox, and WebKit.
+1. **`pytest.ini` Root `app.py` Shadowing (`17` collection errors)**: Configured `pythonpath = backend src` in `pytest.ini` so `backend/app` resolves ahead of root Streamlit `app.py`.
+2. **Static Asset Payload Budget Violation (`2,082.4 KB` / WebKit AR `4,029.6 KB` > `1,500 KB`)**: Optimized `liwa_palms_hero.jpg` (`1,100.4 KB → 261.1 KB`) and `palm_drip_cutaway.jpg` (`853.6 KB → 187.5 KB`) to progressive `1280×720` JPEGs and added `Cache-Control: public, max-age=86400` middleware for `/static/assets/*`. Total measured payload dropped to **`577.0 KB`** (`1,019.0 KB` on WebKit AR switch).
+3. **WebKit WinCairo Loopback Proxy & Service Worker Route Interception**: Stripped local `HTTP(S)_PROXY` inside the local loopback E2E fixture and used `service_workers="block"` strictly on the HTTP `503` fault-injection context while keeping Service Workers active in all 18 matrix tests.
 
 ---
 
-## 6. Pending Verification (Honest Tracking — Not Yet Executed)
+## 6. Uncertainty-Aware Decision Engine Audit & Remaining Scientific Requirements
 
-| Pending Item | Reason Not Completed | Required Action |
-| :--- | :--- | :--- |
-| **Physical Mobile Device Testing** | Only headless Playwright viewport emulation (`390×844`) is available in the local dev environment | Test deployed URL on physical iPhone (iOS Safari PWA install, RTL touch, Web Speech fallback) and physical Android phone (Chrome PWA install, RTL touch, voice dictation) |
-| **Field Sensor & Agronomic Validation** | No physical ESP32 probes or field soil-salinity logs connected (`iot_connected: false`, `field_calibrated: false`) | Validate against real Al Dhafra farm `ECw`/`ECe` laboratory samples and flow-meter logs in a future pilot |
-| **External Usability Testing (`v0.8` Responsive PWA)** | Milestone 3 testers (`U01`, `U02`) evaluated `v0.7.1`; `v0.8` responsive PWA has not yet undergone external sessions | Conduct usability sessions with real participants after `v0.8` review/deployment |
+| Scientific Phase / Requirement | Current Implementation Status | Remaining Requirements / Limitations |
+| :--- | :---: | :--- |
+| **Phase A — Scientific Consistency & Usability** (`leaching.py`, `salinity_rules.py`, `frontier.py`, `scenarios.py`) | **Complete** (`9` tests passing) | Preserves FAO-29 formulas, `S2_target` numerical inversion, `ECw=6 -> 12.84 dS/m` benchmark, Maas-Hoffman `4.0/6.8/10.9` exploratory comparisons, localized drip limitation, actual timestamps, rainfall provenance, real-farm evidence gating, and U01/U02 EN/AR usability improvements. |
+| **Phase B — Uncertainty-Aware Decision Engine** (`src/oasisguard/decision/uncertainty.py`) | **Implemented & Verified** (`4` tests passing) | Vectorized reproducible NumPy Monte Carlo (`np.random.default_rng(seed)`) with Common Random Numbers over `ECw`, `ET0`, `Kc`, and application efficiency; explicit `field_calibrated: False` assumptions; `p05/p50/p95` bands; `min_water_robust_alternative`; strict preservation of specialist-review gates. **Remaining nuances**: (1) `effective_rain_mm` is deterministic and parameter marginals are uncorrelated; (2) evaluation selects over discrete schedules/20-point frontier rather than continuous volume optimization; (3) per-parameter uncertainty spreads (`ecw_rel_std`, `et0_rel_std`, `kc_half_width`, `eff_minus/plus`) exist in FastAPI `UncertaintyInput` but are not yet exposed as advanced sliders in the PWA UI. |
+| **Phase C — Measurement Intelligence** (`src/oasisguard/decision/measurement_intelligence.py`) | **Implemented & Verified** (`4` tests passing) | Dynamic CRN counterfactual decision-sensitivity ranking (non-hardcoded), blocking evidence gaps prioritized separately, explicit `formal_evpi_claimed: False` disclosure, and plain-language EN/AR farmer card. |
+| **Phase D — Historical Al Dhafra Simulation & Policy Comparison** | **Pending (Not Yet Implemented)** | Currently only a 3-day Open-Meteo snapshot (`2026-12-12..14`) exists in `data/cache/al_dhafra_snapshot.json`. **Next required implementation**: fetch & cache a verified multi-season/full-year historical Al Dhafra weather archive with attribution; implement a historical policy simulator comparing fixed baseline (`S0`), crop-only (`S1`), and uncertainty-aware robust policies across identical daily weather; report seasonal/annual volumes and constraint-failure counts; explicitly forbid interpreting daily steady-state `ECe_ss` as a transient soil-salinity trajectory; document subsurface drainage and downstream salt fate as limitations. |
+| **Field, Hardware & Physical Device Validation** | **Pending** | Physical iOS Safari & Android Chrome device testing; site-specific Al Dhafra `Kc`/efficiency/lab-`ECe` calibration; transient salt-transport modeling; future ESP32 telemetry integration (`iot_connected: false`). |
 
 ---
 
-## 7. Prior Milestone History (`v0.7.1` & `v0.8` 9-Viewport Reference)
+## 7. Prior Milestone Reference
 
-- **Responsive Redesign 9-Viewport Chromium Check (`v0.8.0-dev`)**: Verified `320`, `375`, `390`, `430`, `768`, `1024`, `1366`, `1440`, `1920 px` in both EN LTR & AR RTL (`0` overflow, `0` errors; screenshots in `docs/screenshots/v08_redesign/`).
-- **Milestone 3 (`v0.7.1` on `main` @ `e7db926`)**: Verified `102/102` tests, Streamlit `v0.7.1` Farm Dashboard & Advanced Analytics, `/api/v1/forecast/status` `4.0ms`, and live Open-Meteo `ET0` fetch (`3.77 mm/day`).
+- **Responsive Redesign 9-Viewport Chromium Audit (`v0.8.0-dev`)**: Verified `320`, `375`, `390`, `430`, `768`, `1024`, `1366`, `1440`, `1920 px` in EN & AR (`0` overflow, `0` errors; `docs/screenshots/v08_redesign/`).
+- **Milestone 3 Release (`v0.7.1` on `main` @ `e7db926`)**: Verified `102/102` tests, Streamlit `v0.7.1`, `/api/v1/forecast/status` `4.0ms`, live Open-Meteo `ET0` fetch (`3.77 mm/day`).

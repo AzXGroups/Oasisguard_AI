@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-15T13:30:32.579786+00:00",
+  "generated_at_utc": "2026-12-15T17:24:30.544159+00:00",
   "execution_environment": "headless_browser_emulation",
   "physical_device_tested": false,
   "matrix_results": [
@@ -37,15 +37,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 179.2,
-          "load_event_ms": 328.4,
-          "time_to_kpi_ms": 1416.8,
-          "api_health_ms": 18.6,
-          "api_analyze_ms": 89.5,
+          "dom_content_loaded_ms": 201.5,
+          "load_event_ms": 318.7,
+          "time_to_kpi_ms": 1392.1,
+          "api_health_ms": 4.7,
+          "api_analyze_ms": 98.4,
           "total_asset_kb": 577.0
         }
       },
-      "fcp_ms": 1284,
+      "fcp_ms": 3156,
       "screenshot": "chromium_desktop_1440px_en.png"
     },
     {
@@ -82,15 +82,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 470.0,
-          "load_event_ms": 480.0,
-          "time_to_kpi_ms": 1858.8,
-          "api_health_ms": 5.2,
-          "api_analyze_ms": 173.0,
+          "dom_content_loaded_ms": 415.0,
+          "load_event_ms": 417.0,
+          "time_to_kpi_ms": 1771.7,
+          "api_health_ms": 4.1,
+          "api_analyze_ms": 71.5,
           "total_asset_kb": 577.0
         }
       },
-      "fcp_ms": 466,
+      "fcp_ms": 422,
       "screenshot": "firefox_desktop_1440px_en.png"
     },
     {
@@ -127,16 +127,151 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 77.0,
-          "load_event_ms": 142.0,
-          "time_to_kpi_ms": 1238.8,
-          "api_health_ms": 6.5,
-          "api_analyze_ms": 168.8,
+          "dom_content_loaded_ms": 49.0,
+          "load_event_ms": 96.0,
+          "time_to_kpi_ms": 1090.7,
+          "api_health_ms": 5.0,
+          "api_analyze_ms": 81.0,
           "total_asset_kb": 577.0
         }
       },
-      "fcp_ms": 133,
+      "fcp_ms": 89,
       "screenshot": "webkit_desktop_1440px_en.png"
+    },
+    {
+      "meta": {
+        "release_label": "v0.8.0-dev",
+        "browser_engine": "chromium",
+        "browser_version": "143.0.7499.4",
+        "viewport_label": "tablet_emulated",
+        "viewport_width": 768,
+        "viewport_height": 1024,
+        "lang": "en",
+        "execution_environment": "headless_browser_emulation",
+        "physical_device_tested": false
+      },
+      "browser_errors": [],
+      "overflow_px": 0,
+      "accessibility": {
+        "passed": true,
+        "violation_count": 0,
+        "violations": [],
+        "contrast_samples_checked": 10,
+        "contrast_failures": []
+      },
+      "performance": {
+        "passed": true,
+        "failure_count": 0,
+        "failures": [],
+        "budgets": {
+          "max_dom_content_loaded_ms": 2500.0,
+          "max_load_event_ms": 4000.0,
+          "max_time_to_kpi_ms": 3500.0,
+          "max_api_health_ms": 250.0,
+          "max_api_analyze_ms": 1200.0,
+          "max_total_asset_kb": 1500.0
+        },
+        "measured": {
+          "dom_content_loaded_ms": 50.2,
+          "load_event_ms": 140.2,
+          "time_to_kpi_ms": 1049.1,
+          "api_health_ms": 5.0,
+          "api_analyze_ms": 102.5,
+          "total_asset_kb": 577.0
+        }
+      },
+      "fcp_ms": 2276,
+      "screenshot": "chromium_tablet_emulated_768px_en.png"
+    },
+    {
+      "meta": {
+        "release_label": "v0.8.0-dev",
+        "browser_engine": "firefox",
+        "browser_version": "144.0.2",
+        "viewport_label": "tablet_emulated",
+        "viewport_width": 768,
+        "viewport_height": 1024,
+        "lang": "en",
+        "execution_environment": "headless_browser_emulation",
+        "physical_device_tested": false
+      },
+      "browser_errors": [],
+      "overflow_px": 0,
+      "accessibility": {
+        "passed": true,
+        "violation_count": 0,
+        "violations": [],
+        "contrast_samples_checked": 10,
+        "contrast_failures": []
+      },
+      "performance": {
+        "passed": true,
+        "failure_count": 0,
+        "failures": [],
+        "budgets": {
+          "max_dom_content_loaded_ms": 2500.0,
+          "max_load_event_ms": 4000.0,
+          "max_time_to_kpi_ms": 3500.0,
+          "max_api_health_ms": 250.0,
+          "max_api_analyze_ms": 1200.0,
+          "max_total_asset_kb": 1500.0
+        },
+        "measured": {
+          "dom_content_loaded_ms": 454.0,
+          "load_event_ms": 456.0,
+          "time_to_kpi_ms": 1759.7,
+          "api_health_ms": 25.7,
+          "api_analyze_ms": 64.9,
+          "total_asset_kb": 577.0
+        }
+      },
+      "fcp_ms": 461,
+      "screenshot": "firefox_tablet_emulated_768px_en.png"
+    },
+    {
+      "meta": {
+        "release_label": "v0.8.0-dev",
+        "browser_engine": "webkit",
+        "browser_version": "26.0",
+        "viewport_label": "tablet_emulated",
+        "viewport_width": 768,
+        "viewport_height": 1024,
+        "lang": "en",
+        "execution_environment": "headless_browser_emulation",
+        "physical_device_tested": false
+      },
+      "browser_errors": [],
+      "overflow_px": 0,
+      "accessibility": {
+        "passed": true,
+        "violation_count": 0,
+        "violations": [],
+        "contrast_samples_checked": 10,
+        "contrast_failures": []
+      },
+      "performance": {
+        "passed": true,
+        "failure_count": 0,
+        "failures": [],
+        "budgets": {
+          "max_dom_content_loaded_ms": 2500.0,
+          "max_load_event_ms": 4000.0,
+          "max_time_to_kpi_ms": 3500.0,
+          "max_api_health_ms": 250.0,
+          "max_api_analyze_ms": 1200.0,
+          "max_total_asset_kb": 1500.0
+        },
+        "measured": {
+          "dom_content_loaded_ms": 42.0,
+          "load_event_ms": 80.0,
+          "time_to_kpi_ms": 1010.6,
+          "api_health_ms": 5.1,
+          "api_analyze_ms": 66.6,
+          "total_asset_kb": 577.0
+        }
+      },
+      "fcp_ms": 73,
+      "screenshot": "webkit_tablet_emulated_768px_en.png"
     },
     {
       "meta": {
@@ -172,15 +307,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 49.7,
-          "load_event_ms": 165.1,
-          "time_to_kpi_ms": 1306.9,
-          "api_health_ms": 5.9,
-          "api_analyze_ms": 141.2,
+          "dom_content_loaded_ms": 35.2,
+          "load_event_ms": 105.9,
+          "time_to_kpi_ms": 964.7,
+          "api_health_ms": 4.4,
+          "api_analyze_ms": 67.8,
           "total_asset_kb": 577.0
         }
       },
-      "fcp_ms": null,
+      "fcp_ms": 2172,
       "screenshot": "chromium_mobile_emulated_390px_en.png"
     },
     {
@@ -217,15 +352,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 402.0,
-          "load_event_ms": 403.0,
-          "time_to_kpi_ms": 1778.9,
-          "api_health_ms": 22.7,
-          "api_analyze_ms": 77.9,
+          "dom_content_loaded_ms": 349.0,
+          "load_event_ms": 361.0,
+          "time_to_kpi_ms": 1568.8,
+          "api_health_ms": 13.5,
+          "api_analyze_ms": 74.5,
           "total_asset_kb": 577.0
         }
       },
-      "fcp_ms": 403,
+      "fcp_ms": 343,
       "screenshot": "firefox_mobile_emulated_390px_en.png"
     },
     {
@@ -262,15 +397,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 55.0,
-          "load_event_ms": 101.0,
-          "time_to_kpi_ms": 1172.3,
-          "api_health_ms": 18.5,
-          "api_analyze_ms": 123.4,
+          "dom_content_loaded_ms": 54.0,
+          "load_event_ms": 91.0,
+          "time_to_kpi_ms": 997.1,
+          "api_health_ms": 4.7,
+          "api_analyze_ms": 87.6,
           "total_asset_kb": 577.0
         }
       },
-      "fcp_ms": 92,
+      "fcp_ms": 85,
       "screenshot": "webkit_mobile_emulated_390px_en.png"
     },
     {
@@ -307,15 +442,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 55.1,
-          "load_event_ms": 174.8,
-          "time_to_kpi_ms": 1272.1,
-          "api_health_ms": 8.2,
-          "api_analyze_ms": 122.1,
+          "dom_content_loaded_ms": 33.9,
+          "load_event_ms": 114.3,
+          "time_to_kpi_ms": 966.1,
+          "api_health_ms": 24.7,
+          "api_analyze_ms": 67.2,
           "total_asset_kb": 577.0
         }
       },
-      "fcp_ms": 2208,
+      "fcp_ms": 2196,
       "screenshot": "chromium_desktop_1440px_ar.png"
     },
     {
@@ -352,15 +487,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 506.0,
-          "load_event_ms": 510.0,
-          "time_to_kpi_ms": 2152.2,
-          "api_health_ms": 5.4,
-          "api_analyze_ms": 127.1,
+          "dom_content_loaded_ms": 379.0,
+          "load_event_ms": 388.0,
+          "time_to_kpi_ms": 1654.7,
+          "api_health_ms": 29.5,
+          "api_analyze_ms": 76.6,
           "total_asset_kb": 577.0
         }
       },
-      "fcp_ms": 487,
+      "fcp_ms": 375,
       "screenshot": "firefox_desktop_1440px_ar.png"
     },
     {
@@ -397,16 +532,151 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 64.0,
-          "load_event_ms": 94.0,
-          "time_to_kpi_ms": 1299.7,
-          "api_health_ms": 6.4,
-          "api_analyze_ms": 119.5,
+          "dom_content_loaded_ms": 81.0,
+          "load_event_ms": 103.0,
+          "time_to_kpi_ms": 1044.6,
+          "api_health_ms": 4.7,
+          "api_analyze_ms": 80.0,
           "total_asset_kb": 1019.0
         }
       },
-      "fcp_ms": 130,
+      "fcp_ms": 125,
       "screenshot": "webkit_desktop_1440px_ar.png"
+    },
+    {
+      "meta": {
+        "release_label": "v0.8.0-dev",
+        "browser_engine": "chromium",
+        "browser_version": "143.0.7499.4",
+        "viewport_label": "tablet_emulated",
+        "viewport_width": 768,
+        "viewport_height": 1024,
+        "lang": "ar",
+        "execution_environment": "headless_browser_emulation",
+        "physical_device_tested": false
+      },
+      "browser_errors": [],
+      "overflow_px": 0,
+      "accessibility": {
+        "passed": true,
+        "violation_count": 0,
+        "violations": [],
+        "contrast_samples_checked": 10,
+        "contrast_failures": []
+      },
+      "performance": {
+        "passed": true,
+        "failure_count": 0,
+        "failures": [],
+        "budgets": {
+          "max_dom_content_loaded_ms": 2500.0,
+          "max_load_event_ms": 4000.0,
+          "max_time_to_kpi_ms": 3500.0,
+          "max_api_health_ms": 250.0,
+          "max_api_analyze_ms": 1200.0,
+          "max_total_asset_kb": 1500.0
+        },
+        "measured": {
+          "dom_content_loaded_ms": 35.8,
+          "load_event_ms": 104.3,
+          "time_to_kpi_ms": 1102.5,
+          "api_health_ms": 3.9,
+          "api_analyze_ms": 74.2,
+          "total_asset_kb": 577.0
+        }
+      },
+      "fcp_ms": 2240,
+      "screenshot": "chromium_tablet_emulated_768px_ar.png"
+    },
+    {
+      "meta": {
+        "release_label": "v0.8.0-dev",
+        "browser_engine": "firefox",
+        "browser_version": "144.0.2",
+        "viewport_label": "tablet_emulated",
+        "viewport_width": 768,
+        "viewport_height": 1024,
+        "lang": "ar",
+        "execution_environment": "headless_browser_emulation",
+        "physical_device_tested": false
+      },
+      "browser_errors": [],
+      "overflow_px": 0,
+      "accessibility": {
+        "passed": true,
+        "violation_count": 0,
+        "violations": [],
+        "contrast_samples_checked": 10,
+        "contrast_failures": []
+      },
+      "performance": {
+        "passed": true,
+        "failure_count": 0,
+        "failures": [],
+        "budgets": {
+          "max_dom_content_loaded_ms": 2500.0,
+          "max_load_event_ms": 4000.0,
+          "max_time_to_kpi_ms": 3500.0,
+          "max_api_health_ms": 250.0,
+          "max_api_analyze_ms": 1200.0,
+          "max_total_asset_kb": 1500.0
+        },
+        "measured": {
+          "dom_content_loaded_ms": 416.0,
+          "load_event_ms": 435.0,
+          "time_to_kpi_ms": 1760.4,
+          "api_health_ms": 3.8,
+          "api_analyze_ms": 77.1,
+          "total_asset_kb": 577.0
+        }
+      },
+      "fcp_ms": 446,
+      "screenshot": "firefox_tablet_emulated_768px_ar.png"
+    },
+    {
+      "meta": {
+        "release_label": "v0.8.0-dev",
+        "browser_engine": "webkit",
+        "browser_version": "26.0",
+        "viewport_label": "tablet_emulated",
+        "viewport_width": 768,
+        "viewport_height": 1024,
+        "lang": "ar",
+        "execution_environment": "headless_browser_emulation",
+        "physical_device_tested": false
+      },
+      "browser_errors": [],
+      "overflow_px": 0,
+      "accessibility": {
+        "passed": true,
+        "violation_count": 0,
+        "violations": [],
+        "contrast_samples_checked": 10,
+        "contrast_failures": []
+      },
+      "performance": {
+        "passed": true,
+        "failure_count": 0,
+        "failures": [],
+        "budgets": {
+          "max_dom_content_loaded_ms": 2500.0,
+          "max_load_event_ms": 4000.0,
+          "max_time_to_kpi_ms": 3500.0,
+          "max_api_health_ms": 250.0,
+          "max_api_analyze_ms": 1200.0,
+          "max_total_asset_kb": 1500.0
+        },
+        "measured": {
+          "dom_content_loaded_ms": 44.0,
+          "load_event_ms": 82.0,
+          "time_to_kpi_ms": 984.2,
+          "api_health_ms": 5.3,
+          "api_analyze_ms": 72.1,
+          "total_asset_kb": 1019.0
+        }
+      },
+      "fcp_ms": 76,
+      "screenshot": "webkit_tablet_emulated_768px_ar.png"
     },
     {
       "meta": {
@@ -442,16 +712,16 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 47.0,
-          "load_event_ms": 169.5,
-          "time_to_kpi_ms": 1310.1,
-          "api_health_ms": 5.4,
-          "api_analyze_ms": 113.6,
+          "dom_content_loaded_ms": 37.0,
+          "load_event_ms": 126.8,
+          "time_to_kpi_ms": 1011.4,
+          "api_health_ms": 3.9,
+          "api_analyze_ms": 70.8,
           "total_asset_kb": 577.0
         }
       },
-      "fcp_ms": 2280,
-      "screenshot": null
+      "fcp_ms": 2204,
+      "screenshot": "chromium_mobile_emulated_390px_ar.png"
     },
     {
       "meta": {
@@ -487,16 +757,16 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 383.0,
-          "load_event_ms": 393.0,
-          "time_to_kpi_ms": 1799.5,
-          "api_health_ms": 5.5,
-          "api_analyze_ms": 162.2,
+          "dom_content_loaded_ms": 403.0,
+          "load_event_ms": 405.0,
+          "time_to_kpi_ms": 1756.2,
+          "api_health_ms": 23.3,
+          "api_analyze_ms": 73.4,
           "total_asset_kb": 577.0
         }
       },
-      "fcp_ms": 380,
-      "screenshot": null
+      "fcp_ms": 399,
+      "screenshot": "firefox_mobile_emulated_390px_ar.png"
     },
     {
       "meta": {
@@ -532,16 +802,16 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 57.0,
-          "load_event_ms": 111.0,
-          "time_to_kpi_ms": 1250.9,
-          "api_health_ms": 18.8,
-          "api_analyze_ms": 141.1,
+          "dom_content_loaded_ms": 41.0,
+          "load_event_ms": 58.0,
+          "time_to_kpi_ms": 990.0,
+          "api_health_ms": 4.7,
+          "api_analyze_ms": 66.9,
           "total_asset_kb": 1019.0
         }
       },
-      "fcp_ms": 103,
-      "screenshot": null
+      "fcp_ms": 75,
+      "screenshot": "webkit_mobile_emulated_390px_ar.png"
     }
   ],
   "functional_results": [
