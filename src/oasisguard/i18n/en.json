@@ -52,6 +52,7 @@
     "et0": "ET₀ (mm/day)",
     "kc": "Crop coefficient (Kc)",
     "rain": "Effective rain (mm/day)",
+    "rain_origin": "Effective rain source",
     "eff": "Application efficiency (%)",
     "salinity_kind": "Salinity measurement kind",
     "salinity_kinds": {
@@ -63,6 +64,8 @@
     "ec_temp": "Sample temperature (°C)",
     "apply_ec25": "Apply 25°C temperature compensation",
     "prev_ece": "Previous ECe (dS/m)",
+    "salinity_measured_at_known": "Lab ECe sampling date is known",
+    "salinity_measured_at": "Lab ECe sampling date (UTC)",
     "ece_alert": "ECe alert threshold (dS/m)",
     "ecw_alert": "ECw alert threshold (dS/m)",
     "baseline": "Baseline irrigation (L/day)",
@@ -116,6 +119,9 @@
     "rule_lf_below_lr": "Achieved leaching fraction ({lf}) is below the leaching requirement ({lr}).",
     "rule_ece_only_no_ecw": "Measured soil ECe is present, but irrigation-water ECw is missing to verify leaching adequacy.",
     "rule_no_steady_state": "No defensible steady-state ECe estimate is available for these inputs.",
+    "rule_missing_ece_timestamp": "Soil ECe reading has no measurement date; recency cannot be verified.",
+    "rule_undated_ece_high": "Undated soil ECe reading ({ece} dS/m) is at or above the 90% threshold ({ece_90} dS/m); sampling date is missing.",
+    "rule_missing_water_balance": "Applied irrigation or crop water demand is missing; cannot compute leaching fraction or steady-state ECe.",
     "rule_low_risk_met": "Projected root-zone ECe is below the crop threshold and achieved leaching meets the requirement.",
     "rule_tradeoff_warning": "Water reduction increases modeled root-zone ECe compared to the baseline schedule."
   },
@@ -136,8 +142,9 @@
     "frontier_title": "Water–Salinity Trade-Off Frontier",
     "frontier_x": "Applied irrigation water (L/day)",
     "frontier_y": "Modeled steady-state ECe (dS/m)",
-    "threshold_100": "100% yield threshold (ECe_t)",
-    "threshold_90": "90% yield threshold (ECe_90)",
+    "threshold_100": "100% yield threshold (ECe_t = 4.0)",
+    "threshold_90": "90% yield threshold (ECe_90 = 6.8)",
+    "threshold_75": "75% exploratory threshold (ECe_75 = 10.9)",
     "volume_title": "Candidate Irrigation Volumes",
     "volume_y": "Daily water volume (L/day)",
     "sensitivity_title": "ET₀ Sensitivity (±50% partial sweep)",
@@ -152,7 +159,10 @@
     "lf": "Leaching fraction",
     "ece_ss": "Modeled ECe (dS/m)",
     "risk": "Risk level",
-    "expert_review": "Review"
+    "expert_review": "Review",
+    "target_ece": "Target ECe (dS/m)",
+    "theoretical_yield_pct": "Theoretical Rel. Yield (%)",
+    "target_status": "Governance Status"
   },
   "farm_page": {
     "heading": "SQLite Farm Profile Management",
@@ -178,7 +188,8 @@
     "weather_caption": "Open-Meteo FAO ET₀ is weather-model output (CC BY 4.0). Model precipitation is never subtracted as effective rainfall automatically.",
     "forecast_table": "3-Day Weather Forecast / Resolved ET₀",
     "sensitivity_heading": "Partial Sensitivity to ET₀",
-    "sensitivity_caption": "Illustrates how crop-only gross volume scales across 0.5× to 1.5× ET₀ with Kc, rain, and efficiency held constant."
+    "sensitivity_caption": "Illustrates how crop-only gross volume scales across 0.5× to 1.5× ET₀ with Kc, rain, and efficiency held constant.",
+    "rain_provenance_heading": "Effective Rainfall Provenance"
   },
   "salinity_page": {
     "separation_notice": "Strict EC separation (Guardrail G1): ECw (irrigation water), ECe (saturated-paste soil extract), and raw bulk sensor EC are never averaged or interchanged.",
@@ -188,9 +199,15 @@
     "no_missing": "None flagged for active inputs."
   },
   "optimization_page": {
-    "strategy_defs": "S0: Grower baseline • S1: ET-matched (LR = 0) • S2: Salinity-aware (with FAO-29 leaching requirement). Zero drainage yields no finite ECe estimate.",
+    "strategy_defs": "S0: Grower baseline • S1: ET-matched (LR = 0) • S2: FAO-29 reference leaching (conventional or high-frequency) • S2_target: Numerical inversion of steady-state ECe closure to conservative default ECe_t = 4.0 dS/m (when operationally feasible).",
     "feasible_frontier_heading": "Potentially Feasible Modeled Frontier Alternatives (Low Risk, Crop Demand Met)",
     "no_feasible_frontier": "No frontier points satisfy low-risk salinity and crop demand constraints under current inputs.",
+    "ref_leaching_heading": "FAO-29 Reference Leaching Comparison (Conventional vs. High-Frequency)",
+    "drip_limitation_heading": "Localized Drip vs. Uniform 40-30-20-10 Root-Zone Screening Limitation",
+    "drip_limitation_body": "High-frequency drip LR = ECw / (2 × ECe_max) assumes moisture stays high near the emitter bulb while salts move toward the wetted perimeter. Evaluating that low drip LF in the 1-D uniform 40-30-20-10 root-zone profile (FAO-29 Table 3) yields a higher conservative ECe_ss (e.g., ECw = 6.0 dS/m → LF = 9.38% → modeled ECe_ss ≈ 12.84 dS/m), triggering agronomic review rather than silent approval.",
+    "yield_potential_heading": "Theoretical Maas-Hoffman Relative Yield-Potential Comparison (Screening Only)",
+    "yield_potential_caption": "Compares FAO-29 Table 4 / Maas-Hoffman (1977) screening thresholds: 4.0 dS/m (100%, conservative default target), 6.8 dS/m (90%, exploratory & review-only), and 10.9 dS/m (75%, exploratory & review-only). These are NOT crop yield forecasts.",
+    "yield_potential_exploratory_note": "Conservative default target remains ECe_t = 4.0 dS/m. The 6.8 and 10.9 dS/m targets are exploratory, review-only comparisons and are never issued as actionable recommendations.",
     "assumptions_heading": "Model Assumptions",
     "limitations_heading": "Model Limitations & Caveats"
   },

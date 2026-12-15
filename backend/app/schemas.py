@@ -1,5 +1,6 @@
 """Request and response models. OpenAPI is generated from these types."""
 
+from datetime import datetime
 from enum import Enum
 from typing import Literal
 
@@ -29,6 +30,10 @@ class SalinityInput(BaseModel):
     kind: MeasurementKind
     value_ds_m: float = Field(ge=0)
     origin: Origin
+    measured_at: datetime | None = Field(
+        default=None,
+        description="Actual UTC or timezone-aware measurement timestamp. Omitted timestamps are never fabricated as 'now'.",
+    )
     ece_alert_ds_m: float | None = Field(default=None, gt=0)
     ecw_alert_ds_m: float | None = Field(default=None, gt=0)
     previous_ece_ds_m: float | None = Field(default=None, ge=0)

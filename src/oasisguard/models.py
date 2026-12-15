@@ -45,7 +45,7 @@ class WeatherRecord(BaseModel):
 class SalinityReading(BaseModel):
     reading_id: str
     farm_id: str
-    timestamp: datetime
+    timestamp: Optional[datetime] = None
     ec_value_ds_m: float
     ec_type: ECType
     depth_cm: Optional[float] = None

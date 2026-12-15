@@ -35,6 +35,10 @@ class ReportBundle(BaseModel):
     warning: str | None
     comparisons: List[Dict[str, Any]]
     feasible_alternatives: List[Dict[str, Any]] = []
+    reference_leaching: Dict[str, Any] | None = None
+    target_inversion: Dict[str, Any] | None = None
+    yield_potential_comparisons: List[Dict[str, Any]] = []
+    input_provenance: Dict[str, Any] = {}
     provenance_table: List[Dict[str, str]]
     assumptions: List[str]
     limitations: List[str]
@@ -66,17 +70,30 @@ def build_report(
     comparisons = opt.get("comparisons", [])
     weather_info = weather_meta or {}
 
+    input_prov = analysis_result.get("input_provenance") or {}
+    rain_prov = input_prov.get("rainfall") or {}
+    sal_prov = input_prov.get("salinity") or {}
+
     provenance_table = [
         {"field": "area_m2", "value": str(inputs.get("area_m2")), "provenance": str(profile.get("origin", "synthetic_demonstration"))},
         {"field": "et0_mm_per_day", "value": str(inputs.get("et0_mm_per_day")), "provenance": str(weather_info.get("provenance", inputs.get("et0_origin", "synthetic_demonstration")))},
         {"field": "kc", "value": str(inputs.get("kc")), "provenance": str(inputs.get("kc_origin", "synthetic_demonstration"))},
         {"field": "efficiency_percent", "value": str(inputs.get("efficiency_percent")), "provenance": str(profile.get("origin", "synthetic_demonstration"))},
-        {"field": "effective_rain_mm_per_day", "value": str(inputs.get("effective_rain_mm_per_day")), "provenance": str(inputs.get("rain_origin", "synthetic_demonstration"))},
+        {
+            "field": "effective_rain_mm_per_day",
+            "value": str(inputs.get("effective_rain_mm_per_day")),
+            "provenance": str(rain_prov.get("rain_origin", inputs.get("rain_origin", "synthetic_demonstration"))),
+        },
         {"field": "reported_irrigation_l_per_day", "value": str(inputs.get("reported_irrigation_l_per_day")), "provenance": str(inputs.get("reported_irrigation_origin", "grower_manual"))},
         {
             "field": f"salinity ({(inputs.get('salinity') or {}).get('kind', 'none')})",
             "value": str((inputs.get("salinity") or {}).get("value_ds_m", "—")),
-            "provenance": str((inputs.get("salinity") or {}).get("origin", "none")),
+            "provenance": (
+                f"{(inputs.get('salinity') or {}).get('origin', 'none')} "
+                f"(timestamp: {sal_prov.get('timestamp_status', 'not_applicable')})"
+                if inputs.get("salinity")
+                else "none"
+            ),
         },
         {"field": "crop_etc_and_volumes", "value": f"{analysis_result.get('crop', {}).get('gross_volume_l_per_day', 0):.1f} L/day", "provenance": "calculated"},
     ]
@@ -93,7 +110,7 @@ def build_report(
 
     disclaimers = [
         t("status.advisory_disclaimer", lang=lang),
-        "No trained machine-learning model or autonomous hardware control is active in v0.6.0.",
+        f"No trained machine-learning model or autonomous hardware control is active in v{APP_VERSION}.",
     ]
 
     return ReportBundle(
@@ -112,6 +129,10 @@ def build_report(
         warning=opt.get("warning"),
         comparisons=comparisons,
         feasible_alternatives=opt.get("feasible_alternatives", []),
+        reference_leaching=opt.get("reference_leaching"),
+        target_inversion=opt.get("target_inversion"),
+        yield_potential_comparisons=opt.get("yield_potential_comparisons", []),
+        input_provenance=input_prov,
         provenance_table=provenance_table,
         assumptions=assumptions,
         limitations=limitations,
@@ -164,9 +185,8 @@ def render_report(bundle: ReportBundle, fmt: Literal["md", "html", "json", "csv"
         lines = [
             f"# {t('app_title', lang=active_lang)} — {t('reports.heading', lang=active_lang)}",
             "",
-            f"- **Version**: `v{bundle.app_version}`",
+            f"- **Version**: `v{bundle.app_version}` (schema `{bundle.schema_version}`)",
             f"- **Generated (UTC)**: `{bundle.generated_at}`",
-            f"- **Version**: `{bundle.app_version}` (schema `{bundle.schema_version}`)",
             f"- **Input SHA-256**: `{bundle.input_hash}`",
             f"- **Farm / Profile**: {bundle.profile.get('name', 'Active scenario')} (`{bundle.profile.get('origin', 'synthetic_demonstration')}`)",
             f"- **Recommendation Status**: `{bundle.recommendation_status}`",
@@ -190,6 +210,25 @@ def render_report(bundle: ReportBundle, fmt: Literal["md", "html", "json", "csv"
             lines.append(
                 f"| {comp.get('candidate_id')} | {comp.get('daily_liters_candidate', 0):,.1f} | {pp_val} | {pct_val} | {lf_val} | {ece_val} | {risk_label} | {risk.get('expert_review_required')} |"
             )
+
+        if bundle.yield_potential_comparisons:
+            lines.extend(
+                [
+                    "",
+                    "## Theoretical Maas-Hoffman Relative Yield-Potential Comparison (Screening Only — Not a Yield Forecast)",
+                    "",
+                    "| Target ECe (dS/m) | Theoretical Rel. Yield (%) | Feasible | LF | L/day | Governance |",
+                    "| ---: | ---: | :---: | ---: | ---: | :--- |",
+                ]
+            )
+            for yp in bundle.yield_potential_comparisons:
+                gov = "Conservative default" if yp.get("is_default_target") else "Exploratory (review-only)"
+                lf_s = f"{yp['lf_required']:.3f}" if yp.get("lf_required") is not None else "—"
+                l_s = f"{yp['daily_liters']:,.1f}" if yp.get("daily_liters") is not None else "—"
+                lines.append(
+                    f"| {yp.get('target_ece_ds_m', 0):.1f} | {yp.get('fao29_table4_yield_pct', '')}% | "
+                    f"{'Yes' if yp.get('feasible') else 'No'} | {lf_s} | {l_s} | {gov} |"
+                )
 
         lines.extend(["", "## Fired Rules & Screening Reasons", ""])
         for comp in bundle.comparisons:

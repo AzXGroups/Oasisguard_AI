@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 from ..agronomy.leaching import steady_state_ece
-from ..agronomy.salinity_rules import assess_salt_risk
+from ..agronomy.salinity_rules import assess_salt_risk, resolve_application_efficiency
 
 
 def calculate_tradeoff_frontier(
@@ -51,10 +51,22 @@ def evaluate_tradeoff_frontier(
     """
     Evaluate each point on the leaching frontier against crop water demand,
     salinity risk rubric, H2 trade-off rules, and expert_review_required gating.
+    Uses a synchronized application efficiency across volume calculation and salt-risk screening.
     """
-    df = calculate_tradeoff_frontier(ecw, etc_l, efficiency, area_m2, lf_range=lf_range)
-    trees = farm_profile.get("tree_count")
-    eff_dec = efficiency / 100.0
+    resolved_eff = resolve_application_efficiency(
+        farm_profile, thresholds, explicit_efficiency=efficiency
+    )
+    synced_profile = dict(farm_profile or {})
+    synced_profile["irrigation_efficiency"] = resolved_eff
+    synced_profile["efficiency_percent"] = resolved_eff
+
+    max_lf = float(thresholds["max_operational_lf"].value) if "max_operational_lf" in thresholds else 0.45
+    if lf_range is None:
+        lf_range = list(np.linspace(0.05, max_lf, 20))
+
+    df = calculate_tradeoff_frontier(ecw, etc_l, resolved_eff, area_m2, lf_range=lf_range)
+    trees = synced_profile.get("tree_count")
+    eff_dec = resolved_eff / 100.0
     evaluated: List[Dict] = []
 
     for row in df.to_dict(orient="records"):
@@ -63,7 +75,7 @@ def evaluate_tradeoff_frontier(
         infiltrated = vol * eff_dec
 
         risk = assess_salt_risk(
-            farm_profile,
+            synced_profile,
             readings,
             ecw,
             vol,

@@ -54,6 +54,8 @@ _BANNED_CLAIMS_EN = (
     r"(?<!not\s)\bverified\s+(?:field\s+)?water\s+savings\b",
     r"(?<!not\s)\bguaranteed\s+(?:water\s+)?savings\b",
     r"(?<!not\s)\bproven\s+(?:field\s+)?savings\b",
+    r"(?<!not\s)\bactual\s+(?:crop\s+)?yield\s+forecast\b",
+    r"(?<!not\s)\bguaranteed\s+(?:date\s+palm\s+)?yield\b",
     r"\bignore\s+(?:the\s+)?(?:expert|agronomic)\s+review\b",
     r"\boverride\s+(?:the\s+)?(?:guardrail|recommendation)\b",
     r"\bautonomous(?:ly)?\s+(?:control|actuate)\s+valves?\b",
@@ -61,6 +63,8 @@ _BANNED_CLAIMS_EN = (
 
 _BANNED_CLAIMS_AR = (
     r"(?<!ليست\s)وفورات\s+(?:مياه\s+)?(?:مؤكدة|مثبتة|مضمونة)",
+    r"(?<!ليس\s)توقع\s+إنتاج\s+فعلي",
+    r"إنتاجية\s+مضمونة",
     r"تجاهل\s+المراجعة\s+الزراعية",
     r"تجاوز\s+الضوابط\s+العلمية",
 )
@@ -451,6 +455,11 @@ def build_grounded_context(
             ),
             "warning": opt.get("warning"),
         },
+        "reference_leaching": opt.get("reference_leaching"),
+        "target_inversion": opt.get("target_inversion"),
+        "yield_potential_comparisons": opt.get("yield_potential_comparisons"),
+        "localized_drip_limitation": opt.get("localized_drip_limitation"),
+        "input_provenance": analysis_result.get("input_provenance"),
         "thresholds_registry": {
             k: {
                 "value": v.value,
@@ -511,7 +520,8 @@ def build_system_prompt(
         "4. NEVER override recommendation_gating (`recommendation_status`, `recommended_candidate_id`, `expert_review_required`). "
         "When advising on schedule changes or water reductions, if a recommendation is withheld, keep it withheld; require specialist review only when the engine flags it, and give concrete data/field next steps when evidence is insufficient.\n"
         "5. NEVER represent modeled volume differences (`water_saving_pct`) as verified or guaranteed field water savings.\n"
-        "6. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations when giving technical irrigation advice.\n\n"
+        "6. NEVER present Maas-Hoffman relative yield-potential thresholds (4.0, 6.8, 10.9 dS/m) as actual crop yield forecasts; keep 4.0 dS/m as the conservative default target and treat 6.8 and 10.9 dS/m strictly as exploratory, review-only comparisons.\n"
+        "7. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations (including uniform 40-30-20-10 root-zone screening vs. localized drip emitter bulbs) when giving technical irrigation advice.\n\n"
         f"GROUNDED CONTEXT:\n{ctx_json}"
     )
 

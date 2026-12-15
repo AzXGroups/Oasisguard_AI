@@ -1,7 +1,99 @@
-from typing import Dict, List, Optional
-from ..agronomy.leaching import leaching_requirement, steady_state_ece
-from ..agronomy.salinity_rules import assess_salt_risk
+from typing import Any, Dict, List, Optional
+from ..agronomy.leaching import (
+    LOCALIZED_DRIP_LIMITATION,
+    invert_steady_state_ece,
+    leaching_requirement,
+    steady_state_ece,
+)
+from ..agronomy.salinity_rules import assess_salt_risk, resolve_application_efficiency
 from ..models import IrrigationMethod, ProvenanceTag, ScenarioComparison, Schedule
+
+
+def build_target_inversion_candidate(
+    farm_profile: Dict,
+    net_demand_l: float,
+    efficiency: float,
+    ecw: Optional[float],
+    thresholds: Dict,
+    target_ece: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Numerically invert steady_state_ece(ecw, lf) < target_ece (default conservative
+    agronomic target ECe_t = 4.0 dS/m) while respecting the irrigation method's FAO-29
+    minimum LR and operational leaching bounds [min_operational_lf, max_operational_lf].
+    """
+    resolved_eff = resolve_application_efficiency(
+        farm_profile, thresholds, explicit_efficiency=efficiency
+    )
+    resolved_target = float(target_ece if target_ece is not None else thresholds["ece_t"].value)
+    min_lf = float(thresholds["min_operational_lf"].value) if "min_operational_lf" in thresholds else 0.01
+    max_lf = float(thresholds["max_operational_lf"].value) if "max_operational_lf" in thresholds else 0.45
+    method = farm_profile.get("irrigation_method", IrrigationMethod.drip)
+    resolved_method = method if isinstance(method, IrrigationMethod) else IrrigationMethod(method)
+
+    if ecw is None or net_demand_l <= 0:
+        return {
+            "feasible": False,
+            "target_ece_ds_m": resolved_target,
+            "ecw_ds_m": ecw,
+            "lf_required": None,
+            "daily_liters": None,
+            "modeled_ece_ss_ds_m": None,
+            "min_required_lr": None,
+            "min_operational_lf": min_lf,
+            "max_operational_lf": max_lf,
+            "infeasibility_reason": "missing_ecw_or_zero_net_demand",
+            "schedule": None,
+        }
+
+    try:
+        min_lr = leaching_requirement(ecw, resolved_method, thresholds)
+    except ValueError:
+        return {
+            "feasible": False,
+            "target_ece_ds_m": resolved_target,
+            "ecw_ds_m": float(ecw),
+            "lf_required": None,
+            "daily_liters": None,
+            "modeled_ece_ss_ds_m": None,
+            "min_required_lr": None,
+            "min_operational_lf": min_lf,
+            "max_operational_lf": max_lf,
+            "infeasibility_reason": "method_lr_infeasible",
+            "schedule": None,
+        }
+
+    inv = invert_steady_state_ece(
+        ecw=ecw,
+        target_ece=resolved_target,
+        min_lf=min_lf,
+        max_lf=max_lf,
+        min_required_lr=min_lr,
+        strict_below=True,
+    )
+
+    if not inv["feasible"] or inv["lf_required"] is None:
+        return {
+            **inv,
+            "daily_liters": None,
+            "schedule": None,
+        }
+
+    lf_req = float(inv["lf_required"])
+    vol_target = float(net_demand_l / ((resolved_eff / 100.0) * (1.0 - lf_req)))
+    schedule = Schedule(
+        schedule_id="S2_target",
+        name_key="Target-inverted ECe <= 4.0 dS/m candidate",
+        daily_liters=vol_target,
+        lr_used=min_lr,
+        lf_assumed=lf_req,
+        provenance=ProvenanceTag.modeled_rule,
+    )
+    return {
+        **inv,
+        "daily_liters": vol_target,
+        "schedule": schedule,
+    }
 
 
 def build_candidates(
@@ -14,16 +106,22 @@ def build_candidates(
     thresholds: Dict,
 ) -> List[Schedule]:
     """
-    Build S0 (Baseline), S1 (ET-matched), S2 (Salinity-aware) schedules.
+    Build S0 (Baseline), S1 (ET-matched), S2 (FAO-29 reference leaching),
+    and S2_target (numerical inversion of steady-state ECe closure to ECe_t = 4.0 dS/m
+    when operationally feasible within LR and max_operational_lf bounds).
     """
     area = farm_profile.get("area_m2", 1000.0)
     baseline_l = farm_profile.get("baseline_daily_liters", 0.0)
+    resolved_eff = resolve_application_efficiency(
+        farm_profile, thresholds, explicit_efficiency=efficiency
+    )
 
     etc_mm = et0_mm * kc
     pe_mm = max(0.0, rain_mm)
     net_mm = max(0.0, etc_mm - pe_mm)
+    net_demand_l = net_mm * area
 
-    gross_mm_s1 = net_mm / (efficiency / 100.0)
+    gross_mm_s1 = net_mm / (resolved_eff / 100.0)
     vol_s1 = gross_mm_s1 * area
 
     candidates = [
@@ -49,12 +147,12 @@ def build_candidates(
         method = farm_profile.get("irrigation_method", IrrigationMethod.drip)
         try:
             lr = leaching_requirement(ecw, method, thresholds)
-            gross_mm_s2 = net_mm / ((efficiency / 100.0) * (1.0 - lr))
+            gross_mm_s2 = net_mm / ((resolved_eff / 100.0) * (1.0 - lr))
             vol_s2 = gross_mm_s2 * area
             candidates.append(
                 Schedule(
                     schedule_id="S2",
-                    name_key="Salinity-aware candidate",
+                    name_key="FAO-29 reference leaching candidate",
                     daily_liters=vol_s2,
                     lr_used=lr,
                     lf_assumed=lr,
@@ -63,6 +161,16 @@ def build_candidates(
             )
         except ValueError:
             pass
+
+        inv_res = build_target_inversion_candidate(
+            farm_profile=farm_profile,
+            net_demand_l=net_demand_l,
+            efficiency=resolved_eff,
+            ecw=ecw,
+            thresholds=thresholds,
+        )
+        if inv_res.get("feasible") and inv_res.get("schedule") is not None:
+            candidates.append(inv_res["schedule"])
 
     return candidates
 
@@ -79,8 +187,10 @@ def assess_baseline_schedule(
     when sufficient water, crop-demand, and salinity inputs exist, explicitly exposing assumptions.
     """
     trees = farm_profile.get("tree_count")
-    efficiency = farm_profile.get("irrigation_efficiency", thresholds["default_application_efficiency"].value)
-    etc_l = farm_profile.get("net_demand_l", 0.0)
+    efficiency = resolve_application_efficiency(farm_profile, thresholds)
+    synced_profile = dict(farm_profile or {})
+    synced_profile["irrigation_efficiency"] = efficiency
+    etc_l = synced_profile.get("net_demand_l", 0.0)
 
     assumptions = [
         "Baseline modeled salinity assumes steady-state salt equilibrium (FAO-29 40-30-20-10 uptake).",
@@ -90,7 +200,7 @@ def assess_baseline_schedule(
 
     if baseline.daily_liters <= 0 or etc_l <= 0:
         risk = assess_salt_risk(
-            farm_profile,
+            synced_profile,
             readings,
             ecw if baseline.daily_liters > 0 else None,
             baseline.daily_liters if baseline.daily_liters > 0 else None,
@@ -107,7 +217,7 @@ def assess_baseline_schedule(
         }
 
     risk = assess_salt_risk(
-        farm_profile,
+        synced_profile,
         readings,
         ecw,
         baseline.daily_liters,
@@ -138,14 +248,16 @@ def compare_scenarios(
     and exposing unverified constants, assumptions, and limitations.
     """
     trees = farm_profile.get("tree_count")
-    efficiency = farm_profile.get("irrigation_efficiency", thresholds["default_application_efficiency"].value)
-    etc_l = farm_profile.get(
+    efficiency = resolve_application_efficiency(farm_profile, thresholds)
+    synced_profile = dict(farm_profile or {})
+    synced_profile["irrigation_efficiency"] = efficiency
+    etc_l = synced_profile.get(
         "net_demand_l",
         candidate.daily_liters * (1.0 - candidate.lf_assumed) * (efficiency / 100.0),
     )
 
     risk = assess_salt_risk(
-        farm_profile,
+        synced_profile,
         readings,
         ecw,
         candidate.daily_liters,
@@ -182,6 +294,16 @@ def compare_scenarios(
     if baseline.daily_liters > 0:
         saving_pct = (baseline.daily_liters - candidate.daily_liters) / baseline.daily_liters * 100.0
 
+    method = synced_profile.get("irrigation_method", IrrigationMethod.drip)
+    resolved_method = method if isinstance(method, IrrigationMethod) else IrrigationMethod(method)
+    limitations = [
+        "Not a validated yield prediction or verified water savings.",
+        "Steady-state screening does not capture transient salt dynamics or soil texture heterogeneity.",
+        "Actual drainage below the root zone is unmeasured.",
+    ]
+    if resolved_method in (IrrigationMethod.drip, IrrigationMethod.bubbler):
+        limitations.append(LOCALIZED_DRIP_LIMITATION)
+
     return ScenarioComparison(
         baseline_id=baseline.schedule_id,
         candidate_id=candidate.schedule_id,
@@ -196,11 +318,7 @@ def compare_scenarios(
             "FAO-56 single crop coefficient model (ETc = Kc * ET0).",
             f"Assumed application efficiency: {efficiency:.1f}% (separates losses from infiltrated water).",
         ],
-        limitations=[
-            "Not a validated yield prediction or verified water savings.",
-            "Steady-state screening does not capture transient salt dynamics or soil texture heterogeneity.",
-            "Actual drainage below the root zone is unmeasured.",
-        ],
+        limitations=limitations,
     )
 
 
@@ -213,7 +331,7 @@ def select_recommendations(
     ecw: Optional[float],
 ) -> Dict:
     """
-    Evaluate feasible irrigation alternatives across BOTH named candidates (S1/S2)
+    Evaluate feasible irrigation alternatives across BOTH named candidates (S1/S2/S2_target)
     and the trade-off frontier, respecting expert_review_required, crop demand,
     salinity constraints, and evidence requirements.
 
@@ -285,11 +403,11 @@ def select_recommendations(
             feasible.append(entry)
             seen_ids.add(entry["option_id"])
 
-    feasible.sort(key=lambda x: x["daily_liters"])
+    feasible.sort(key=lambda x: (round(x["daily_liters"], 4), 0 if x["source"] == "candidate" else 1))
     best_feasible = feasible[0] if feasible else None
 
     actionable_list = [x for x in feasible if x["actionable"]]
-    # Prefer named candidates (e.g. S2) over frontier points at identical volume
+    # Prefer named candidates (e.g. S2 / S2_target) over frontier points at identical volume
     actionable_list.sort(key=lambda x: (round(x["daily_liters"], 4), 0 if x["source"] == "candidate" else 1))
     actionable = actionable_list[0] if actionable_list else None
 

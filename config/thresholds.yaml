@@ -80,3 +80,17 @@ thresholds:
     source_ref: "Screening policy decision"
     verified: false
     note: "Minimum net increase across >=3 recent compatible ECe readings to flag a rising salinity trend."
+
+  - key: min_operational_lf
+    value: 0.01
+    unit: fraction
+    source_ref: "Operational screening bound"
+    verified: false
+    note: "Lower leaching-fraction bound for numerical inversion of steady-state ECe closure."
+
+  - key: max_operational_lf
+    value: 0.45
+    unit: fraction
+    source_ref: "Operational screening bound"
+    verified: false
+    note: "Upper operational leaching-fraction cap for steady-state target inversion and frontier screening; above 0.45 drainage feasibility requires site-specific design."

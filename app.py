@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import os
 import uuid
 
@@ -278,6 +278,9 @@ source_mode = st.sidebar.radio(
     key="source_mode",
 )
 
+thresholds = load_thresholds()
+DEFAULT_EFFICIENCY_PCT = float(thresholds["default_application_efficiency"].value)
+
 # 3 synthetic presets (ET0, Kc, rain, eff, ECw, baseline_L, method, area, trees)
 PRESETS = [
     (6.0, 0.9, 0.0, 85.0, 2.5, 8000.0, "drip", 1000.0, 50),
@@ -322,7 +325,7 @@ else:
         area_def = float(active_farm.get("area_m2") or 1000.0)
         trees_def = int(active_farm.get("tree_count") or 50)
         kc_def = float(active_farm.get("preferred_kc") or 0.9)
-        eff_def = float(active_farm.get("preferred_efficiency_percent") or 85.0)
+        eff_def = float(active_farm.get("preferred_efficiency_percent") or DEFAULT_EFFICIENCY_PCT)
         base_def = float(active_farm.get("baseline_daily_liters") or 8000.0)
         method_def = active_farm.get("irrigation_method") or "drip"
         lat_def = float(active_farm.get("latitude") if active_farm.get("latitude") is not None else 23.652)
@@ -333,7 +336,7 @@ else:
         profile_ctx = active_farm
         state_tag = f"farm_{active_farm['id']}"
     else:
-        area_def, trees_def, kc_def, eff_def, base_def = 1000.0, 50, 0.9, 85.0, 8000.0
+        area_def, trees_def, kc_def, eff_def, base_def = 1000.0, 50, 0.9, DEFAULT_EFFICIENCY_PCT, 8000.0
         method_def, lat_def, lon_def = "drip", 23.652, 53.706
         ece_alert_def, ecw_alert_def = 5.0, 2.7
         active_origin = "synthetic_demonstration"
@@ -408,6 +411,15 @@ with st.sidebar.expander(tr("sidebar.farm_inputs_expander"), expanded=True):
     et = st.number_input(tr("sidebar.et0"), min_value=0.0, max_value=30.0, value=float(resolved_et0), key=et_key)
     kc = st.number_input(tr("sidebar.kc"), min_value=0.0, max_value=2.0, value=float(kc_def), key=f"kc_{state_tag}")
     rain = st.number_input(tr("sidebar.rain"), min_value=0.0, value=float(rain_def), key=f"rain_{state_tag}")
+    rain_origin_options = ["synthetic_demonstration", "measured", "weather_model"]
+    default_rain_origin = active_origin if active_origin in rain_origin_options else "measured"
+    rain_origin_val = st.selectbox(
+        tr("sidebar.rain_origin"),
+        rain_origin_options,
+        index=rain_origin_options.index(default_rain_origin),
+        format_func=lambda ro: tr(f"provenance.{ro}"),
+        key=f"rain_origin_{state_tag}",
+    )
     eff = st.number_input(tr("sidebar.eff"), min_value=1.0, max_value=100.0, value=float(eff_def), key=f"eff_{state_tag}")
     sal_kind = st.selectbox(
         tr("sidebar.salinity_kind"),
@@ -424,8 +436,24 @@ with st.sidebar.expander(tr("sidebar.farm_inputs_expander"), expanded=True):
         st.caption(tr("status.ec25_applied", ec25=ec_val, raw=ec_raw, temp=sample_temp))
 
     prev_ece = None
+    salinity_measured_at_iso: str | None = None
     if sal_kind == "ece":
         prev_ece = st.number_input(tr("sidebar.prev_ece"), min_value=0.0, value=max(0.0, ec_val - 0.2), key=f"pece_{state_tag}")
+        has_sample_date = st.checkbox(
+            tr("sidebar.salinity_measured_at_known"),
+            value=False,
+            key=f"saldate_known_{state_tag}",
+        )
+        if has_sample_date:
+            sample_date = st.date_input(
+                tr("sidebar.salinity_measured_at"),
+                value=date.today(),
+                max_value=date.today(),
+                key=f"saldate_{state_tag}",
+            )
+            salinity_measured_at_iso = datetime(
+                sample_date.year, sample_date.month, sample_date.day, tzinfo=timezone.utc
+            ).isoformat()
     base = st.number_input(tr("sidebar.baseline"), min_value=0.0, value=float(base_def), key=f"base_{state_tag}")
 
 # Main header
@@ -447,6 +475,7 @@ salinity_payload: dict = {
     "kind": sal_kind,
     "value_ds_m": ec_val,
     "origin": active_origin if active_origin != "calculated" else "measured",
+    "measured_at": salinity_measured_at_iso,
     "ece_alert_ds_m": ece_alert_def if sal_kind == "ece" else None,
     "ecw_alert_ds_m": ecw_alert_def if sal_kind == "ecw" else None,
     "previous_ece_ds_m": prev_ece,
@@ -461,7 +490,7 @@ payload = {
     "kc_origin": active_origin if active_origin != "calculated" else "measured",
     "efficiency_percent": eff,
     "effective_rain_mm_per_day": rain,
-    "rain_origin": active_origin if active_origin != "calculated" else "measured",
+    "rain_origin": rain_origin_val,
     "reported_irrigation_l_per_day": base,
     "reported_irrigation_origin": "measured" if source_mode == "saved_farm" else "synthetic_demonstration",
     "irrigation_method": method,
@@ -476,7 +505,6 @@ except (requests.RequestException, ValueError) as exc:
     st.caption(str(exc))
     st.stop()
 
-thresholds = load_thresholds()
 opt = result["v04_optimization"]
 rows = opt["comparisons"]
 baseline_assess = opt.get("baseline_assessment") or {}
@@ -487,6 +515,10 @@ actionable_rec = opt.get("actionable_recommendation")
 rec_status = opt.get("recommendation_status", "none_feasible")
 selected = opt.get("recommended_candidate_id")
 choice = actionable_rec or next((r for r in rows if r["candidate_id"] == selected), None)
+ref_leaching = opt.get("reference_leaching")
+target_inv = opt.get("target_inversion") or {}
+yield_pot_rows = opt.get("yield_potential_comparisons") or []
+input_prov = result.get("input_provenance") or {}
 
 prov_badge_key = weather_meta.get("provenance") or active_origin
 st.markdown(
@@ -610,7 +642,7 @@ def render_charts_and_table() -> None:
                         marker=dict(size=13, symbol="diamond", color="#1D4ED8", line=dict(width=1.5, color="#FFFFFF")),
                     )
                 )
-            marker_colors = {"S1": "#D97706", "S2": "#DC2626"}
+            marker_colors = {"S1": "#D97706", "S2": "#DC2626", "S2_target": "#0F766E"}
             for r in rows:
                 y_val = r["risk"]["ece_projected_ds_m"]
                 if y_val is not None:
@@ -881,8 +913,9 @@ if ui_mode == "farmer":
                     format_func=lambda m: tr(f"sidebar.methods.{m}"),
                 )
                 f_base = fc1.number_input(tr("sidebar.baseline"), min_value=0.0, value=float(f_sel.get("baseline_daily_liters") or 8000.0))
-                f_lat = fc2.number_input(tr("farm_page.latitude"), min_value=-90.0, max_value=90.0, value=float(f_sel.get("latitude") or 23.652))
-                f_lon = fc1.number_input(tr("farm_page.longitude"), min_value=-180.0, max_value=180.0, value=float(f_sel.get("longitude") or 53.706))
+                f_eff_farmer = fc2.number_input(tr("sidebar.eff"), min_value=1.0, max_value=100.0, value=float(f_sel.get("preferred_efficiency_percent") or DEFAULT_EFFICIENCY_PCT))
+                f_lat = fc1.number_input(tr("farm_page.latitude"), min_value=-90.0, max_value=90.0, value=float(f_sel.get("latitude") or 23.652))
+                f_lon = fc2.number_input(tr("farm_page.longitude"), min_value=-180.0, max_value=180.0, value=float(f_sel.get("longitude") or 53.706))
                 f_notes = st.text_area(tr("farm_page.notes"), value=f_sel.get("notes") or "")
                 if st.form_submit_button(tr("farm_page.save_btn")):
                     try:
@@ -893,6 +926,7 @@ if ui_mode == "farmer":
                                 "area_m2": f_area,
                                 "tree_count": int(f_trees),
                                 "irrigation_method": f_method,
+                                "preferred_efficiency_percent": f_eff_farmer,
                                 "baseline_daily_liters": f_base,
                                 "latitude": f_lat,
                                 "longitude": f_lon,
@@ -913,8 +947,9 @@ if ui_mode == "farmer":
             n_trees = nc1.number_input(tr("sidebar.trees"), min_value=1, value=100)
             n_method = nc2.selectbox(tr("sidebar.method"), method_options, format_func=lambda m: tr(f"sidebar.methods.{m}"))
             n_base = nc1.number_input(tr("sidebar.baseline"), min_value=0.0, value=14000.0)
-            n_lat = nc2.number_input(tr("farm_page.latitude"), min_value=-90.0, max_value=90.0, value=23.13)
-            n_lon = nc1.number_input(tr("farm_page.longitude"), min_value=-180.0, max_value=180.0, value=53.78)
+            n_eff_farmer = nc2.number_input(tr("sidebar.eff"), min_value=1.0, max_value=100.0, value=float(DEFAULT_EFFICIENCY_PCT))
+            n_lat = nc1.number_input(tr("farm_page.latitude"), min_value=-90.0, max_value=90.0, value=23.13)
+            n_lon = nc2.number_input(tr("farm_page.longitude"), min_value=-180.0, max_value=180.0, value=53.78)
             n_notes = st.text_area(tr("farm_page.notes"), value="Saved from Farm Dashboard.")
             if st.form_submit_button(tr("farm_page.create_btn")):
                 try:
@@ -926,6 +961,7 @@ if ui_mode == "farmer":
                             "area_m2": n_area,
                             "tree_count": int(n_trees),
                             "irrigation_method": n_method,
+                            "preferred_efficiency_percent": n_eff_farmer,
                             "baseline_daily_liters": n_base,
                             "latitude": n_lat,
                             "longitude": n_lon,
@@ -1157,7 +1193,7 @@ elif active_page == "farm":
                 format_func=lambda m: tr(f"sidebar.methods.{m}"),
             )
             f_kc = c1.number_input(tr("sidebar.kc"), min_value=0.0, max_value=2.0, value=float(f_sel.get("preferred_kc") or 0.9))
-            f_eff = c2.number_input(tr("sidebar.eff"), min_value=1.0, max_value=100.0, value=float(f_sel.get("preferred_efficiency_percent") or 85.0))
+            f_eff = c2.number_input(tr("sidebar.eff"), min_value=1.0, max_value=100.0, value=float(f_sel.get("preferred_efficiency_percent") or DEFAULT_EFFICIENCY_PCT))
             f_base = c1.number_input(tr("sidebar.baseline"), min_value=0.0, value=float(f_sel.get("baseline_daily_liters") or 8000.0))
             f_ece_a = c2.number_input(tr("sidebar.ece_alert"), min_value=0.1, value=float(f_sel.get("ece_alert_ds_m") or 5.0))
             f_lat = c1.number_input(tr("farm_page.latitude"), min_value=-90.0, max_value=90.0, value=float(f_sel.get("latitude") or 23.652))
@@ -1206,7 +1242,7 @@ elif active_page == "farm":
         n_area = nc1.number_input(tr("sidebar.area_m2"), min_value=1.0, value=2500.0)
         n_trees = nc2.number_input(tr("sidebar.trees"), min_value=1, value=120)
         n_method = nc1.selectbox(tr("sidebar.method"), method_options, format_func=lambda m: tr(f"sidebar.methods.{m}"))
-        n_eff = nc2.number_input(tr("sidebar.eff"), min_value=1.0, max_value=100.0, value=85.0)
+        n_eff = nc2.number_input(tr("sidebar.eff"), min_value=1.0, max_value=100.0, value=float(DEFAULT_EFFICIENCY_PCT))
         n_kc = nc1.number_input(tr("sidebar.kc"), min_value=0.0, max_value=2.0, value=0.9)
         n_base = nc2.number_input(tr("sidebar.baseline"), min_value=0.0, value=16000.0)
         n_lat = nc1.number_input(tr("farm_page.latitude"), min_value=-90.0, max_value=90.0, value=23.13)
@@ -1256,6 +1292,15 @@ elif active_page == "water":
             st.caption(f"• {note}")
     else:
         st.info(tr("sidebar.weather_modes.manual"))
+
+    st.subheader(tr("water_page.rain_provenance_heading"))
+    rain_prov_info = input_prov.get("rainfall") or {}
+    if rain_prov_info:
+        st.info(
+            f"{tr('sidebar.rain')}: {rain_prov_info.get('effective_rain_mm_per_day', 0.0):.2f} mm/day "
+            f"({tr('provenance.' + str(rain_prov_info.get('rain_origin', rain_origin_val)))}) — "
+            f"{rain_prov_info.get('note', '')}"
+        )
 
     st.subheader(tr("water_page.sensitivity_heading"))
     st.caption(tr("water_page.sensitivity_caption"))
@@ -1334,6 +1379,53 @@ elif active_page == "optimization":
         st.dataframe(f_df, hide_index=True, use_container_width=True)
     else:
         st.info(tr("optimization_page.no_feasible_frontier"))
+
+    if ref_leaching:
+        st.subheader(tr("optimization_page.ref_leaching_heading"))
+        conv_ref = ref_leaching.get("conventional_fao29") or {}
+        hf_ref = ref_leaching.get("high_frequency_fao29") or {}
+        ref_df = pd.DataFrame(
+            [
+                {
+                    tr("table.strategy"): "Conventional FAO-29 (40-30-20-10)",
+                    "Formula": conv_ref.get("formula"),
+                    tr("table.lf"): round(conv_ref["lr"], 4) if conv_ref.get("lr") is not None else None,
+                    tr("table.ece_ss"): round(conv_ref["modeled_ece_ss_ds_m"], 2) if conv_ref.get("modeled_ece_ss_ds_m") is not None else None,
+                },
+                {
+                    tr("table.strategy"): "High-Frequency Drip FAO-29",
+                    "Formula": hf_ref.get("formula"),
+                    tr("table.lf"): round(hf_ref["lr"], 4) if hf_ref.get("lr") is not None else None,
+                    tr("table.ece_ss"): round(hf_ref["modeled_ece_ss_ds_m"], 2) if hf_ref.get("modeled_ece_ss_ds_m") is not None else None,
+                },
+            ]
+        )
+        st.dataframe(ref_df, hide_index=True, use_container_width=True)
+        with st.expander(tr("optimization_page.drip_limitation_heading"), expanded=False):
+            st.write(tr("optimization_page.drip_limitation_body"))
+
+    if yield_pot_rows:
+        st.subheader(tr("optimization_page.yield_potential_heading"))
+        st.caption(tr("optimization_page.yield_potential_caption"))
+        yp_df = pd.DataFrame(
+            [
+                {
+                    tr("table.target_ece"): yp.get("target_ece_ds_m"),
+                    tr("table.theoretical_yield_pct"): f"{yp.get('fao29_table4_yield_pct')}% ({yp.get('maas_hoffman_relative_yield_pct')}%)",
+                    tr("table.lf"): round(yp["lf_required"], 3) if yp.get("lf_required") is not None else None,
+                    tr("table.daily_liters"): round(yp["daily_liters"], 1) if yp.get("daily_liters") is not None else None,
+                    tr("table.ece_ss"): round(yp["modeled_ece_ss_ds_m"], 2) if yp.get("modeled_ece_ss_ds_m") is not None else None,
+                    tr("table.target_status"): (
+                        "Conservative default target"
+                        if yp.get("is_default_target")
+                        else "Exploratory (review-only, never actionable)"
+                    ),
+                }
+                for yp in yield_pot_rows
+            ]
+        )
+        st.dataframe(yp_df, hide_index=True, use_container_width=True)
+        st.warning(tr("optimization_page.yield_potential_exploratory_note"))
     col_a, col_b = st.columns(2)
     with col_a:
         st.subheader(tr("optimization_page.assumptions_heading"))

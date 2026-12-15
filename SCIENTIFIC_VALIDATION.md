@@ -1,64 +1,94 @@
 # OasisGuard AI — Scientific Validation Report
 
-**Date**: 2026-12-13  
-**Version**: v0.7.1  
-**Status**: Verified against published FAO-56, FAO-29 Rev. 1, Maas-Hoffman (1977), Rhoades (1974), and Hargreaves-Samani (1985) references. **Field agronomic validation in Al Dhafra remains pending.**
+**Date**: 2026-12-15  
+**Branch / Target**: `dev/v0.8-phase-a` (v0.8 Phase A scientific consistency refinement; Milestone 3 `v0.7.1` preserved untouched on `main`)  
+**Scope Distinction**: This report explicitly separates **(1) Equation Verification**, **(2) Model / Screening Validation**, **(3) Genuine Usability Testing**, and **(4) Pending Field Validation**.
 
 ---
 
-## 1. Verified Equations & Reference Alignment
+## 1. Evidence & Validation Hierarchy
+
+| Validation Layer | Status | What Is Verified vs. What Is Not |
+| :--- | :---: | :--- |
+| **1. Equation Verification** | ✅ Verified | Algebraic and numerical alignment against published FAO-56, FAO-29 Rev. 1 (Tables 3 & 4), Maas & Hoffman (1977), Rhoades (1974), Keller & Bliesner (1990), Hargreaves & Samani (1985), and USDA Handbook No. 60. |
+| **2. Model & Screening Validation** | ✅ Verified | Deterministic monotonicity, numerical inversion accuracy, infeasibility handling, efficiency consistency, actual measurement timestamp checks, rainfall provenance, `insufficient_evidence` classification, and recommendation/Copilot guardrails (109 automated tests + EN/AR UI checks). |
+| **3. Genuine Usability Testing** | ⏳ In Progress | Anonymous Milestone 3 feedback pipeline is verified. No participant feedback has been fabricated. Specific UI/UX notes from the two real external testers are awaited before applying tester-requested UI refinements. |
+| **4. Field Agronomic Validation** | ⏳ Pending | **Not yet performed.** Site-specific Al Dhafra calibration of `Kc`, application efficiency / distribution uniformity, subsurface drainage, transient root-zone salt dynamics, and date palm yield outcomes remains pending. |
+
+---
+
+## 2. Verified Equations & Reference Alignment
 
 | Module / Quantity | Implemented Formula | Primary Reference | Verification Status |
 | :--- | :--- | :--- | :--- |
 | **Crop Evapotranspiration** | `ETc = Kc × ET0` (single coefficient) | Allen et al. (1998), FAO-56 Ch. 6 | Verified |
-| **Net Irrigation Depth** | `In = max(0, ETc − Pe)` | Allen et al. (1998), FAO-56 | Verified (`ΔS = 0` assumption documented) |
-| **Gross Depth & Volume** | `Ig = In / (Ea × (1 − LR))`, `L = Ig × A_m2` | FAO-56 / FAO-29 | Verified (`1 mm × 1 m² = 1 L`) |
-| **Offline `ET₀` Fallback** | `ET0 = 0.0023 × (Ra / 2.45) × (Tmean + 17.8) × √(Tmax − Tmin)` | Hargreaves & Samani (1985); FAO-56 Eq. 21–25, Eq. 50 | Verified (`Ra/2.45 = 0.40816·Ra` vs `0.408·Ra`, <0.05% diff) |
-| **Leaching Req. (Conventional)** | `LR = ECw / (5 × ECe_t − ECw)` | Rhoades (1974); Ayers & Westcot (1985), FAO-29 Rev. 1 | Verified |
-| **Leaching Req. (High-Frequency)** | `LR = ECw / (2 × ECe_max)` | Ayers & Westcot (1985), FAO-29; Keller & Bliesner (1990) | Verified |
-| **Steady-State Root-Zone `ECe_ss`** | `ECe_ss = ECw × [mean_{u ∈ {0,0.4,0.7,0.9,1.0}} 1/(1 − u(1 − LF))] / 2` | Ayers & Westcot (1985), FAO-29 Rev. 1, Table 3 (40-30-20-10 uptake) | Verified |
+| **Net Irrigation Depth** | `In = max(0, ETc − Pe)` | Allen et al. (1998), FAO-56 | Verified (`ΔS = 0` documented; model precip never auto-subtracted) |
+| **Gross Depth & Volume** | `Ig = In / (Ea × (1 − LF))`, `L = Ig × A_m2` | FAO-56 / FAO-29 | Verified (`1 mm × 1 m² = 1 L`) |
+| **Offline `ET₀` Fallback** | `ET0 = 0.0023 × (Ra / 2.45) × (Tmean + 17.8) × √(Tmax − Tmin)` | Hargreaves & Samani (1985); FAO-56 Eq. 21–25, Eq. 50 | Verified (<0.05% vs `0.408·Ra`) |
+| **Leaching Req. (Conventional)** | `LR = ECw / (5 × ECe_t − ECw)` | Rhoades (1974); Ayers & Westcot (1985), FAO-29 Rev. 1 | Verified (preserved as reference) |
+| **Leaching Req. (High-Frequency)** | `LR = ECw / (2 × ECe_max)` | Ayers & Westcot (1985), FAO-29; Keller & Bliesner (1990) | Verified (preserved as reference) |
+| **Steady-State Root-Zone `ECe_ss`** | `ECe_ss = ECw × [mean_{u ∈ {0,0.4,0.7,0.9,1.0}} 1/(1 − u(1 − LF))] / 2` | Ayers & Westcot (1985), FAO-29 Rev. 1, Table 3 (40-30-20-10) | Verified |
+| **Target-Based Numerical Inversion** | Monotone bisection solving `ECe_ss(ECw, LF) < ECe_target` on `[max(LF_min, LR), LF_max]` | Numerical inverse of FAO-29 Table 3 closure | Verified (Phase A; respects `LR`, `LF_max = 0.45`, and infeasibility) |
+| **Theoretical Relative Yield Potential** | `Yr = max(0, min(100, 100 − 3.6 × (ECe − 4.0)))` at `4.0`, `6.8`, `10.9 dS/m` | Maas & Hoffman (1977); FAO-29 Table 4 | Verified (**screening comparison only; NOT a yield forecast**) |
 | **EC25 Temperature Correction** | `EC25 = ECt / (1 + 0.02 × (T − 25))` | USDA Handbook No. 60; FAO-29 | Verified (linear 2%/°C screening model) |
 
 ---
 
-## 2. v0.6.1 Frontier Evaluation, Baseline Salinity & Recommendation Gating
+## 3. Phase A Scientific Consistency Refinements (`dev/v0.8-phase-a`)
 
-Following independent review of v0.6, the decision and screening engine (`frontier.py`, `scenarios.py`, `services.py`) was refined to close four scientific integrity gaps:
-
-1. **Full Trade-Off Frontier Evaluation (`evaluate_tradeoff_frontier`)**:
-   - Rather than restricting feasibility screening to `S1` and `S2`, every candidate point across the `LF = 0.05..0.45` frontier is evaluated through `assess_salt_risk`, crop demand coverage (`infiltrated >= net_demand_l`), and the H2 baseline salinity trade-off check.
-   - Example: under **Normal conditions** (`ECw = 2.5 dS/m`, `drip`, `S0 = 8,000 L/day`), `S1` (`LF = 0`, `high`) and `S2` (`drip LR = 3.9%`, `ECe_ss = 9.67 dS/m`, `high`) are both unsafe and excluded, while the frontier correctly identifies `LF >= ~15.5%` (`~7,521+ L/day`, `ECe_ss <= 3.88 dS/m`) as potentially feasible.
-2. **Respecting `expert_review_required` & Distinction of Recommendations (`select_recommendations`)**:
-   - **Potentially Feasible Modeled Alternatives** (`feasible_alternatives`, `best_feasible_alternative`): options satisfying `risk.level == "low"`, positive crop water demand coverage, feasible `LR`, and required `ECw` evidence.
-   - **Actionable Recommendations** (`actionable_recommendation`, `recommended_candidate_id`): issued **only** when a feasible option also has `expert_review_required == False` (e.g., it does not reduce water while raising modeled `ECe` vs. baseline, baseline is known, and no blocking review triggers exist).
-   - When all feasible options require agronomic review (e.g., cutting water from `8,000` to `7,521 L/day` raises modeled `ECe_ss` from `3.27` to `3.88 dS/m`), `recommendation_status` is set to `"feasible_requires_review"` and `recommended_candidate_id` remains `None`.
-   - When an under-irrigated baseline (`S0 = 6,000 L/day`, zero drainage, `high` risk) is evaluated with `ECw = 1.2 dS/m` (`drip`), `S1` and `S2` remain unsafe under uniform `40-30-20-10` screening while `Frontier (LF=5%)` (`~6,687 L/day`, `ECe_ss = 3.90 dS/m`, `low` risk, no H2 conflict) is identified as `"actionable"`.
-3. **Baseline (`S0`) Modeled Salinity (`assess_baseline_schedule`)**:
-   - When `baseline_daily_liters > 0`, `net_demand_l > 0`, and `ECw` are available, `S0`'s achieved leaching fraction `LF_S0` and modeled `ECe_ss` are computed and displayed alongside `S1`/`S2`, explicitly tagged with assumptions (steady-state `40-30-20-10` uptake, `applied * efficiency = infiltrated`, unmeasured subsurface drainage).
-   - When inputs are insufficient (e.g. `ECw` absent or `baseline = 0`), `S0` is marked `insufficient_evidence` with `ECe_ss = None`.
+1. **Preserved FAO Reference Formulas & Target-Based Candidate (`S2_target`)**:
+   - Both conventional (`LR = ECw / (5 × ECe_t − ECw)`) and high-frequency drip (`LR = ECw / (2 × ECe_max)`) formulas remain preserved as reference comparisons (`reference_leaching_comparison`).
+   - Added `invert_steady_state_ece()` and candidate `S2_target`, solving `steady_state_ece(ECw, LF) < 4.0 dS/m` via exact monotone bisection on `[max(min_operational_lf, LR), max_operational_lf]` (`0.01..0.45`).
+   - When `ECw` is too saline to meet `ECe_t = 4.0 dS/m` within `LF <= 0.45` (e.g., `ECw = 6.0` gives `ECe_ss(6.0, 0.45) ≈ 4.87 dS/m > 4.0`, and `ECw = 10.0` gives `≈ 8.11 dS/m > 4.0`), `target_inversion["feasible"]` is explicitly `False` (`infeasibility_reason = "target_infeasible_within_operational_lf_cap"`) and `S2_target` is omitted.
+2. **Localized Drip vs. Uniform `40-30-20-10` Limitation**:
+   - Documented explicitly in code (`LOCALIZED_DRIP_LIMITATION`), API responses, Optimization Lab UI (EN/AR), downloadable reports, and Copilot context: high-frequency drip emitters maintain high moisture near the emitter core while pushing salts toward the wetted-bulb perimeter, whereas the 1-D uniform `40-30-20-10` extraction profile averages salt concentration uniformly across all depth quarters.
+   - Consequently, evaluating drip `S2` through the uniform `40-30-20-10` closure is intentionally conservative and triggers agronomic review rather than silent approval.
+3. **Theoretical Maas-Hoffman Relative Yield-Potential Comparisons (`4.0`, `6.8`, `10.9 dS/m`)**:
+   - Added `maas_hoffman_relative_yield_potential()` and `build_yield_potential_comparisons()` comparing FAO-29 Table 4 thresholds: `4.0 dS/m` (100% — conservative default target), `6.8 dS/m` (~90% — strictly exploratory & review-only), and `10.9 dS/m` (~75% — strictly exploratory & review-only).
+   - Alternative yield-loss targets (`6.8`, `10.9 dS/m`) always enforce `exploratory_only = True`, `expert_review_required = True`, `actionable = False`, never relax recommendation gating, and are never presented as actual crop yield forecasts.
+4. **Consistency & Evidence Fixes**:
+   - **Application efficiency**: Added `resolve_application_efficiency()` across `salinity_rules.py`, `frontier.py`, and `scenarios.py`; synchronized `evaluate_tradeoff_frontier` so volume computation and `assess_salt_risk` always use identical efficiency; aligned `app.py` saved-farm default fallback with `config/thresholds.yaml` (`default_application_efficiency = 80.0`, `verified: false`).
+   - **`insufficient_evidence` classification**: Fixed the evidence-gate gap where `has_ecw=True` + low `ECe` + missing water balance (`applied_l=None` or `etc_l=None`) previously fell through as `low` risk; now classified as `insufficient_evidence` with `missing_water_balance` and `expert_review_required = True`. Moderate measured soil `ECe` (`[4.0, 6.8)`) without `ECw` now preserves `moderate` stress visibility while flagging `missing_ecw` and `expert_review_required = True`.
+   - **Actual measurement timestamp handling**: Added `measured_at` to `SalinityInput` and allowed `SalinityReading.timestamp = None`; `services.py` no longer fabricates `datetime.now()` for undated readings, and `_is_recent()` returns `False` for missing or future timestamps while safety-first flagging undated readings `>= ece_90`.
+   - **Rainfall provenance**: Exposed structured `input_provenance["rainfall"]` (`effective_rain_mm_per_day`, `rain_origin`, `effective_rain_threshold_mm`, `below_screening_threshold`, `weather_model_precip_auto_subtracted: false`) in API responses, Water Intelligence UI, reports, and Copilot context.
 
 ---
 
-## 3. Independent Hand-Calculated Benchmark Tests
+## 4. Independent Hand-Calculated Numerical Benchmarks
 
-All benchmarks in `tests/test_v06_validation.py` and `tests/test_v061_frontier_gating.py` are automated and pass:
+All benchmarks in `tests/test_v06_validation.py`, `tests/test_v061_frontier_gating.py`, and `tests/test_v080_phase_a_scientific.py` are automated and pass:
 
-1. **Golden Case (FAO-56 + FAO-29)**:
+1. **Drip `S2` Salinity Benchmark (`ECw = 6.0 dS/m`)**:
+   - `LR_drip = 6.0 / (2 × 32.0) = 6 / 64 = 0.09375` (`9.375%`).
+   - 5-point `40-30-20-10` ratios: `1.00000`, `1.56863`, `2.73504`, `5.42373`, `10.66667` → `X = mean / 2 = 2.139400`.
+   - Modeled `ECe_ss = 6.0 × 2.139400 = 12.8364 dS/m ≈ 12.84 dS/m` (`high` risk). Verified to `1e-12` relative tolerance.
+2. **Golden Case (FAO-56 + FAO-29)**:
    - `A = 10,000 m²`, `ET0 = 8.0 mm/day`, `Kc = 0.9`, `Pe = 0`, `Ea = 90%`, `ECw = 6.0 dS/m`.
    - `ETc = 7.2 mm/day` → `S1 = 80,000.0 L/day`; **Flood/Basin** `LR = 6/14` → `S2 = 140,000.0 L/day`; **Drip** `LR = 6/64` → `S2 = 88,275.86 L/day`.
-2. **FAO-29 Table 3 Concentration Factors (`X = ECe / ECw`)**:
+3. **FAO-29 Table 3 Concentration Factors (`X = ECe / ECw`)**:
    - Computed `40-30-20-10` factors match published FAO-29 Table 3 within `<= 0.06` across `LF = 0.05` (`3.25` vs `3.2`) through `LF = 0.50` (`0.76` vs `0.8`).
-3. **Baseline Salinity & Gating Benchmarks**:
-   - `Normal conditions` (`S0 = 8,000 L/d`, `Ea = 85%`, `net = 5,400 L/d`, `ECw = 2.5 dS/m`): `infiltrated = 6,800 L/d`, `LF = 1400/6800 = 0.2059`, `ECe_ss ≈ 3.27 dS/m` (`low`).
-   - `High salinity` (`ECw = 10.0 dS/m`), zero crop demand (`Pe >= ETc`), or bulk-sensor-only inputs (`EC_bulk`): `feasible_alternatives = []`, `recommended_candidate_id = None`, `recommendation_status = "none_feasible"`.
+4. **Target Inversion Benchmarks (`ECe_t = 4.0 dS/m`, `LF_max = 0.45`)**:
+   - `ECw = 2.5 dS/m` → `LF ≈ 0.1494`, `ECe_ss = 4.00 dS/m` (`strict_below` `< 4.0`), `daily_liters ≈ 7,469 L/day` (at `net = 5,400 L/day`, `Ea = 85%`).
+   - `ECw = 6.0 dS/m` → `ECe_ss(6.0, 0.45) ≈ 4.87 dS/m > 4.0` → operationally infeasible (`S2_target` omitted).
+   - `ECw = 10.0 dS/m` → `4.0` and `6.8 dS/m` infeasible within `LF <= 0.45`; `10.9 dS/m` invertible only as exploratory/review-only; `recommendation_status` remains `"none_feasible"`.
+5. **Maas-Hoffman Piecewise-Linear Benchmarks (`a = 4.0 dS/m`, `b = 3.6 %/(dS/m)`)**:
+   - `4.0 dS/m → 100.0%`; `6.8 dS/m → 89.92%`; `10.9 dS/m → 75.16%`; `17.9 dS/m → 49.96%`; `32.0 dS/m → 0.0%`.
 
 ---
 
-## 4. Assumptions & Limitations
+## 5. Intentionally Changed Test Expectations (Scientific Justification)
+
+| Test | Previous Expectation (v0.7.1) | Updated Expectation (v0.8 Phase A) | Scientific Justification |
+| :--- | :--- | :--- | :--- |
+| `tests/test_v061_frontier_gating.py::test_actionable_frontier_recommendation_when_baseline_under_irrigated` | `recommended_candidate_id.startswith("Frontier")` (`Frontier (LF=5%)`, `~6,687 L/day`) | `recommended_candidate_id == "S2_target"` (`LF ≈ 4.84%`, `~6,676 L/day`), while verifying `Frontier` points remain in `feasible_alternatives` | Introducing exact numerical inversion of the steady-state `ECe` closure (`S2_target`) solves for the minimum leaching fraction keeping `ECe_ss < 4.0 dS/m` (`LF ≈ 4.84%`), which is strictly lower volume and more exact than the coarse 20-point grid approximation (`LF = 5%`). All safety guardrails (`low` risk, `expert_review_required == False`, crop demand met) remain identical. |
+
+---
+
+## 6. Assumptions & Limitations
 
 1. **Steady-State Assumption**: `ECe_ss` assumes long-term salt mass equilibrium with no rainfall dilution, mineral precipitation/dissolution, or transient root-zone salt storage.
-2. **Drip vs. Uniform Leaching Profile**: High-frequency drip `LR = ECw / (2 × ECe_max)` targets moisture near the emitter bulb; evaluating a low drip `LF` through the uniform `40-30-20-10` profile yields higher `ECe_ss`, triggering agronomic review rather than silent approval.
+2. **Drip vs. Uniform Leaching Profile**: High-frequency drip `LR = ECw / (2 × ECe_max)` targets moisture near the emitter bulb; evaluating a low drip `LF` through the uniform `40-30-20-10` profile yields higher conservative `ECe_ss`, triggering agronomic review rather than silent approval.
 3. **Single Crop Coefficient (`Kc`)**: Dual evaporation/transpiration (`Kcb + Ke`) and cultivar-specific seasonal curves (e.g., Al-Muaini et al., 2019) are not auto-assigned; `Kc` is user-supplied.
 4. **Application Efficiency Separation**: Screening assumes `(1 − Ea)` losses do not percolate uniformly as root-zone leaching, while actual subsurface drainage and distribution uniformity remain unmeasured.
-5. **No Field Impact Claims**: All scenarios and weather inputs are advisory decision-support comparisons; no field water savings, soil remediation, or yield outcomes are claimed or fabricated.
-6. **OasisGuard Copilot (LLM Explanation Boundary)**: The assistant (`backend/app/copilot.py`) performs **no** independent agronomic calculations and has **no** write access to sensors, valves, or ML predictions. It explains deterministic outputs only, is prevented from overriding `recommendation_status` or `expert_review_required`, and defaults to offline deterministic templates when API credentials or connectivity are absent. Live external Gemini API execution depends on supplying a user-owned `OASISGUARD_GEMINI_API_KEY` at runtime.
+5. **No Field Impact or Yield Forecast Claims**: All scenarios, weather inputs, and Maas-Hoffman relative yield-potential tables are advisory screening comparisons only; no field water savings, soil remediation, or crop yield forecasts are claimed or fabricated.
+6. **OasisGuard Copilot (LLM Explanation Boundary)**: The assistant (`backend/app/copilot.py`) performs **no** independent agronomic calculations and has **no** write access to sensors, valves, or ML predictions. It explains deterministic outputs only, is prevented from overriding `recommendation_status` or `expert_review_required`, blocks unverified water-savings and yield-forecast claims, and defaults to offline deterministic templates when API credentials or connectivity are absent.

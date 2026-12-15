@@ -1,5 +1,18 @@
 # Changelog - OasisGuard AI
 
+## [v0.8.0-phase-a (dev)] - 2026-12-15 — Phase A Scientific Consistency Refinement
+### Added
+- **Target-Based Candidate (`S2_target`) via Numerical Inversion (`leaching.py`, `scenarios.py`, `services.py`)**: Added `invert_steady_state_ece()` using monotone bisection of the FAO-29 Table 3 steady-state `ECe` closure on `[max(min_operational_lf, LR), max_operational_lf]` (`0.01..0.45`), respecting `LR`, operational caps, and explicit infeasibility.
+- **FAO Reference Leaching Comparison & Localized Drip Limitation**: Preserved both conventional (`ECw/(5×ECe_t − ECw)`) and high-frequency (`ECw/(2×ECe_max)`) formulas via `reference_leaching_comparison()` and surfaced the uniform `40-30-20-10` vs. localized drip emitter-bulb limitation across API, Optimization Lab (EN/AR), reports, and Copilot context.
+- **Theoretical Maas-Hoffman Relative Yield-Potential Comparisons**: Added `maas_hoffman_relative_yield_potential()` and `build_yield_potential_comparisons()` at `4.0` (100%, conservative default), `6.8` (90%, exploratory review-only), and `10.9 dS/m` (75%, exploratory review-only), strictly never actionable for `6.8`/`10.9` and explicitly labeled as non-forecast screening context.
+- **Phase A Scientific Test Suite (`tests/test_v080_phase_a_scientific.py`)**: Added 7 automated test suites validating the `ECw = 6.0 → 12.84 dS/m` drip `S2` benchmark, target inversion & infeasibility, Maas-Hoffman review-only gating, efficiency consistency, `insufficient_evidence` & actual timestamps, rainfall provenance, and Copilot yield-forecast guardrails (**109 passing tests**).
+
+### Fixed
+- **Application Efficiency Consistency**: Added `resolve_application_efficiency()` and synchronized `evaluate_tradeoff_frontier` so volume calculation and `assess_salt_risk` always use the same efficiency; aligned `app.py` saved-farm defaults with `config/thresholds.yaml` (`default_application_efficiency = 80.0`).
+- **`insufficient_evidence` Classification**: Fixed `salinity_rules.py` so missing water-balance inputs (`applied_l`/`etc_l` missing) never fall through as `low` risk, and moderate measured soil `ECe` (`[4.0, 6.8)`) without `ECw` retains `moderate` visibility with `expert_review_required = True`.
+- **Actual Measurement Timestamps**: Added `measured_at` to `SalinityInput`, allowed `SalinityReading.timestamp = None`, stopped `services.py` from fabricating `datetime.now()`, and updated `_is_recent()` to reject missing/future timestamps while flagging undated readings `>= ece_90` as high risk.
+- **Rainfall Provenance**: Exposed structured `input_provenance["rainfall"]` and UI `rain_origin` controls so effective rainfall provenance is explicit and never conflated with Open-Meteo precipitation.
+
 ## [v0.7.1] - 2026-12-13 — Milestone 3 Release Preparation
 ### Fixed
 - **First-Click "Ask Copilot" Navigation (`app.py`, `src/oasisguard/ui_helpers.py`)**: Wired the Farm Dashboard Home CTA (`btn_jump_assistant`) to `on_click=navigate_workspace_page` targeting stable radio keys (`nav_farmer` / `nav_expert`) so it navigates directly to **AI Assistant** on the first click while preserving farm, scenario, language, and analysis context across English, Arabic RTL, desktop, and mobile layouts.

@@ -1,6 +1,7 @@
-# Test Report — OasisGuard AI v0.7.1
+# Test Report — OasisGuard AI (v0.8 Phase A Dev Branch)
 
-**Date**: 2026-12-13  
+**Date**: 2026-12-15  
+**Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main`)  
 **OS**: Windows (Python 3.14.5)  
 **Test Framework**: pytest 9.1.1 + Playwright 1.57.0 (Chromium)
 
@@ -10,10 +11,10 @@ Command:
 $env:PYTHONPATH = "src;backend"
 python -m pytest -v tests backend/tests
 ```
-- **Total Collected**: **95**
-- **Passed**: **95** (89 preserved v0.7.1 baseline tests + 6 Copilot conversational, workspace-adaptive & stale-context regression tests)
+- **Total Collected**: **109**
+- **Passed**: **109** (102 preserved v0.7.1 tests — with 1 scientifically justified expectation update for `S2_target` — plus 7 new Phase A scientific consistency, benchmark, provenance, and safety tests)
 - **Failed**: **0**
-- **Duration**: **8.86s**
+- **Duration**: **7.35s**
 - **Live `/api/v1/forecast/status` Latency**: **4.0ms** (restarted `v0.7.1` backend; down from ~6.7s warm / >8s cold `ReadTimeout`).
 
 ### Breakdown by Test File
@@ -23,9 +24,10 @@ python -m pytest -v tests backend/tests
 | `tests/test_v04_optimization.py` | S0/S1/S2 candidates, trade-off frontier, high salinity | 3 | PASSED |
 | `tests/test_v05_regressions.py` | Rain deduction, drainage losses, zero-LF undefined, infeasible LR | 4 | PASSED |
 | `tests/test_v06_validation.py` | FAO-29 Table 3 & 4 checks, golden hand-calc, EC25, gating, i18n parity, report hash | 8 | PASSED |
-| `tests/test_v061_frontier_gating.py` | Frontier feasibility, unsafe candidate exclusion, `expert_review_required` gating, `S0` salinity | 5 | PASSED |
+| `tests/test_v061_frontier_gating.py` | Frontier feasibility, `S2_target` exact inversion preference, unsafe exclusion, `expert_review_required` gating, `S0` salinity | 5 | PASSED |
 | `tests/test_v063_stability.py` | Non-blocking `forecast_status`, loopback proxy bypass, GET retries, no 4xx/POST retry, `safe_api_get` | 7 | PASSED |
-| `tests/test_v070_farmer_mode.py` | Mode parity, Farmer guardrails, missing sensors, EN/AR farmer reports, Farmer Copilot offline & mocked live, Ask Copilot first-click navigation callback | 7 | PASSED |
+| `tests/test_v070_farmer_mode.py` | Mode parity, Farmer guardrails, missing sensors, EN/AR farmer reports, Farmer Copilot offline & mocked live, Ask Copilot first-click navigation, AST undefined-name check | 8 | PASSED |
+| `tests/test_v080_phase_a_scientific.py` | `ECw=6 -> 12.84 dS/m` drip S2 benchmark, `S2_target` numerical inversion & infeasibility, Maas-Hoffman `4.0/6.8/10.9` review-only gating, efficiency consistency, `insufficient_evidence` & actual timestamps, rainfall provenance & unit checks, Copilot yield-forecast guardrails | 7 | PASSED |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | PASSED |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | PASSED |
 | `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | PASSED |
@@ -34,6 +36,7 @@ python -m pytest -v tests backend/tests
 | `backend/tests/test_v062_copilot.py` | Copilot credentials/status, EN/AR offline fallback, mocked Gemini success/503/timeout, guardrails, rate limit | 6 | PASSED |
 | `backend/tests/test_v071_cloud_security.py` | Internal API token (`401`), public demo session isolation (`403`), shared Demo Farm protection, read-only mode, offline fallbacks | 4 | PASSED |
 | `backend/tests/test_v071_copilot_conversation.py` | EN/AR greetings, self-intro, thanks, farewells, context follow-ups, off-topic redirect, `"Why is this red?"`, workspace-adaptive styles, stale-context reset | 6 | PASSED |
+| `backend/tests/test_v071_feedback.py` | Anonymous feedback validation, Supabase `sb_secret_` headers, webhook forwarding, admin-protected exports | 6 | PASSED |
 
 ## 2. Windows Startup & Live UI Verification (Playwright)
 - **Services Verified**:

@@ -58,8 +58,9 @@ def test_actionable_frontier_recommendation_when_baseline_under_irrigated():
     """
     When baseline (S0=6000 L/day) under-irrigates (high risk, zero drainage) and ECw=1.2 with drip:
     - S1 (6353 L/day) and S2 (6474 L/day) are both high risk under 40-30-20-10 screening.
-    - Frontier (LF=5%, ~6687 L/day) meets crop demand, lowers modeled ECe_ss below 4.0,
-      and requires no H2 trade-off review, so it is identified as actionable.
+    - v0.8 Phase A update: S2_target (exact numerical inversion for ECe_ss < 4.0 dS/m, LF ≈ 4.84%,
+      ~6676 L/day) is strictly lower volume and more exact than the coarse 20-point grid
+      Frontier (LF=5%, ~6687 L/day), while Frontier options also remain feasible.
     """
     res = run_analysis(
         _req(
@@ -70,8 +71,8 @@ def test_actionable_frontier_recommendation_when_baseline_under_irrigated():
     opt = res["v04_optimization"]
     assert opt["baseline_assessment"]["risk"]["level"] == "high"
     assert opt["recommendation_status"] == "actionable"
-    assert opt["recommended_candidate_id"] is not None
-    assert opt["recommended_candidate_id"].startswith("Frontier")
+    assert opt["recommended_candidate_id"] == "S2_target"
+    assert any(x["option_id"].startswith("Frontier") for x in opt["feasible_alternatives"])
     assert opt["actionable_recommendation"]["risk_level"] == "low"
     assert opt["actionable_recommendation"]["expert_review_required"] is False
     assert opt["actionable_recommendation"]["daily_liters"] > 6352.9
