@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
 DEFAULT_HISTORICAL_WEATHER_PATH = (
-    Path(__file__).resolve().parent.parent.parent / "data" / "historical" / "al_dhafra_historical.json"
+    Path(__file__).resolve().parents[2] / "data" / "historical" / "al_dhafra_liwa_2025.json"
 )
 
 CONCEPTUAL_DISCLAIMER_EN = (
@@ -95,7 +95,8 @@ def load_verified_historical_weather(path: Optional[Path] = None) -> Optional[Di
     days = raw.get("days")
     if not isinstance(days, list) or not days:
         return None
-    if not raw.get("provenance") or not raw.get("attribution"):
+    prov = raw.get("provenance") or raw.get("data_origin")
+    if not prov or not raw.get("attribution"):
         return None
     valid_days = [
         d
@@ -108,7 +109,7 @@ def load_verified_historical_weather(path: Optional[Path] = None) -> Optional[Di
         return None
     return {
         "source": str(raw.get("source", "historical_archive")),
-        "provenance": str(raw["provenance"]),
+        "provenance": str(prov),
         "attribution": str(raw["attribution"]),
         "date_range": raw.get("date_range") or f"{valid_days[0]['date']} .. {valid_days[-1]['date']}",
         "days": valid_days,

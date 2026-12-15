@@ -31,10 +31,16 @@ from app.schemas import (
     CopilotChatRequest,
     FarmCreate,
     FarmUpdate,
+    HistoricalSimulationRequest,
     ReportExportRequest,
 )
 from app.services import run_analysis
 from app.weather import WeatherError, fetch_open_meteo_et0, resolve_weather_et0
+from oasisguard.decision.historical_simulation import (
+    HistoricalSimulationConfig,
+    load_historical_weather_archive,
+    run_historical_simulation,
+)
 from oasisguard.decision.report import build_report, render_farmer_summary_report, render_report
 from oasisguard.ui_helpers import build_farmer_summary
 from oasisguard.virtual_farm import build_virtual_farm_state, load_verified_historical_weather
@@ -44,6 +50,7 @@ OPENAPI_TAGS = [
     {"name": "farms", "description": "Farm records and configurable salinity alerts."},
     {"name": "analysis", "description": "FAO-56 water demand and salinity screening for one set of inputs."},
     {"name": "weather", "description": "Open-Meteo weather-model ET0 and Hargreaves fallback. Not on-farm measurements."},
+    {"name": "historical", "description": "Phase D verified historical Al Dhafra weather archive and multi-policy seasonal/annual comparison."},
     {"name": "copilot", "description": "Grounded OasisGuard Copilot assistant with deterministic fallback."},
     {"name": "forecast", "description": "Machine-learning forecast boundary. No model is served."},
     {"name": "iot", "description": "Future ESP32/MQTT contract. No live readings."},
@@ -605,6 +612,51 @@ def create_app() -> FastAPI:
             media_type=media_type,
             headers={"Content-Disposition": f'attachment; filename="oasisguard_feedback_summary.{fmt}"'},
         )
+
+    @app.get("/api/v1/historical/weather", tags=["historical"])
+    def historical_weather(
+        limit: int | None = Query(default=None, ge=1, le=366),
+        offset: int = Query(default=0, ge=0),
+    ) -> dict:
+        """Return the cached verified Al Dhafra historical weather archive with full provenance."""
+        try:
+            archive = load_historical_weather_archive()
+        except (FileNotFoundError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        days = archive["days"]
+        sliced = days[offset : (offset + limit)] if limit is not None else days[offset:]
+        return {
+            **{k: v for k, v in archive.items() if k != "days"},
+            "returned_day_count": len(sliced),
+            "days": sliced,
+        }
+
+    @app.post("/api/v1/historical/simulate", tags=["historical"])
+    def historical_simulate(payload: HistoricalSimulationRequest) -> dict:
+        """Compare fixed baseline, crop-only, and uncertainty-aware policies across verified Al Dhafra historical weather."""
+        cfg = HistoricalSimulationConfig(
+            area_m2=payload.area_m2,
+            tree_count=payload.tree_count,
+            kc=payload.kc,
+            effective_rain_mm_per_day=payload.effective_rain_mm_per_day,
+            efficiency_percent=payload.efficiency_percent,
+            baseline_daily_liters=payload.baseline_daily_liters,
+            ecw_ds_m=payload.ecw_ds_m,
+            irrigation_method=payload.irrigation_method,
+            farm_parameters_origin=payload.farm_parameters_origin,
+            drainage_evidence_confirmed=payload.drainage_evidence_confirmed,
+            has_recent_lab_ece=payload.has_recent_lab_ece,
+            mc_samples=payload.mc_samples,
+            seed=payload.seed,
+            min_satisfaction_fraction=payload.min_satisfaction_fraction,
+            max_water_failure_fraction=payload.max_water_failure_fraction,
+            include_daily_timeline=payload.include_daily_timeline,
+            include_visual_farm_frames=payload.include_visual_farm_frames,
+        )
+        try:
+            return run_historical_simulation(config=cfg)
+        except (FileNotFoundError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     static_dir = Path(__file__).parent / "static"
     app.mount("/static", StaticFiles(directory=static_dir), name="static")

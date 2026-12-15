@@ -77,6 +77,25 @@
 
 ---
 
+## 3D. Phase D — Historical Al Dhafra Weather Simulation (`historical_simulation.py`)
+
+- **Verified Historical Archive (`data/historical/al_dhafra_liwa_2025.json`)**:
+  - **Location**: Liwa Oasis (Mezaira'a), Al Dhafra Region, Abu Dhabi, UAE (requested `23.1333° N, 53.7833° E`; resolved ERA5 grid `23.163443° N, 53.81152° E`, elevation `101.0 m`, timezone `Asia/Dubai`).
+  - **Period & Completeness**: Full calendar year `2025-01-01` to `2025-12-31` (**365 consecutive days**, `0` missing values, canonical SHA-256 checksum `565d25128b0e2e58...`).
+  - **Source & Attribution**: Open-Meteo Historical Weather API (ERA5 / ERA5-Land reanalysis; `Weather data by Open-Meteo.com (CC BY 4.0); Copernicus C3S / ECMWF`).
+  - **Observed Reanalysis Climatology (2025)**: Annual `ET₀ = 2,540.6 mm` (mean `6.96 mm/day`, range `2.02–13.28 mm/day`); Winter mean `4.05 mm/day` (`Tmax` `25.70 °C`), Spring `8.26 mm/day` (`37.89 °C`), Summer `9.35 mm/day` (`44.72 °C`), Autumn `6.10 mm/day` (`36.79 °C`); total model precipitation `21.2 mm` (reported for meteorological context only; never auto-subtracted as effective rainfall).
+  - **Missing-Data Policy**: Missing values are preserved as `null` and counted explicitly; missing `ET₀` with valid `Tmax`/`Tmin` falls back to Hargreaves–Samani (1985) labeled `hargreaves_fallback`; days lacking both are excluded and counted in `missing_weather_days` (never fabricated as zero).
+- **Comparative Multi-Policy Results (Synthetic 50-Palm Block: `1,000 m²`, `Kc = 0.9`, `Ea = 85%`, Drip, `seed = 42`, `500` MC samples/day)**:
+  - **Normal Fixed Baseline (`8,000 L/day`, `ECw = 2.5 dS/m`)**: Fixed baseline uses `2,920.0 m³/yr` (`58.4 m³/palm/yr`) but suffers **`163` water-demand failure days** and **`204` steady-state salinity exceedance days** (over-watering in winter `720.0 m³` vs. `537.5 m³` robust, while severely under-watering in spring/summer). Crop-only (`S1`) uses `2,690.0 m³/yr` with `0` water failures but **`365/365` steady-state salinity exceedances** (`LF = 0`). Uncertainty-aware robust scheduling uses `3,744.4 m³/yr` (`+28.23%` vs. the under-irrigated flat baseline) to eliminate all water-demand and steady-state salinity failures (`0` failures).
+  - **Excess Fixed Baseline (`12,000 L/day`, `ECw = 2.5 dS/m`)**: Fixed baseline uses `4,380.0 m³/yr` (`87.6 m³/palm/yr`) with `13` peak-summer water-demand failures and `53` salinity exceedances. Uncertainty-aware robust scheduling (`3,744.4 m³/yr`) achieves **`14.51%` modeled annual water reduction (`635.6 m³/yr` less)** — including `50.2%` lower winter demand — while reducing both water-demand and steady-state salinity failures to `0`.
+  - **High Salinity (`8,000 L/day`, `ECw = 10.0 dS/m`)**: All **`365/365` days are `withheld_infeasible`** (`ECe_ss(10.0, 0.45) ≈ 8.11 > 4.0 dS/m`). Modeled annual volume and savings percentages are explicitly returned as `None` (baseline-fallback total `2,920.0 m³/yr`), never misreporting withheld days as `0 L/day` savings.
+- **Critical Scientific Limitations & Guardrails**:
+  - **Not a Transient Soil-Salinity Trajectory**: Daily `ECe_ss` values are independent FAO-29 steady-state screening estimates for each day's weather, NOT a validated dynamic/transient root-zone salt balance (`steady_state_not_transient_trajectory = True`).
+  - **Drainage & Downstream Salt Fate**: Assumes unobstructed subsurface drainage below the root zone; actual site drainage capacity, hardpan/waterlogging risk, and downstream fate of saline leachate are unmodeled limitations.
+  - **Provenance Separation**: Weather reanalysis (`weather_model_reanalysis`), synthetic or user-entered farm parameters (`synthetic_demonstration` / `measured`), and modeled outcomes (`calculated_modeled_screening`) are strictly separated, and specialist-review gates remain preserved.
+
+---
+
 ## 4. Independent Hand-Calculated Numerical Benchmarks
 
 All benchmarks in `tests/test_v06_validation.py`, `tests/test_v061_frontier_gating.py`, and `tests/test_v080_phase_a_scientific.py` are automated and pass:

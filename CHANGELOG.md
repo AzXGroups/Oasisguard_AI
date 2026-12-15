@@ -1,5 +1,12 @@
 # Changelog - OasisGuard AI
 
+## [v0.8.0-phase-d (dev)] - 2026-12-15 — Phase D Historical Al Dhafra Simulation & Multi-Policy Comparison Engine
+### Added
+- **Verified Full-Year Al Dhafra Historical Weather Archive (`data/historical/al_dhafra_liwa_2025.json`, `scripts/fetch_al_dhafra_historical.py`)**: Retrieved and cached 365 complete consecutive days (`2025-01-01` .. `2025-12-31`, `0` nulls) for Liwa Oasis (Mezaira'a), Al Dhafra (`23.1333° N, 53.7833° E`) from Open-Meteo Historical Weather API (ERA5 / ERA5-Land reanalysis) with full coordinates, units, CC BY 4.0 / Copernicus C3S attribution, retrieval timestamp, explicit missing-data policy, and canonical SHA-256 checksum.
+- **Historical Multi-Policy Simulation Engine (`src/oasisguard/decision/historical_simulation.py`)**: Compares Fixed Baseline (`S0`), Crop-Only (`S1`, zero leaching), and Uncertainty-Aware Robust (`Phase B` exact Monte Carlo model) policies on identical historical daily weather records; aggregates seasonal (`winter`, `spring`, `summer`, `autumn`) and annual volumes, water differences, and constraint-failure counts; handles missing weather and infeasible days transparently (`withheld_infeasible`, `daily_liters = None`, never counted as `0 L/day` savings); preserves specialist-review gates, provenance separation, steady-state vs. transient disclaimers, and drainage/salt-fate limitations.
+- **Structured Backend API for Historical & Future Visual Farm Playback (`backend/app/main.py`, `backend/app/schemas.py`)**: Added `GET /api/v1/historical/weather` and `POST /api/v1/historical/simulate` (supporting optional `visual_farm_frames` with 4-layer conceptual steady-state root-zone snapshots).
+- **Phase D Automated Test Suite (`tests/test_v080_phase_d_historical.py`)**: Added 5 scientific consistency, Phase B exact equivalence, infeasible-day transparency, missing-weather fallback, reproducibility, and API contract tests.
+
 ## [v0.8.0-tdd-qa (dev)] - 2026-12-15 — Strict TDD Workflow, Cross-Browser QA Matrix & Performance Optimization
 ### Added
 - **Strict TDD & Release QA Standard (`docs/TDD_WORKFLOW.md`, `pytest.ini`, `scripts/run_qa_audit.py`)**: Codified mandatory baseline-first regression runs, Red → Green → Refactor workflow, zero-tampering test integrity policy, emulation-vs-physical-device provenance rules, and a one-command release audit runner.

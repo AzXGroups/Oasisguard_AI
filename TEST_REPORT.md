@@ -1,6 +1,6 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.0-dev` (Responsive Redesign & 3-Browser Desktop/Tablet/Mobile QA Release Gate)
+## Release Record: `v0.8.0-phase-d (dev)` (Phase D Historical Simulation + 3-Browser QA Gate)
 
 - **Date**: 2026-12-15
 - **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`)
@@ -17,15 +17,15 @@
 
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
-| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **128 / 128** | `0` failed, `0` skipped guardrails (`python -m pytest -v tests backend/tests`) |
-| **Cross-Browser Playwright + WCAG 2.1 AA + Performance Suite** | **PASSED** | **21 / 21** (`128.42s`) | 18 matrix cells (Chromium, Firefox, WebKit × Desktop/Tablet/Mobile × EN/AR) + 3 cross-browser interactive & HTTP `503` recovery tests |
-| **Total Automated Release Gate** | **PASSED** | **149 / 149** | Executed via `python scripts/run_qa_audit.py` (exit code `0`) |
-| **Failed Automated Tests** | **NONE** | **0** | All 3 critical defects discovered during TDD Red runs were resolved and re-verified (Section 5) |
-| **Pending Verification Items** | **PENDING** | **4** | Phase D historical Al Dhafra seasonal/annual simulation, physical iOS/Android hardware testing, Al Dhafra field/sensor validation, and external `v0.8` usability sessions |
+| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **133 / 133** | `0` failed, `0` skipped guardrails (128 preserved + 5 new Phase D historical simulation tests) |
+| **Cross-Browser Playwright + WCAG 2.1 AA + Performance Suite** | **PASSED** | **21 / 21** (`103.60s`) | 18 matrix cells (Chromium, Firefox, WebKit × Desktop/Tablet/Mobile × EN/AR) + 3 cross-browser interactive & HTTP `503` recovery tests |
+| **Total Automated Release Gate** | **PASSED** | **154 / 154** | Executed via `python scripts/run_qa_audit.py` (exit code `0`) |
+| **Failed Automated Tests** | **NONE** | **0** | All defects discovered during TDD Red runs were resolved and re-verified |
+| **Pending Verification Items** | **PENDING** | **3** | Physical iOS/Android hardware testing, Al Dhafra field/sensor validation, and external `v0.8` usability sessions |
 
 ---
 
-## 2. Passed Tests — Pytest Regression Breakdown (`128 passed`, `0 failed`)
+## 2. Passed Tests — Pytest Regression Breakdown (`133 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -47,6 +47,7 @@ python -m pytest -v tests backend/tests
 | `tests/test_v080_phase_c_mvp.py` | Dynamic Phase C decision-sensitivity ranking, blocking evidence priority & non-EVPI guardrails, EN/AR voice accessibility widgets, PWA manifest/icon & IoT boundary honesty | 4 | 0 |
 | `tests/test_v080_responsive_web.py` | Responsive PWA shell (`/`), CSS/JS/manifest/icon/`/sw.js`, optimized `<350 KB` date palm assets with `Cache-Control: max-age=86400`, `POST /api/v1/reports/export` (SHA-256), `POST /api/v1/virtual-farm/state` | 1 | 0 |
 | `tests/test_v080_tdd_harness.py` | W3C WCAG 2.1 contrast math, accessibility defect detector, performance budget evaluator, emulation-vs-physical-device provenance guardrail | 4 | 0 |
+| `tests/test_v080_phase_d_historical.py` | Verified 365-day Liwa 2025 archive provenance & SHA-256 checksum, missing-data Hargreaves fallback/exclusion, seasonal/annual multi-policy accounting & Phase B exact equivalence, infeasible-day transparency (never `0 L/day` savings), guardrails, reproducibility, and FastAPI `/api/v1/historical/*` visual-farm contract | 5 | 0 |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | 0 |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | 0 |
 | `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | 0 |
@@ -108,7 +109,7 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`149/149` passing).
+- **Current Automated Failures**: **`0`** (`154/154` passing).
 
 ---
 
@@ -127,7 +128,7 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
 | **Phase A — Scientific Consistency & Usability** (`leaching.py`, `salinity_rules.py`, `frontier.py`, `scenarios.py`) | **Complete** (`9` tests passing) | Preserves FAO-29 formulas, `S2_target` numerical inversion, `ECw=6 -> 12.84 dS/m` benchmark, Maas-Hoffman `4.0/6.8/10.9` exploratory comparisons, localized drip limitation, actual timestamps, rainfall provenance, real-farm evidence gating, and U01/U02 EN/AR usability improvements. |
 | **Phase B — Uncertainty-Aware Decision Engine** (`src/oasisguard/decision/uncertainty.py`) | **Implemented & Verified** (`4` tests passing) | Vectorized reproducible NumPy Monte Carlo (`np.random.default_rng(seed)`) with Common Random Numbers over `ECw`, `ET0`, `Kc`, and application efficiency; explicit `field_calibrated: False` assumptions; `p05/p50/p95` bands; `min_water_robust_alternative`; strict preservation of specialist-review gates. **Remaining nuances**: (1) `effective_rain_mm` is deterministic and parameter marginals are uncorrelated; (2) evaluation selects over discrete schedules/20-point frontier rather than continuous volume optimization; (3) per-parameter uncertainty spreads (`ecw_rel_std`, `et0_rel_std`, `kc_half_width`, `eff_minus/plus`) exist in FastAPI `UncertaintyInput` but are not yet exposed as advanced sliders in the PWA UI. |
 | **Phase C — Measurement Intelligence** (`src/oasisguard/decision/measurement_intelligence.py`) | **Implemented & Verified** (`4` tests passing) | Dynamic CRN counterfactual decision-sensitivity ranking (non-hardcoded), blocking evidence gaps prioritized separately, explicit `formal_evpi_claimed: False` disclosure, and plain-language EN/AR farmer card. |
-| **Phase D — Historical Al Dhafra Simulation & Policy Comparison** | **Pending (Not Yet Implemented)** | Currently only a 3-day Open-Meteo snapshot (`2026-12-12..14`) exists in `data/cache/al_dhafra_snapshot.json`. **Next required implementation**: fetch & cache a verified multi-season/full-year historical Al Dhafra weather archive with attribution; implement a historical policy simulator comparing fixed baseline (`S0`), crop-only (`S1`), and uncertainty-aware robust policies across identical daily weather; report seasonal/annual volumes and constraint-failure counts; explicitly forbid interpreting daily steady-state `ECe_ss` as a transient soil-salinity trajectory; document subsurface drainage and downstream salt fate as limitations. |
+| **Phase D — Historical Al Dhafra Simulation & Policy Comparison** (`src/oasisguard/decision/historical_simulation.py`, `data/historical/al_dhafra_liwa_2025.json`) | **Implemented & Verified** (`5` tests passing) | Cached 365 complete consecutive days (`2025-01-01..2025-12-31`, `0` nulls) for Liwa Oasis, Al Dhafra (`23.1333° N, 53.7833° E`) from Open-Meteo ERA5 reanalysis with full coordinates, units, CC BY 4.0 / C3S attribution, missing-data policy, and SHA-256 checksum. Compares Fixed Baseline (`S0`), Crop-Only (`S1`), and Uncertainty-Aware (`Phase B`) policies on identical weather; handles infeasible days transparently (`withheld_infeasible`, `daily_liters = None`, never counted as `0 L/day` savings); preserves steady-state vs. transient disclaimers, drainage/salt-fate limitations, and structured `/api/v1/historical/*` API with visual-farm frames. |
 | **Field, Hardware & Physical Device Validation** | **Pending** | Physical iOS Safari & Android Chrome device testing; site-specific Al Dhafra `Kc`/efficiency/lab-`ECe` calibration; transient salt-transport modeling; future ESP32 telemetry integration (`iot_connected: false`). |
 
 ---

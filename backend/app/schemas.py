@@ -174,6 +174,28 @@ class ReportExportRequest(BaseModel):
     style: Literal["farmer", "expert"] = "farmer"
 
 
+class HistoricalSimulationRequest(BaseModel):
+    """Request parameters for Phase D historical Al Dhafra multi-policy simulation."""
+
+    area_m2: float = Field(default=1000.0, gt=0)
+    tree_count: int = Field(default=50, gt=0)
+    kc: float = Field(default=0.9, ge=0, le=2.0)
+    effective_rain_mm_per_day: float = Field(default=0.0, ge=0)
+    efficiency_percent: float = Field(default=85.0, gt=0, le=100)
+    baseline_daily_liters: float = Field(default=8000.0, ge=0)
+    ecw_ds_m: float = Field(default=2.5, ge=0)
+    irrigation_method: IrrigationMethod = IrrigationMethod.drip
+    farm_parameters_origin: Literal["synthetic_demonstration", "measured"] = "synthetic_demonstration"
+    drainage_evidence_confirmed: bool = False
+    has_recent_lab_ece: bool = False
+    mc_samples: int = Field(default=400, ge=100, le=5000)
+    seed: int = Field(default=42, ge=0, le=2_147_483_647)
+    min_satisfaction_fraction: float = Field(default=0.85, ge=0.5, le=1.0)
+    max_water_failure_fraction: float = Field(default=0.05, ge=0.0, le=0.5)
+    include_daily_timeline: bool = True
+    include_visual_farm_frames: bool = False
+
+
 class AnonymousFeedbackCreate(BaseModel):
     """Strictly anonymous usability feedback (no names, emails, or personal identifiers)."""
 
