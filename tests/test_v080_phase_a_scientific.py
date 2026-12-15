@@ -370,3 +370,80 @@ def test_copilot_grounded_context_and_yield_forecast_guardrails():
     )
     assert "banned_overclaim_detected" in flags_ar
     assert "تنبيه الضوابط العلمية" in guarded_ar
+
+
+def test_real_farm_cannot_be_actionable_without_recent_ece_and_drainage_evidence():
+    """
+    Critical scientific guardrail:
+    - Under identical hydraulic inputs (under-irrigated baseline S0=6000, ECw=1.2, drip),
+      a synthetic demonstration run is labeled `synthetic_demonstration` with a demo screening status.
+    - A real-farm run (`scenario_origin='measured'`) missing recent soil ECe or drainage evidence
+      MUST NEVER be classified as `actionable`.
+    """
+    demo_res = run_analysis(
+        _req(
+            scenario_origin="synthetic_demonstration",
+            reported_irrigation_l_per_day=6000.0,
+            reported_irrigation_origin="synthetic_demonstration",
+            salinity={"kind": "ecw", "value_ds_m": 1.2, "origin": "synthetic_demonstration"},
+        )
+    )
+    demo_opt = demo_res["v04_optimization"]
+    assert demo_opt["advisory_context"] == "synthetic_demonstration"
+    assert demo_opt["is_synthetic_demo"] is True
+    assert demo_opt["demo_status_note"] is not None
+    assert demo_opt["recommendation_status"] == "actionable"
+
+    # Real-farm run missing recent soil ECe and drainage evidence -> MUST NOT be actionable
+    real_res = run_analysis(
+        _req(
+            scenario_origin="measured",
+            reported_irrigation_l_per_day=6000.0,
+            reported_irrigation_origin="measured",
+            salinity={"kind": "ecw", "value_ds_m": 1.2, "origin": "measured"},
+            drainage_evidence_confirmed=False,
+        )
+    )
+    real_opt = real_res["v04_optimization"]
+    assert real_opt["advisory_context"] == "real_farm_advisory"
+    assert real_opt["is_synthetic_demo"] is False
+    assert real_opt["recommendation_status"] == "feasible_requires_review"
+    assert real_opt["recommended_candidate_id"] is None
+    assert real_opt["actionable_recommendation"] is None
+    assert "missing_recent_soil_ece" in real_opt["missing_real_farm_evidence"]
+    assert "missing_drainage_evidence" in real_opt["missing_real_farm_evidence"]
+    assert all(alt["actionable"] is False and alt["expert_review_required"] is True for alt in real_opt["feasible_alternatives"])
+
+    # Even with drainage confirmed, missing recent soil ECe STILL blocks actionable status
+    real_drain_only = run_analysis(
+        _req(
+            scenario_origin="measured",
+            reported_irrigation_l_per_day=6000.0,
+            reported_irrigation_origin="measured",
+            salinity={"kind": "ecw", "value_ds_m": 1.2, "origin": "measured"},
+            drainage_evidence_confirmed=True,
+        )
+    )
+    assert real_drain_only["v04_optimization"]["recommendation_status"] == "feasible_requires_review"
+    assert real_drain_only["v04_optimization"]["recommended_candidate_id"] is None
+    assert real_drain_only["v04_optimization"]["missing_real_farm_evidence"] == ["missing_recent_soil_ece"]
+
+
+def test_usability_helpers_explain_water_figures_low_salt_review_and_weather_en_ar():
+    from oasisguard.ui_helpers import build_farmer_summary, format_weather_display_rows
+
+    req = _req()
+    res = run_analysis(req)
+    req_dict = req.model_dump(mode="json")
+    profile = {"name": "Normal conditions", "origin": "synthetic_demonstration"}
+
+    for lang in ("en", "ar"):
+        summary = build_farmer_summary(res, req_dict, profile, lang=lang)
+        assert summary["show_why_review_low_salt"] is True
+        assert summary["advisory_context"] == "synthetic_demonstration"
+        assert summary["best_alternative_liters"] is not None
+        assert "6.0" in summary["weather_summary"]
+        rows = format_weather_display_rows(None, req_dict, lang=lang)
+        assert len(rows) == 1
+        assert "et0_fao_evapotranspiration_mm" not in rows[0]
+

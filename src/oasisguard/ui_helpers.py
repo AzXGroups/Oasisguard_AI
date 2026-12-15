@@ -88,6 +88,8 @@ def build_farmer_summary(
     weather_info = weather_meta or {}
     days = weather_info.get("days") or []
     today_weather = days[0] if days else {}
+    et0_in = float(inputs.get("et0_mm_per_day") or 0.0)
+    rain_in = float(inputs.get("effective_rain_mm_per_day") or 0.0)
     weather_summary = (
         t(
             "farmer.weather_live_summary",
@@ -97,13 +99,34 @@ def build_farmer_summary(
             rain=f"{today_weather.get('precipitation_sum_mm', 0)}",
         )
         if today_weather and today_weather.get("temperature_2m_max_c") is not None
-        else t("farmer.weather_preset_summary", lang=lang)
+        else t(
+            "farmer.weather_preset_summary",
+            lang=lang,
+            et0=f"{et0_in:.1f}",
+            rain=f"{rain_in:.1f}",
+        )
     )
 
-    is_demo = profile.get("origin", inputs.get("scenario_origin")) == "synthetic_demonstration"
+    is_demo = (
+        opt.get("is_synthetic_demo")
+        if opt.get("is_synthetic_demo") is not None
+        else profile.get("origin", inputs.get("scenario_origin")) == "synthetic_demonstration"
+    )
+    advisory_context = opt.get(
+        "advisory_context",
+        "synthetic_demonstration" if is_demo else "real_farm_advisory",
+    )
+    best_alt_liters = float(ref_option["daily_liters"]) if ref_option and ref_option.get("daily_liters") is not None else None
+    show_why_review_low_salt = (salinity_level == "low") and (rec_status == "feasible_requires_review")
+
     return {
         "farm_name": profile.get("name", t("farmer.demo_farm_name", lang=lang)),
         "is_demo": is_demo,
+        "advisory_context": advisory_context,
+        "status_context_badge": t(
+            "farmer.demo_status_badge" if is_demo else "farmer.real_farm_status_badge",
+            lang=lang,
+        ),
         "data_source_label": t(
             "provenance." + str(weather_info.get("provenance") or profile.get("origin") or "synthetic_demonstration"),
             lang=lang,
@@ -112,6 +135,7 @@ def build_farmer_summary(
         "daily_water_liters": gross_l,
         "per_palm_liters": per_palm_l,
         "baseline_liters": baseline_l,
+        "best_alternative_liters": best_alt_liters,
         "salinity_level": salinity_level,
         "salinity_label": t(f"farmer.salinity_badge.{salinity_level}", lang=lang),
         "salinity_explanation": salinity_text,
@@ -119,10 +143,50 @@ def build_farmer_summary(
         "modeled_saving_pct": modeled_saving_pct,
         "recommendation_status": rec_status,
         "is_recommended": is_recommended,
+        "show_why_review_low_salt": show_why_review_low_salt,
         "guidance_tone": guidance_tone,
         "guidance_title": guidance_title,
         "guidance_body": guidance_body,
     }
+
+
+def format_weather_display_rows(
+    weather_meta: Dict[str, Any] | None,
+    inputs: Dict[str, Any],
+    lang: Literal["en", "ar"] = "en",
+) -> list[dict[str, Any]]:
+    """Format live or sample weather data into clean, human-readable localized columns."""
+    days = (weather_meta or {}).get("days") or []
+    col_date = t("farmer.weather_col_date", lang=lang)
+    col_et0 = t("farmer.weather_col_et0", lang=lang)
+    col_tmax = t("farmer.weather_col_tmax", lang=lang)
+    col_tmin = t("farmer.weather_col_tmin", lang=lang)
+    col_rain = t("farmer.weather_col_rain", lang=lang)
+
+    if days:
+        return [
+            {
+                col_date: d.get("date", "—"),
+                col_et0: round(float(d["et0_fao_evapotranspiration_mm"]), 2)
+                if d.get("et0_fao_evapotranspiration_mm") is not None
+                else "—",
+                col_tmax: d.get("temperature_2m_max_c", "—"),
+                col_tmin: d.get("temperature_2m_min_c", "—"),
+                col_rain: d.get("precipitation_sum_mm", 0.0)
+                if d.get("precipitation_sum_mm") is not None
+                else "—",
+            }
+            for d in days
+        ]
+    return [
+        {
+            col_date: "Sample / Manual" if lang == "en" else "عيّنة / إدخال يدوي",
+            col_et0: round(float(inputs.get("et0_mm_per_day") or 0.0), 2),
+            col_tmax: "—",
+            col_tmin: "—",
+            col_rain: round(float(inputs.get("effective_rain_mm_per_day") or 0.0), 2),
+        }
+    ]
 
 
 def compute_copilot_context_fingerprint(

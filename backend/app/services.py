@@ -233,6 +233,9 @@ def run_analysis(request: AnalysisRequest) -> dict:
             baseline_ece_ss=baseline_ece_ss,
         )
 
+    baseline_missing = baseline_assessment["risk"].get("missing_evidence") or []
+    has_recent_ece = "missing_recent_ece" not in baseline_missing
+
     selection = select_recommendations(
         comparisons_v04,
         frontier_data or [],
@@ -240,6 +243,9 @@ def run_analysis(request: AnalysisRequest) -> dict:
         net_demand_l,
         request.efficiency_percent,
         ecw_value,
+        scenario_origin=request.scenario_origin.value,
+        has_recent_ece=has_recent_ece,
+        drainage_evidence_confirmed=request.drainage_evidence_confirmed,
     )
 
     ref_leaching = (
@@ -310,6 +316,10 @@ def run_analysis(request: AnalysisRequest) -> dict:
             "target_inversion": target_inversion,
             "yield_potential_comparisons": yield_potential_comparisons,
             "localized_drip_limitation": LOCALIZED_DRIP_LIMITATION,
+            "advisory_context": selection["advisory_context"],
+            "is_synthetic_demo": selection["is_synthetic_demo"],
+            "demo_status_note": selection["demo_status_note"],
+            "missing_real_farm_evidence": selection["missing_real_farm_evidence"],
             "feasible_alternatives": selection["feasible_alternatives"],
             "best_feasible_alternative": selection["best_feasible_alternative"],
             "actionable_recommendation": selection["actionable_recommendation"],

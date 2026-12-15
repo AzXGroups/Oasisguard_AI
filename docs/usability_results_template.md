@@ -1,35 +1,25 @@
-# OasisGuard AI v0.7.1 — Anonymized Usability Testing Results Template
+# OasisGuard AI — Genuine External Usability Testing Results (Tatweer Milestone 3)
 
-> **Status**: **Pending external human sessions (`0 / 2` completed as of 2026-12-13).**  
-> **Integrity Notice**: Do not fill this table with simulated or fabricated data. Populate only after completing consented sessions with `U01` and `U02`.
-
----
-
-## 1. Session Summary
-
-| Participant ID | Date | Language | Background | Consent | Tasks Completed (/5) | Total Time (sec) | Avg Satisfaction (/5) | Comprehension Pass? |
-| :--- | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| `U01` | _Pending_ | _Pending_ | _Pending_ | _Pending_ | _Pending_ | _Pending_ | _Pending_ | _Pending_ |
-| `U02` | _Pending_ | _Pending_ | _Pending_ | _Pending_ | _Pending_ | _Pending_ | _Pending_ | _Pending_ |
+> **Status**: **2 genuine external qualitative usability sessions recorded (`U01`, `U02`).**  
+> **Integrity Notice**: Recorded strictly as received from real external participants. Numerical ratings and task completion times were **not collected** in these qualitative sessions and are explicitly marked *Not collected* (never fabricated).
 
 ---
 
-## 2. Per-Task Completion & Timing
+## 1. Participant Summary
 
-| Task | `U01` Status / Time | `U02` Status / Time | Key Friction Notes |
-| :--- | :---: | :---: | :--- |
-| **T1: Farm Setup** | _Pending_ | _Pending_ | |
-| **T2: Irrigation Interpretation** | _Pending_ | _Pending_ | |
-| **T3: Salinity Interpretation** | _Pending_ | _Pending_ | |
-| **T4: AI Assistant (Copilot)** | _Pending_ | _Pending_ | |
-| **T5: Report Generation** | _Pending_ | _Pending_ | |
+| Participant ID | Background | Feedback Channel | Numerical Ratings / Task Times | Summary of Genuine Feedback |
+| :--- | :--- | :--- | :---: | :--- |
+| `U01` | Environmental engineer | Verbal (Google Meet) | *Not collected (qualitative only)* | Improve the UI/UX and simplify the platform so farmers with limited technical knowledge can understand and use it more easily. |
+| `U02` | Engineering student | Written feedback | *Not collected (qualitative only)* | *"The project is strong, but a few improvements would make it clearer and easier to use. Please explain the difference between the daily water-need figures, clarify why the system recommends consulting an agricultural specialist even when salinity risk is low, and define technical terms such as 'baseline irrigation' in simple language. Some explanations could also be shortened or organized into bullet points, and the sample weather data should be presented more clearly."* |
 
 ---
 
-## 3. Prioritized Findings & Post-Test Fixes
+## 2. Prioritized Findings & Implemented Phase A Improvements (EN & AR)
 
-| Priority | Participant(s) | Observed Issue | Severity (High/Med/Low) | Resolution Status |
-| :---: | :---: | :--- | :---: | :---: |
-| 1 | _Pending_ | | | |
-| 2 | _Pending_ | | | |
-| 3 | _Pending_ | | | |
+| Priority | Participant | Genuine Feedback Item | Implemented Resolution (English & Arabic) | Status |
+| :---: | :---: | :--- | :--- | :---: |
+| 1 | `U01`, `U02` | Simplify UI/UX and shorten/organize explanations into bullet points | Converted Farm Dashboard guidance and salinity explanations into concise bullet points (`en.json`, `ar.json`, `app.py`). | ✅ Implemented |
+| 2 | `U02` | Explain difference between daily water-need figures | Added bilingual **"Why do the daily water numbers differ?"** guide comparing Crop Water Need, Current Watering / Baseline Irrigation, and Salt-Safe Alternative (`app.py`, `en.json`, `ar.json`). | ✅ Implemented |
+| 3 | `U02` | Clarify why specialist review is requested even when salinity risk is low | Added automatic bilingual callout **"Why is specialist review still requested when salinity risk looks low?"** whenever modeled baseline salinity is `low` and `recommendation_status == "feasible_requires_review"`. | ✅ Implemented |
+| 4 | `U02` | Define technical terms such as "baseline irrigation" in simple language | Added bilingual **"Simple Terms Guide"** on Farm Dashboard Home defining Baseline Irrigation, Crop Water Need, Leaching (Salt-Rinsing Water), and Water Salt (`ECw`) vs. Soil Salt (`ECe`). | ✅ Implemented |
+| 5 | `U02` | Present sample weather data more clearly | Added `format_weather_display_rows()` (`ui_helpers.py`) rendering clean localized Weather Snapshot tables (distinguishing Sample/Manual vs. Live Open-Meteo CC BY 4.0) instead of raw snake_case columns. | ✅ Implemented |

@@ -329,24 +329,49 @@ def select_recommendations(
     net_demand_l: float,
     efficiency: float,
     ecw: Optional[float],
+    scenario_origin: str = "synthetic_demonstration",
+    has_recent_ece: bool = False,
+    drainage_evidence_confirmed: bool = False,
 ) -> Dict:
     """
     Evaluate feasible irrigation alternatives across BOTH named candidates (S1/S2/S2_target)
     and the trade-off frontier, respecting expert_review_required, crop demand,
     salinity constraints, and evidence requirements.
 
-    Distinguishes:
-      - potentially feasible modeled alternatives (`feasible_alternatives`, `best_feasible_alternative`)
-      - actionable recommendations (`actionable_recommendation`, `recommended_candidate_id`)
+    Strictly separates synthetic demonstration screening statuses from real-farm advisory
+    statuses: for non-synthetic (real-farm) runs, no irrigation alternative may be
+    classified as `actionable` when recent laboratory soil ECe or field drainage evidence
+    is missing.
     """
     baseline_risk = baseline_assessment.get("risk", {})
     baseline_level = baseline_risk.get("level")
     baseline_liters = float(baseline_assessment.get("daily_liters") or 0.0)
     eff_dec = efficiency / 100.0
 
+    is_synthetic_demo = str(scenario_origin) == "synthetic_demonstration"
+    advisory_context = "synthetic_demonstration" if is_synthetic_demo else "real_farm_advisory"
+
+    missing_real_farm_evidence: List[str] = []
+    if not is_synthetic_demo:
+        if not has_recent_ece:
+            missing_real_farm_evidence.append("missing_recent_soil_ece")
+        if not drainage_evidence_confirmed:
+            missing_real_farm_evidence.append("missing_drainage_evidence")
+    real_farm_evidence_blocked = (not is_synthetic_demo) and bool(missing_real_farm_evidence)
+
+    demo_status_note = (
+        "Synthetic demonstration screening status only — not a real-farm irrigation prescription."
+        if is_synthetic_demo
+        else None
+    )
+
     # If core crop-demand or irrigation-water salinity evidence is missing, withhold all options
     if net_demand_l <= 0 or ecw is None:
         return {
+            "advisory_context": advisory_context,
+            "is_synthetic_demo": is_synthetic_demo,
+            "demo_status_note": demo_status_note,
+            "missing_real_farm_evidence": missing_real_farm_evidence,
             "feasible_alternatives": [],
             "best_feasible_alternative": None,
             "actionable_recommendation": None,
@@ -366,8 +391,12 @@ def select_recommendations(
         lvl = comp.risk.level.value if hasattr(comp.risk.level, "value") else str(comp.risk.level)
         is_feasible = (lvl == "low") and meets_demand
         if is_feasible:
-            # If baseline is unknown (<= 0), require expert review before actionable endorsement
-            review_req = comp.risk.expert_review_required or (baseline_liters <= 0)
+            # Real farms missing recent soil ECe or drainage evidence CANNOT be actionable.
+            review_req = (
+                comp.risk.expert_review_required
+                or (baseline_liters <= 0)
+                or real_farm_evidence_blocked
+            )
             # If baseline is already low risk, adding more water than baseline is not an actionable improvement
             is_actionable = (not review_req) and not (
                 baseline_level == "low" and comp.daily_liters_candidate > baseline_liters + 1e-6
@@ -383,22 +412,46 @@ def select_recommendations(
                 "risk_level": lvl,
                 "expert_review_required": review_req,
                 "actionable": is_actionable,
-                "fired_rules": comp.risk.fired_rules,
-                "fired_rule_keys": comp.risk.fired_rule_keys,
+                "fired_rules": list(comp.risk.fired_rules),
+                "fired_rule_keys": list(comp.risk.fired_rule_keys),
             }
+            if real_farm_evidence_blocked:
+                block_msg = (
+                    "Real-farm actionable approval withheld: recent soil ECe measurement and/or "
+                    "confirmed subsurface drainage evidence are missing."
+                )
+                if block_msg not in entry["fired_rules"]:
+                    entry["fired_rules"].append(block_msg)
+                    entry["fired_rule_keys"].append({"key": "rule_real_farm_evidence_required", "params": {}})
             feasible.append(entry)
             seen_ids.add(entry["option_id"])
 
     for f_pt in frontier_evaluated:
         if not f_pt.get("feasible"):
             continue
-        review_req = bool(f_pt.get("expert_review_required")) or (baseline_liters <= 0)
+        review_req = (
+            bool(f_pt.get("expert_review_required"))
+            or (baseline_liters <= 0)
+            or real_farm_evidence_blocked
+        )
         is_actionable = (not review_req) and not (
             baseline_level == "low" and f_pt["daily_liters"] > baseline_liters + 1e-6
         )
         entry = dict(f_pt)
         entry["expert_review_required"] = review_req
         entry["actionable"] = is_actionable
+        if real_farm_evidence_blocked:
+            fr = list(entry.get("fired_rules") or [])
+            fk = list(entry.get("fired_rule_keys") or [])
+            block_msg = (
+                "Real-farm actionable approval withheld: recent soil ECe measurement and/or "
+                "confirmed subsurface drainage evidence are missing."
+            )
+            if block_msg not in fr:
+                fr.append(block_msg)
+                fk.append({"key": "rule_real_farm_evidence_required", "params": {}})
+            entry["fired_rules"] = fr
+            entry["fired_rule_keys"] = fk
         if entry["option_id"] not in seen_ids:
             feasible.append(entry)
             seen_ids.add(entry["option_id"])
@@ -413,6 +466,10 @@ def select_recommendations(
 
     if actionable is not None:
         return {
+            "advisory_context": advisory_context,
+            "is_synthetic_demo": is_synthetic_demo,
+            "demo_status_note": demo_status_note,
+            "missing_real_farm_evidence": missing_real_farm_evidence,
             "feasible_alternatives": feasible,
             "best_feasible_alternative": best_feasible,
             "actionable_recommendation": actionable,
@@ -422,19 +479,33 @@ def select_recommendations(
         }
 
     if best_feasible is not None:
+        warn_msg = (
+            "Potentially feasible modeled alternatives exist, but real-farm actionable approval is "
+            "withheld until recent laboratory soil ECe and field drainage conditions are confirmed."
+            if real_farm_evidence_blocked
+            else (
+                "Potentially feasible modeled alternatives exist on the trade-off frontier, "
+                "but an actionable recommendation is withheld pending agronomic review."
+            )
+        )
         return {
+            "advisory_context": advisory_context,
+            "is_synthetic_demo": is_synthetic_demo,
+            "demo_status_note": demo_status_note,
+            "missing_real_farm_evidence": missing_real_farm_evidence,
             "feasible_alternatives": feasible,
             "best_feasible_alternative": best_feasible,
             "actionable_recommendation": None,
             "recommendation_status": "feasible_requires_review",
             "recommended_candidate_id": None,
-            "warning": (
-                "Potentially feasible modeled alternatives exist on the trade-off frontier, "
-                "but an actionable recommendation is withheld pending agronomic review."
-            ),
+            "warning": warn_msg,
         }
 
     return {
+        "advisory_context": advisory_context,
+        "is_synthetic_demo": is_synthetic_demo,
+        "demo_status_note": demo_status_note,
+        "missing_real_farm_evidence": missing_real_farm_evidence,
         "feasible_alternatives": [],
         "best_feasible_alternative": None,
         "actionable_recommendation": None,

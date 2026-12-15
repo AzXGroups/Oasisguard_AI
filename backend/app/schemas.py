@@ -63,6 +63,10 @@ class AnalysisRequest(BaseModel):
     irrigation_method: IrrigationMethod = IrrigationMethod.drip
     leaching: LeachingInput | None = None
     salinity: SalinityInput | None = None
+    drainage_evidence_confirmed: bool = Field(
+        default=False,
+        description="Whether site subsurface drainage conditions have been explicitly confirmed in the field. Defaults to False (unmeasured).",
+    )
     scenario_id: str | None = None
     scenario_origin: Origin = Origin.measured
 

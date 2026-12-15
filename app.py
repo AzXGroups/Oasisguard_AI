@@ -27,6 +27,7 @@ from oasisguard.ui_helpers import (
     build_dashboard_context,
     build_farmer_summary,
     compute_copilot_context_fingerprint,
+    format_weather_display_rows,
     navigate_workspace_page,
     sync_copilot_context,
     validate_feedback_submission,
@@ -521,8 +522,14 @@ yield_pot_rows = opt.get("yield_potential_comparisons") or []
 input_prov = result.get("input_provenance") or {}
 
 prov_badge_key = weather_meta.get("provenance") or active_origin
+context_badge_txt = (
+    tr("farmer.demo_status_badge")
+    if opt.get("is_synthetic_demo", active_origin == "synthetic_demonstration")
+    else tr("farmer.real_farm_status_badge")
+)
 st.markdown(
     f"<span class='og-badge badge-prov'>✓ {tr('status.api_connected')}</span>"
+    f"<span class='og-badge badge-prov'>{context_badge_txt}</span>"
     f"<span class='og-badge badge-prov'>{tr('provenance.' + prov_badge_key)}</span>"
     f"<span class='og-badge badge-prov'>{tr('sidebar.methods.' + method)}</span>",
     unsafe_allow_html=True,
@@ -866,13 +873,54 @@ if ui_mode == "farmer":
 
         st.subheader(tr("farmer.guidance_heading"))
         if farmer_sum["guidance_tone"] == "success":
-            st.success(f"**{farmer_sum['guidance_title']}** — {farmer_sum['guidance_body']}")
+            st.success(f"**{farmer_sum['guidance_title']}**\n\n{farmer_sum['guidance_body']}")
         elif farmer_sum["guidance_tone"] == "warning":
-            st.warning(f"**{farmer_sum['guidance_title']}** — {farmer_sum['guidance_body']}")
+            st.warning(f"**{farmer_sum['guidance_title']}**\n\n{farmer_sum['guidance_body']}")
         else:
-            st.error(f"**{farmer_sum['guidance_title']}** — {farmer_sum['guidance_body']}")
+            st.error(f"**{farmer_sum['guidance_title']}**\n\n{farmer_sum['guidance_body']}")
 
-        st.markdown(f"<div class='og-card'>{farmer_sum['salinity_explanation']}</div>", unsafe_allow_html=True)
+        if farmer_sum.get("show_why_review_low_salt"):
+            with st.expander(f"🔎 {tr('farmer.why_review_low_salt_title')}", expanded=True):
+                st.markdown(
+                    "\n\n".join(
+                        [
+                            tr("farmer.why_review_low_salt_b1", base_l=f"{farmer_sum['baseline_liters']:,.0f}"),
+                            tr("farmer.why_review_low_salt_b2"),
+                            tr("farmer.why_review_low_salt_b3"),
+                        ]
+                    )
+                )
+
+        st.markdown(f"<div class='og-card'>{farmer_sum['salinity_explanation'].replace(chr(10), '<br/>')}</div>", unsafe_allow_html=True)
+
+        with st.expander(f"💧 {tr('farmer.water_figures_guide_title')}", expanded=False):
+            alt_l_val = farmer_sum.get("best_alternative_liters")
+            b3_line = (
+                tr("farmer.water_figures_guide_b3", alt_l=f"{alt_l_val:,.0f}")
+                if alt_l_val is not None
+                else tr("farmer.water_figures_guide_b3_none")
+            )
+            st.markdown(
+                "\n\n".join(
+                    [
+                        tr("farmer.water_figures_guide_b1", crop_l=f"{farmer_sum['daily_water_liters']:,.0f}"),
+                        tr("farmer.water_figures_guide_b2", base_l=f"{farmer_sum['baseline_liters']:,.0f}"),
+                        b3_line,
+                    ]
+                )
+            )
+
+        with st.expander(f"📖 {tr('farmer.glossary_title')}", expanded=False):
+            st.markdown(
+                "\n\n".join(
+                    [
+                        tr("farmer.glossary_b1"),
+                        tr("farmer.glossary_b2"),
+                        tr("farmer.glossary_b3"),
+                        tr("farmer.glossary_b4"),
+                    ]
+                )
+            )
 
         st.button(
             f"💬 {tr('farmer.open_assistant_btn')}",
@@ -989,24 +1037,28 @@ if ui_mode == "farmer":
                 f"</div>",
                 unsafe_allow_html=True,
             )
-            if weather_meta.get("days"):
-                st.dataframe(pd.DataFrame(weather_meta["days"]), hide_index=True, use_container_width=True)
+            st.markdown(f"**{tr('farmer.weather_table_heading')}**")
+            st.dataframe(
+                pd.DataFrame(format_weather_display_rows(weather_meta, payload, lang=LANG)),
+                hide_index=True,
+                use_container_width=True,
+            )
         with ws2:
             st.subheader(f"🧂 {tr('farmer.soil_section')}")
             st.markdown(
                 f"<div class='og-card'>"
                 f"<p><span class='og-badge badge-{farmer_sum['salinity_level']}'>{farmer_sum['salinity_label']}</span></p>"
-                f"<p>{farmer_sum['salinity_explanation']}</p>"
+                f"<p>{farmer_sum['salinity_explanation'].replace(chr(10), '<br/>')}</p>"
                 f"<p><small>{tr('farmer.salt_rule_plain')}</small></p>"
                 f"</div>",
                 unsafe_allow_html=True,
             )
             if farmer_sum["guidance_tone"] == "success":
-                st.success(f"**{farmer_sum['guidance_title']}** — {farmer_sum['guidance_body']}")
+                st.success(f"**{farmer_sum['guidance_title']}**\n\n{farmer_sum['guidance_body']}")
             elif farmer_sum["guidance_tone"] == "warning":
-                st.warning(f"**{farmer_sum['guidance_title']}** — {farmer_sum['guidance_body']}")
+                st.warning(f"**{farmer_sum['guidance_title']}**\n\n{farmer_sum['guidance_body']}")
             else:
-                st.error(f"**{farmer_sum['guidance_title']}** — {farmer_sum['guidance_body']}")
+                st.error(f"**{farmer_sum['guidance_title']}**\n\n{farmer_sum['guidance_body']}")
 
         with st.expander(tr("farmer.tech_details_expander"), expanded=False):
             render_charts_and_table()
