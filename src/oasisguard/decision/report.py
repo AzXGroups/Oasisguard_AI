@@ -38,6 +38,7 @@ class ReportBundle(BaseModel):
     reference_leaching: Dict[str, Any] | None = None
     target_inversion: Dict[str, Any] | None = None
     yield_potential_comparisons: List[Dict[str, Any]] = []
+    monte_carlo_uncertainty: Dict[str, Any] | None = None
     input_provenance: Dict[str, Any] = {}
     provenance_table: List[Dict[str, str]]
     assumptions: List[str]
@@ -132,6 +133,7 @@ def build_report(
         reference_leaching=opt.get("reference_leaching"),
         target_inversion=opt.get("target_inversion"),
         yield_potential_comparisons=opt.get("yield_potential_comparisons", []),
+        monte_carlo_uncertainty=opt.get("monte_carlo_uncertainty"),
         input_provenance=input_prov,
         provenance_table=provenance_table,
         assumptions=assumptions,
@@ -229,6 +231,26 @@ def render_report(bundle: ReportBundle, fmt: Literal["md", "html", "json", "csv"
                     f"| {yp.get('target_ece_ds_m', 0):.1f} | {yp.get('fao29_table4_yield_pct', '')}% | "
                     f"{'Yes' if yp.get('feasible') else 'No'} | {lf_s} | {l_s} | {gov} |"
                 )
+
+        if bundle.monte_carlo_uncertainty and bundle.monte_carlo_uncertainty.get("available"):
+            mc = bundle.monte_carlo_uncertainty
+            rob = mc.get("min_water_robust_alternative")
+            lines.extend(
+                [
+                    "",
+                    "## Monte Carlo Uncertainty Screening (Assumed Uncalibrated Distributions — Not Empirical Probabilities)",
+                    "",
+                    f"- **Samples / Seed**: `{mc.get('config', {}).get('n_samples')}` / `{mc.get('config', {}).get('seed')}`",
+                    f"- **Minimum-Water Modeled Robust Alternative**: `{rob['option_id'] if rob else 'None'}`"
+                    + (
+                        f" ({rob['daily_liters']:,.1f} L/day, assumed satisfaction `{rob['constraint_satisfaction_fraction']:.1%}`)"
+                        if rob
+                        else ""
+                    ),
+                    f"- **Specialist Review Required**: `{mc.get('specialist_review_required')}` | **Actionable**: `{mc.get('actionable')}`",
+                    f"- **Disclaimer**: {mc.get('probability_disclaimer', '')}",
+                ]
+            )
 
         lines.extend(["", "## Fired Rules & Screening Reasons", ""])
         for comp in bundle.comparisons:

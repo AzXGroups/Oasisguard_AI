@@ -1,4 +1,4 @@
-# Test Report — OasisGuard AI (v0.8 Phase A Dev Branch)
+# Test Report — OasisGuard AI (v0.8 Phases A & B Dev Branch)
 
 **Date**: 2026-12-15  
 **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main`)  
@@ -11,10 +11,10 @@ Command:
 $env:PYTHONPATH = "src;backend"
 python -m pytest -v tests backend/tests
 ```
-- **Total Collected**: **109**
-- **Passed**: **109** (102 preserved v0.7.1 tests — with 1 scientifically justified expectation update for `S2_target` — plus 7 new Phase A scientific consistency, benchmark, provenance, and safety tests)
+- **Total Collected**: **115**
+- **Passed**: **115** (102 preserved v0.7.1 tests — with 1 scientifically justified expectation update for `S2_target` — plus 9 Phase A scientific/usability/real-farm-gate tests and 4 Phase B vectorized Monte Carlo uncertainty tests)
 - **Failed**: **0**
-- **Duration**: **7.35s**
+- **Duration**: **15.30s**
 - **Live `/api/v1/forecast/status` Latency**: **4.0ms** (restarted `v0.7.1` backend; down from ~6.7s warm / >8s cold `ReadTimeout`).
 
 ### Breakdown by Test File
@@ -27,7 +27,8 @@ python -m pytest -v tests backend/tests
 | `tests/test_v061_frontier_gating.py` | Frontier feasibility, `S2_target` exact inversion preference, unsafe exclusion, `expert_review_required` gating, `S0` salinity | 5 | PASSED |
 | `tests/test_v063_stability.py` | Non-blocking `forecast_status`, loopback proxy bypass, GET retries, no 4xx/POST retry, `safe_api_get` | 7 | PASSED |
 | `tests/test_v070_farmer_mode.py` | Mode parity, Farmer guardrails, missing sensors, EN/AR farmer reports, Farmer Copilot offline & mocked live, Ask Copilot first-click navigation, AST undefined-name check | 8 | PASSED |
-| `tests/test_v080_phase_a_scientific.py` | `ECw=6 -> 12.84 dS/m` drip S2 benchmark, `S2_target` numerical inversion & infeasibility, Maas-Hoffman `4.0/6.8/10.9` review-only gating, efficiency consistency, `insufficient_evidence` & actual timestamps, rainfall provenance & unit checks, Copilot yield-forecast guardrails | 7 | PASSED |
+| `tests/test_v080_phase_a_scientific.py` | `ECw=6 -> 12.84 dS/m` drip S2 benchmark, `S2_target` numerical inversion & infeasibility, Maas-Hoffman `4.0/6.8/10.9` review-only gating, efficiency consistency, `insufficient_evidence` & actual timestamps, rainfall provenance & unit checks, Copilot yield-forecast guardrails, real-farm evidence gating vs. demo status, U01/U02 bilingual usability helpers | 9 | PASSED |
+| `tests/test_v080_phase_b_uncertainty.py` | Vectorized Monte Carlo reproducibility & scalar equivalence, Common Random Numbers monotonicity, configurable robust minimum-water selection, uncalibrated distribution disclosures, strict specialist-review preservation, Copilot probability guardrails & report integration | 4 | PASSED |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | PASSED |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | PASSED |
 | `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | PASSED |

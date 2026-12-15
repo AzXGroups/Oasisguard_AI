@@ -1,7 +1,7 @@
 # OasisGuard AI — Scientific Validation Report
 
 **Date**: 2026-12-15  
-**Branch / Target**: `dev/v0.8-phase-a` (v0.8 Phase A scientific consistency refinement; Milestone 3 `v0.7.1` preserved untouched on `main`)  
+**Branch / Target**: `dev/v0.8-phase-a` (v0.8 Phases A & B complete; Milestone 3 `v0.7.1` preserved untouched on `main`)  
 **Scope Distinction**: This report explicitly separates **(1) Equation Verification**, **(2) Model / Screening Validation**, **(3) Genuine Usability Testing**, and **(4) Pending Field Validation**.
 
 ---
@@ -11,9 +11,9 @@
 | Validation Layer | Status | What Is Verified vs. What Is Not |
 | :--- | :---: | :--- |
 | **1. Equation Verification** | ✅ Verified | Algebraic and numerical alignment against published FAO-56, FAO-29 Rev. 1 (Tables 3 & 4), Maas & Hoffman (1977), Rhoades (1974), Keller & Bliesner (1990), Hargreaves & Samani (1985), and USDA Handbook No. 60. |
-| **2. Model & Screening Validation** | ✅ Verified | Deterministic monotonicity, numerical inversion accuracy, infeasibility handling, efficiency consistency, actual measurement timestamp checks, rainfall provenance, `insufficient_evidence` classification, and recommendation/Copilot guardrails (109 automated tests + EN/AR UI checks). |
-| **3. Genuine Usability Testing** | ⏳ In Progress | Anonymous Milestone 3 feedback pipeline is verified. No participant feedback has been fabricated. Specific UI/UX notes from the two real external testers are awaited before applying tester-requested UI refinements. |
-| **4. Field Agronomic Validation** | ⏳ Pending | **Not yet performed.** Site-specific Al Dhafra calibration of `Kc`, application efficiency / distribution uniformity, subsurface drainage, transient root-zone salt dynamics, and date palm yield outcomes remains pending. |
+| **2. Model & Screening Validation** | ✅ Verified | Deterministic monotonicity, target numerical inversion accuracy & infeasibility, efficiency consistency, actual measurement timestamps, rainfall provenance, real-farm vs. synthetic evidence gating, vectorized Monte Carlo reproducibility/monotonicity, and recommendation/Copilot guardrails (115 automated tests + EN/AR Playwright UI verification). |
+| **3. Genuine Usability Testing** | ✅ Documented (Qualitative) | 2 genuine external Milestone 3 participants recorded (`U01` Environmental engineer via Google Meet; `U02` Engineering student written feedback) in `docs/usability_results_template.md`, with all UI/UX items implemented in English and Arabic. Numerical ratings/timings were not collected and are not fabricated. |
+| **4. Field Agronomic Validation** | ⏳ Pending | **Not yet performed.** Site-specific Al Dhafra calibration of `Kc`, application efficiency / distribution uniformity, subsurface drainage, transient root-zone salt dynamics, assumed uncertainty distributions, and date palm yield outcomes remains pending. |
 
 ---
 
@@ -51,6 +51,20 @@
    - **`insufficient_evidence` classification**: Fixed the evidence-gate gap where `has_ecw=True` + low `ECe` + missing water balance (`applied_l=None` or `etc_l=None`) previously fell through as `low` risk; now classified as `insufficient_evidence` with `missing_water_balance` and `expert_review_required = True`. Moderate measured soil `ECe` (`[4.0, 6.8)`) without `ECw` now preserves `moderate` stress visibility while flagging `missing_ecw` and `expert_review_required = True`.
    - **Actual measurement timestamp handling**: Added `measured_at` to `SalinityInput` and allowed `SalinityReading.timestamp = None`; `services.py` no longer fabricates `datetime.now()` for undated readings, and `_is_recent()` returns `False` for missing or future timestamps while safety-first flagging undated readings `>= ece_90`.
    - **Rainfall provenance**: Exposed structured `input_provenance["rainfall"]` (`effective_rain_mm_per_day`, `rain_origin`, `effective_rain_threshold_mm`, `below_screening_threshold`, `weather_model_precip_auto_subtracted: false`) in API responses, Water Intelligence UI, reports, and Copilot context.
+   - **Real-farm vs. synthetic demonstration separation**: `select_recommendations()` now strictly separates `advisory_context = "synthetic_demonstration"` from `"real_farm_advisory"`. For real farms (`scenario_origin != "synthetic_demonstration"`), no irrigation alternative may be classified as `"actionable"` when recent laboratory soil `ECe` (`missing_recent_soil_ece`) or confirmed subsurface drainage evidence (`missing_drainage_evidence`) is absent.
+
+---
+
+## 3B. Phase B — Uncertainty-Aware Decision Engine (`uncertainty.py`)
+
+- **Reproducible Vectorized Monte Carlo (`np.random.default_rng(seed)`)**: Evaluates all fixed irrigation candidates (`S0`, `S1`, `S2`, `S2_target`, and fixed frontier volumes) simultaneously against identical shared sampled arrays (`ECw`, `ET0`, `Kc`, application efficiency — Common Random Numbers), guaranteeing monotonic behavior and bit-for-bit reproducibility.
+- **Explicitly Uncalibrated Screening Distributions (`field_calibrated: False`)**:
+  - `ECw`: truncated Normal (`±15%` relative SD, clipped `[0, 2.5 × ECw]`).
+  - `ET0`: truncated Normal (`±12%` relative SD, clipped `[0, 2.5 × ET0]`).
+  - `Kc`: Uniform `[max(0.05, Kc − 0.10), min(1.50, Kc + 0.10)]`.
+  - Application efficiency: asymmetric Uniform `[max(35%, Ea − 7.5%), min(98%, Ea + 5.0%)]`.
+- **Assumed Constraint Satisfaction Rates ≠ Empirical Probabilities**: Every API response, UI panel, report, and Copilot context explicitly states that constraint satisfaction fractions, water-demand failure rates, salinity exceedance rates, and `p05–p95` `ECe_ss` bands reflect **assumed screening distributions** under a steady-state model — NOT empirically validated field probabilities.
+- **Guardrail Preservation**: Monte Carlo satisfaction rates **never** relax deterministic specialist-review gates. Missing recent soil `ECe`, unconfirmed subsurface drainage, elevated measured `ECe`, uncalibrated bulk sensors, and water reductions raising median modeled `ECe` keep `specialist_review_required = True` and `actionable = False`, strictly separating `min_water_robust_alternative` (modeled feasibility) from actionable advice.
 
 ---
 

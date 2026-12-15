@@ -519,6 +519,7 @@ choice = actionable_rec or next((r for r in rows if r["candidate_id"] == selecte
 ref_leaching = opt.get("reference_leaching")
 target_inv = opt.get("target_inversion") or {}
 yield_pot_rows = opt.get("yield_potential_comparisons") or []
+mc_uncertainty = opt.get("monte_carlo_uncertainty")
 input_prov = result.get("input_provenance") or {}
 
 prov_badge_key = weather_meta.get("provenance") or active_origin
@@ -1478,6 +1479,125 @@ elif active_page == "optimization":
         )
         st.dataframe(yp_df, hide_index=True, use_container_width=True)
         st.warning(tr("optimization_page.yield_potential_exploratory_note"))
+
+    st.divider()
+    st.subheader(tr("optimization_page.uncertainty_heading"))
+    st.caption(tr("optimization_page.uncertainty_caption"))
+    mc_c1, mc_c2 = st.columns(2)
+    mc_sat_pct = mc_c1.slider(
+        tr("optimization_page.uncertainty_target_slider"),
+        min_value=60,
+        max_value=99,
+        value=85,
+        step=1,
+        key="opt_mc_sat_target",
+    )
+    mc_n_samples = mc_c2.selectbox(
+        tr("optimization_page.uncertainty_samples_select"),
+        [500, 1000, 2000],
+        index=1,
+        key="opt_mc_n_samples",
+    )
+    active_mc = mc_uncertainty
+    if mc_sat_pct != 85 or mc_n_samples != 1000:
+        mc_payload = dict(payload)
+        mc_payload["uncertainty"] = {
+            "enabled": True,
+            "n_samples": int(mc_n_samples),
+            "seed": 42,
+            "min_satisfaction_fraction": round(mc_sat_pct / 100.0, 2),
+        }
+        try:
+            mc_res = api_post("/analyze", mc_payload)
+            active_mc = (mc_res.get("v04_optimization") or {}).get("monte_carlo_uncertainty")
+        except (requests.RequestException, ValueError):
+            active_mc = mc_uncertainty
+
+    if active_mc and active_mc.get("available"):
+        rob_alt = active_mc.get("min_water_robust_alternative")
+        if rob_alt:
+            st.info(
+                tr(
+                    "optimization_page.uncertainty_robust_card",
+                    option=rob_alt["option_id"],
+                    liters=rob_alt["daily_liters"],
+                    sat=rob_alt["constraint_satisfaction_fraction"],
+                    wf=rob_alt["water_demand_failure_fraction"],
+                    p50=rob_alt["ece_ss_p50_ds_m"] or 0.0,
+                    p05=rob_alt["ece_ss_p05_ds_m"] or 0.0,
+                    p95=rob_alt["ece_ss_p95_ds_m"] or 0.0,
+                )
+            )
+        else:
+            st.warning(tr("optimization_page.uncertainty_no_robust"))
+        st.caption(tr("optimization_page.uncertainty_guardrail_banner"))
+
+        mc_frontier_pts = [
+            r for r in (active_mc.get("candidates") or [])
+            if r.get("source") == "frontier" and r.get("ece_ss_p50_ds_m") is not None
+        ]
+        if mc_frontier_pts:
+            mc_df = pd.DataFrame(mc_frontier_pts).sort_values("daily_liters")
+            fig_mc = go.Figure()
+            fig_mc.add_trace(
+                go.Scatter(
+                    x=list(mc_df["daily_liters"]) + list(mc_df["daily_liters"])[::-1],
+                    y=list(mc_df["ece_ss_p95_ds_m"]) + list(mc_df["ece_ss_p05_ds_m"])[::-1],
+                    fill="toself",
+                    fillcolor="rgba(31, 110, 78, 0.18)",
+                    line=dict(color="rgba(255,255,255,0)"),
+                    name="p05–p95 ECe Band",
+                )
+            )
+            fig_mc.add_trace(
+                go.Scatter(
+                    x=mc_df["daily_liters"],
+                    y=mc_df["ece_ss_p50_ds_m"],
+                    mode="lines+markers",
+                    name="Median ECe (p50)",
+                    line=dict(color="#1B4332", width=2.5),
+                )
+            )
+            fig_mc.add_hline(y=thresholds["ece_t"].value, line_dash="dash", line_color="#15803D", annotation_text=tr("charts.threshold_100"))
+            fig_mc.update_layout(
+                title=tr("optimization_page.uncertainty_chart_title"),
+                xaxis_title=tr("charts.frontier_x"),
+                yaxis_title=tr("charts.frontier_y"),
+                margin=dict(l=45, r=20, t=55, b=50),
+            )
+            st.plotly_chart(fig_mc, use_container_width=True)
+
+        mc_summary_rows = [
+            r for r in (active_mc.get("candidates") or [])
+            if r.get("source") == "candidate" or (rob_alt and r.get("option_id") == rob_alt.get("option_id"))
+        ]
+        if mc_summary_rows:
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        {
+                            tr("table.strategy"): r["option_id"],
+                            tr("table.daily_liters"): round(r["daily_liters"], 1),
+                            tr("table.mc_satisfaction"): round(r["constraint_satisfaction_fraction"] * 100.0, 1),
+                            tr("table.mc_water_fail"): round(r["water_demand_failure_fraction"] * 100.0, 1),
+                            tr("table.mc_salt_exceed"): round(r["salinity_exceedance_fraction"] * 100.0, 1),
+                            tr("table.mc_ece_band"): (
+                                f"{r['ece_ss_p50_ds_m']:.2f} [{r['ece_ss_p05_ds_m']:.2f}–{r['ece_ss_p95_ds_m']:.2f}]"
+                                if r.get("ece_ss_p50_ds_m") is not None
+                                else "—"
+                            ),
+                        }
+                        for r in mc_summary_rows
+                    ]
+                ),
+                hide_index=True,
+                use_container_width=True,
+            )
+        with st.expander(tr("optimization_page.uncertainty_assumptions_expander"), expanded=False):
+            st.dataframe(pd.DataFrame(active_mc.get("distribution_assumptions") or []), hide_index=True, use_container_width=True)
+            st.caption(active_mc.get("probability_disclaimer", ""))
+    else:
+        st.info(tr("status.no_frontier"))
     col_a, col_b = st.columns(2)
     with col_a:
         st.subheader(tr("optimization_page.assumptions_heading"))

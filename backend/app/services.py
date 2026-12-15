@@ -23,6 +23,7 @@ from oasisguard.decision.scenarios import (
     compare_scenarios,
     select_recommendations,
 )
+from oasisguard.decision.uncertainty import UncertaintyConfig, run_monte_carlo_uncertainty
 from oasisguard.models import ECType, IrrigationMethod, ProvenanceTag, SalinityReading
 
 
@@ -271,6 +272,54 @@ def run_analysis(request: AnalysisRequest) -> dict:
         baseline_liters=s0.daily_liters,
     )
 
+    mc_uncertainty = None
+    mc_req = request.uncertainty
+    if mc_req is None or mc_req.enabled:
+        mc_cfg = (
+            UncertaintyConfig(
+                n_samples=mc_req.n_samples,
+                seed=mc_req.seed,
+                ecw_rel_std=mc_req.ecw_rel_std,
+                et0_rel_std=mc_req.et0_rel_std,
+                kc_half_width=mc_req.kc_half_width,
+                eff_minus=mc_req.eff_minus,
+                eff_plus=mc_req.eff_plus,
+                min_satisfaction_fraction=mc_req.min_satisfaction_fraction,
+                max_water_failure_fraction=mc_req.max_water_failure_fraction,
+            )
+            if mc_req is not None
+            else UncertaintyConfig()
+        )
+        fixed_mc_candidates: list[dict] = [
+            {"option_id": c.schedule_id, "source": "candidate", "daily_liters": c.daily_liters}
+            for c in candidates
+            if c.daily_liters > 0
+        ]
+        for pt in frontier_data or []:
+            fixed_mc_candidates.append(
+                {
+                    "option_id": pt["option_id"],
+                    "source": "frontier",
+                    "daily_liters": pt["daily_liters"],
+                }
+            )
+        mc_uncertainty = run_monte_carlo_uncertainty(
+            ecw=ecw_value,
+            et0_mm=request.et0_mm_per_day,
+            kc=request.kc,
+            effective_rain_mm=request.effective_rain_mm_per_day,
+            efficiency=request.efficiency_percent,
+            area_m2=request.area_m2,
+            method=request.irrigation_method,
+            thresholds=thresholds,
+            fixed_candidates=fixed_mc_candidates,
+            deterministic_selection=selection,
+            baseline_assessment=baseline_assessment,
+            tree_count=request.tree_count,
+            baseline_liters=s0.daily_liters,
+            config=mc_cfg,
+        )
+
     s2 = next((c for c in candidates if c.schedule_id == "S2"), None)
     explicit_leach = None
     if request.leaching and net_val > 0:
@@ -315,6 +364,7 @@ def run_analysis(request: AnalysisRequest) -> dict:
             "reference_leaching": ref_leaching,
             "target_inversion": target_inversion,
             "yield_potential_comparisons": yield_potential_comparisons,
+            "monte_carlo_uncertainty": mc_uncertainty,
             "localized_drip_limitation": LOCALIZED_DRIP_LIMITATION,
             "advisory_context": selection["advisory_context"],
             "is_synthetic_demo": selection["is_synthetic_demo"],

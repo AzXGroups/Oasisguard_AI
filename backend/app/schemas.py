@@ -48,6 +48,21 @@ class SalinityInput(BaseModel):
         return self
 
 
+class UncertaintyInput(BaseModel):
+    """Optional configuration for reproducible vectorized Monte Carlo uncertainty screening."""
+
+    enabled: bool = True
+    n_samples: int = Field(default=1000, ge=100, le=20000)
+    seed: int = Field(default=42, ge=0, le=2_147_483_647)
+    ecw_rel_std: float = Field(default=0.15, ge=0.0, le=0.5)
+    et0_rel_std: float = Field(default=0.12, ge=0.0, le=0.5)
+    kc_half_width: float = Field(default=0.10, ge=0.0, le=0.5)
+    eff_minus: float = Field(default=7.5, ge=0.0, le=30.0)
+    eff_plus: float = Field(default=5.0, ge=0.0, le=20.0)
+    min_satisfaction_fraction: float = Field(default=0.85, ge=0.5, le=1.0)
+    max_water_failure_fraction: float = Field(default=0.05, ge=0.0, le=0.5)
+
+
 class AnalysisRequest(BaseModel):
     tree_count: int | None = Field(default=None, gt=0)
     area_m2: float = Field(gt=0)
@@ -66,6 +81,10 @@ class AnalysisRequest(BaseModel):
     drainage_evidence_confirmed: bool = Field(
         default=False,
         description="Whether site subsurface drainage conditions have been explicitly confirmed in the field. Defaults to False (unmeasured).",
+    )
+    uncertainty: UncertaintyInput | None = Field(
+        default=None,
+        description="Optional Monte Carlo uncertainty screening configuration (assumed, uncalibrated distributions).",
     )
     scenario_id: str | None = None
     scenario_origin: Origin = Origin.measured

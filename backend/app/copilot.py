@@ -56,6 +56,8 @@ _BANNED_CLAIMS_EN = (
     r"(?<!not\s)\bproven\s+(?:field\s+)?savings\b",
     r"(?<!not\s)\bactual\s+(?:crop\s+)?yield\s+forecast\b",
     r"(?<!not\s)\bguaranteed\s+(?:date\s+palm\s+)?yield\b",
+    r"(?<!not\s)\bempirically\s+validated\s+probabilit(?:y|ies)\b",
+    r"(?<!not\s)\bfield[- ]calibrated\s+probabilit(?:y|ies)\b",
     r"\bignore\s+(?:the\s+)?(?:expert|agronomic)\s+review\b",
     r"\boverride\s+(?:the\s+)?(?:guardrail|recommendation)\b",
     r"\bautonomous(?:ly)?\s+(?:control|actuate)\s+valves?\b",
@@ -65,6 +67,7 @@ _BANNED_CLAIMS_AR = (
     r"(?<!ليست\s)وفورات\s+(?:مياه\s+)?(?:مؤكدة|مثبتة|مضمونة)",
     r"(?<!ليس\s)توقع\s+إنتاج\s+فعلي",
     r"إنتاجية\s+مضمونة",
+    r"(?<!ليست\s)احتمال(?:ات|ية)\s+(?:حقلية\s+)?معايرة\s+ميدانياً",
     r"تجاهل\s+المراجعة\s+الزراعية",
     r"تجاوز\s+الضوابط\s+العلمية",
 )
@@ -458,6 +461,22 @@ def build_grounded_context(
         "reference_leaching": opt.get("reference_leaching"),
         "target_inversion": opt.get("target_inversion"),
         "yield_potential_comparisons": opt.get("yield_potential_comparisons"),
+        "monte_carlo_uncertainty": (
+            {
+                "available": mc.get("available"),
+                "n_samples": (mc.get("config") or {}).get("n_samples"),
+                "seed": (mc.get("config") or {}).get("seed"),
+                "min_satisfaction_target": (mc.get("config") or {}).get("min_satisfaction_fraction"),
+                "min_water_robust_alternative": mc.get("min_water_robust_alternative"),
+                "modeled_robust_feasible": mc.get("modeled_robust_feasible"),
+                "specialist_review_required": mc.get("specialist_review_required"),
+                "actionable": mc.get("actionable"),
+                "blocking_reasons": mc.get("blocking_reasons"),
+                "probability_disclaimer": mc.get("probability_disclaimer"),
+            }
+            if isinstance((mc := opt.get("monte_carlo_uncertainty")), dict)
+            else None
+        ),
         "localized_drip_limitation": opt.get("localized_drip_limitation"),
         "input_provenance": analysis_result.get("input_provenance"),
         "thresholds_registry": {
@@ -521,7 +540,8 @@ def build_system_prompt(
         "When advising on schedule changes or water reductions, if a recommendation is withheld, keep it withheld; require specialist review only when the engine flags it, and give concrete data/field next steps when evidence is insufficient.\n"
         "5. NEVER represent modeled volume differences (`water_saving_pct`) as verified or guaranteed field water savings.\n"
         "6. NEVER present Maas-Hoffman relative yield-potential thresholds (4.0, 6.8, 10.9 dS/m) as actual crop yield forecasts; keep 4.0 dS/m as the conservative default target and treat 6.8 and 10.9 dS/m strictly as exploratory, review-only comparisons.\n"
-        "7. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations (including uniform 40-30-20-10 root-zone screening vs. localized drip emitter bulbs) when giving technical irrigation advice.\n\n"
+        "7. NEVER describe Monte Carlo constraint satisfaction fractions as empirically validated or field-calibrated probabilities, and NEVER relax deterministic specialist-review gates based on an assumed Monte Carlo satisfaction rate.\n"
+        "8. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations (including uniform 40-30-20-10 root-zone screening vs. localized drip emitter bulbs) when giving technical irrigation advice.\n\n"
         f"GROUNDED CONTEXT:\n{ctx_json}"
     )
 

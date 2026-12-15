@@ -163,7 +163,11 @@
     "expert_review": "Review",
     "target_ece": "Target ECe (dS/m)",
     "theoretical_yield_pct": "Theoretical Rel. Yield (%)",
-    "target_status": "Governance Status"
+    "target_status": "Governance Status",
+    "mc_satisfaction": "Assumed Satisfaction (%)",
+    "mc_water_fail": "Water Failure (%)",
+    "mc_salt_exceed": "ECe >= 4.0 (%)",
+    "mc_ece_band": "Modeled ECe p50 [p05–p95] (dS/m)"
   },
   "farm_page": {
     "heading": "SQLite Farm Profile Management",
@@ -209,6 +213,15 @@
     "yield_potential_heading": "Theoretical Maas-Hoffman Relative Yield-Potential Comparison (Screening Only)",
     "yield_potential_caption": "Compares FAO-29 Table 4 / Maas-Hoffman (1977) screening thresholds: 4.0 dS/m (100%, conservative default target), 6.8 dS/m (90%, exploratory & review-only), and 10.9 dS/m (75%, exploratory & review-only). These are NOT crop yield forecasts.",
     "yield_potential_exploratory_note": "Conservative default target remains ECe_t = 4.0 dS/m. The 6.8 and 10.9 dS/m targets are exploratory, review-only comparisons and are never issued as actionable recommendations.",
+    "uncertainty_heading": "Uncertainty-Aware Robust Screening (Vectorized Monte Carlo)",
+    "uncertainty_caption": "Evaluates fixed irrigation volumes against identical sampled ECw, ET₀, Kc, and efficiency conditions using assumed, uncalibrated screening distributions. Satisfaction rates are NOT empirically validated field probabilities.",
+    "uncertainty_target_slider": "Minimum assumed-model constraint satisfaction target (%)",
+    "uncertainty_samples_select": "Monte Carlo sample count (reproducible seed = 42)",
+    "uncertainty_robust_card": "Minimum-water modeled robust alternative: {option} ({liters:,.0f} L/day, assumed satisfaction {sat:.1%}, water-demand failure {wf:.1%}, median ECe {p50:.2f} dS/m [p05–p95: {p05:.2f}–{p95:.2f}]).",
+    "uncertainty_no_robust": "No fixed irrigation candidate met the assumed-model constraint satisfaction and water-demand limits under the configured uncertainty ranges.",
+    "uncertainty_guardrail_banner": "Guardrail preserved: Monte Carlo satisfaction rates measure modeled robustness only — specialist review and missing-evidence gates remain strictly enforced.",
+    "uncertainty_assumptions_expander": "Inspect assumed parameter distributions (uncalibrated screening ranges)",
+    "uncertainty_chart_title": "Modeled Root-Zone ECe Uncertainty Band (p05–p95) & Assumed Satisfaction",
     "assumptions_heading": "Model Assumptions",
     "limitations_heading": "Model Limitations & Caveats"
   },
