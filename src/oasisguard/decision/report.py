@@ -39,6 +39,7 @@ class ReportBundle(BaseModel):
     target_inversion: Dict[str, Any] | None = None
     yield_potential_comparisons: List[Dict[str, Any]] = []
     monte_carlo_uncertainty: Dict[str, Any] | None = None
+    measurement_intelligence: Dict[str, Any] | None = None
     input_provenance: Dict[str, Any] = {}
     provenance_table: List[Dict[str, str]]
     assumptions: List[str]
@@ -134,6 +135,7 @@ def build_report(
         target_inversion=opt.get("target_inversion"),
         yield_potential_comparisons=opt.get("yield_potential_comparisons", []),
         monte_carlo_uncertainty=opt.get("monte_carlo_uncertainty"),
+        measurement_intelligence=opt.get("measurement_intelligence"),
         input_provenance=input_prov,
         provenance_table=provenance_table,
         assumptions=assumptions,
@@ -249,6 +251,19 @@ def render_report(bundle: ReportBundle, fmt: Literal["md", "html", "json", "csv"
                     ),
                     f"- **Specialist Review Required**: `{mc.get('specialist_review_required')}` | **Actionable**: `{mc.get('actionable')}`",
                     f"- **Disclaimer**: {mc.get('probability_disclaimer', '')}",
+                ]
+            )
+
+        if bundle.measurement_intelligence and bundle.measurement_intelligence.get("available"):
+            mi = bundle.measurement_intelligence
+            top_m = mi.get("top_priority_measurement") or {}
+            lines.extend(
+                [
+                    "",
+                    "## Measurement Intelligence (Decision-Sensitivity Ranking — Not Formal EVPI)",
+                    "",
+                    f"- **Highest-Priority Next Check**: {top_m.get('title_en', '—')} — {top_m.get('plain_en', '')}",
+                    f"- **Methodology Note**: {mi.get('methodology_disclaimer', '')}",
                 ]
             )
 

@@ -1,4 +1,4 @@
-# Test Report — OasisGuard AI (v0.8 Phases A & B Dev Branch)
+# Test Report — OasisGuard AI (v0.8 Phases A, B, C & Farmer MVP Dev Branch)
 
 **Date**: 2026-12-15  
 **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main`)  
@@ -11,10 +11,10 @@ Command:
 $env:PYTHONPATH = "src;backend"
 python -m pytest -v tests backend/tests
 ```
-- **Total Collected**: **119**
-- **Passed**: **119** (102 preserved v0.7.1 tests — with 1 scientifically justified expectation update for `S2_target` — plus 9 Phase A scientific/usability/real-farm-gate tests, 4 Phase B vectorized Monte Carlo uncertainty tests, and 4 interactive Virtual Farm Simulator tests)
+- **Total Collected**: **123**
+- **Passed**: **123** (102 preserved v0.7.1 tests — with 1 scientifically justified expectation update for `S2_target` — plus 9 Phase A tests, 4 Phase B Monte Carlo tests, 4 Virtual Farm Simulator tests, and 4 Phase C Measurement Intelligence / Voice / PWA / IoT boundary tests)
 - **Failed**: **0**
-- **Duration**: **14.79s**
+- **Duration**: **18.73s**
 - **Live `/api/v1/forecast/status` Latency**: **4.0ms** (restarted `v0.7.1` backend; down from ~6.7s warm / >8s cold `ReadTimeout`).
 
 ### Breakdown by Test File
@@ -30,6 +30,7 @@ python -m pytest -v tests backend/tests
 | `tests/test_v080_phase_a_scientific.py` | `ECw=6 -> 12.84 dS/m` drip S2 benchmark, `S2_target` numerical inversion & infeasibility, Maas-Hoffman `4.0/6.8/10.9` review-only gating, efficiency consistency, `insufficient_evidence` & actual timestamps, rainfall provenance & unit checks, Copilot yield-forecast guardrails, real-farm evidence gating vs. demo status, U01/U02 bilingual usability helpers | 9 | PASSED |
 | `tests/test_v080_phase_b_uncertainty.py` | Vectorized Monte Carlo reproducibility & scalar equivalence, Common Random Numbers monotonicity, configurable robust minimum-water selection, uncalibrated distribution disclosures, strict specialist-review preservation, Copilot probability guardrails & report integration | 4 | PASSED |
 | `tests/test_v080_virtual_farm.py` | FAO-29 40-30-20-10 root-zone 4-layer profile & zero-drainage honesty, live engine/uncertainty tracking, EN/AR compact & side-by-side HTML5 renderer with XSS protection, verified historical weather archive loader | 4 | PASSED |
+| `tests/test_v080_phase_c_mvp.py` | Dynamic (non-hardcoded) Phase C decision-sensitivity ranking, blocking evidence priority & non-EVPI Copilot/report guardrails, EN/AR voice accessibility widgets, PWA manifest/icon & IoT architecture boundary honesty | 4 | PASSED |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | PASSED |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | PASSED |
 | `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | PASSED |

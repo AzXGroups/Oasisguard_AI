@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="OasisGuard AI">
+  <rect width="512" height="512" rx="112" fill="#1B4332"/>
+  <circle cx="256" cy="256" r="196" fill="#2D6A4F" opacity="0.35"/>
+  <path d="M256 384 V230" stroke="#D8F3DC" stroke-width="26" stroke-linecap="round"/>
+  <path d="M256 232 C195 190 140 200 108 242" fill="none" stroke="#95D5B2" stroke-width="22" stroke-linecap="round"/>
+  <path d="M256 232 C317 190 372 200 404 242" fill="none" stroke="#95D5B2" stroke-width="22" stroke-linecap="round"/>
+  <path d="M256 226 C210 150 155 135 128 158" fill="none" stroke="#D8F3DC" stroke-width="22" stroke-linecap="round"/>
+  <path d="M256 226 C302 150 357 135 384 158" fill="none" stroke="#D8F3DC" stroke-width="22" stroke-linecap="round"/>
+  <path d="M256 122 C276 154 294 176 294 196 C294 217 277 234 256 234 C235 234 218 217 218 196 C218 176 236 154 256 122 Z" fill="#38BDF8"/>
+</svg>

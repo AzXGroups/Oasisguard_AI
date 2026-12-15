@@ -23,6 +23,7 @@ from oasisguard.decision.scenarios import (
     compare_scenarios,
     select_recommendations,
 )
+from oasisguard.decision.measurement_intelligence import run_measurement_intelligence
 from oasisguard.decision.uncertainty import UncertaintyConfig, run_monte_carlo_uncertainty
 from oasisguard.models import ECType, IrrigationMethod, ProvenanceTag, SalinityReading
 
@@ -320,6 +321,24 @@ def run_analysis(request: AnalysisRequest) -> dict:
             config=mc_cfg,
         )
 
+    measurement_intel = run_measurement_intelligence(
+        ecw=ecw_value,
+        et0_mm=request.et0_mm_per_day,
+        kc=request.kc,
+        effective_rain_mm=request.effective_rain_mm_per_day,
+        efficiency=request.efficiency_percent,
+        area_m2=request.area_m2,
+        method=request.irrigation_method,
+        thresholds=thresholds,
+        fixed_candidates=fixed_mc_candidates if (mc_req is None or mc_req.enabled) else [],
+        deterministic_selection=selection,
+        baseline_assessment=baseline_assessment,
+        baseline_mc=mc_uncertainty,
+        tree_count=request.tree_count,
+        baseline_liters=s0.daily_liters,
+        config=mc_cfg if (mc_req is None or mc_req.enabled) else UncertaintyConfig(),
+    )
+
     s2 = next((c for c in candidates if c.schedule_id == "S2"), None)
     explicit_leach = None
     if request.leaching and net_val > 0:
@@ -365,6 +384,7 @@ def run_analysis(request: AnalysisRequest) -> dict:
             "target_inversion": target_inversion,
             "yield_potential_comparisons": yield_potential_comparisons,
             "monte_carlo_uncertainty": mc_uncertainty,
+            "measurement_intelligence": measurement_intel,
             "localized_drip_limitation": LOCALIZED_DRIP_LIMITATION,
             "advisory_context": selection["advisory_context"],
             "is_synthetic_demo": selection["is_synthetic_demo"],

@@ -204,6 +204,7 @@ def run_monte_carlo_uncertainty(
     tree_count: Optional[int] = None,
     baseline_liters: float = 0.0,
     config: Optional[UncertaintyConfig] = None,
+    samples_override: Optional[Dict[str, np.ndarray]] = None,
 ) -> Dict[str, Any]:
     """
     Evaluate fixed irrigation candidates under shared sampled ECw, ET0, Kc, and efficiency
@@ -245,7 +246,11 @@ def run_monte_carlo_uncertainty(
             "guardrail_note": GUARDRAIL_PRESERVATION_NOTE,
         }
 
-    samples = sample_uncertainty_conditions(ecw, et0_mm, kc, efficiency, cfg)
+    samples = (
+        samples_override
+        if samples_override is not None
+        else sample_uncertainty_conditions(ecw, et0_mm, kc, efficiency, cfg)
+    )
     ecw_s = samples["ecw"][np.newaxis, :]          # (1, N)
     et0_s = samples["et0"][np.newaxis, :]          # (1, N)
     kc_s = samples["kc"][np.newaxis, :]            # (1, N)

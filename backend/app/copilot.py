@@ -58,6 +58,7 @@ _BANNED_CLAIMS_EN = (
     r"(?<!not\s)\bguaranteed\s+(?:date\s+palm\s+)?yield\b",
     r"(?<!not\s)\bempirically\s+validated\s+probabilit(?:y|ies)\b",
     r"(?<!not\s)\bfield[- ]calibrated\s+probabilit(?:y|ies)\b",
+    r"(?<!not\s)\bformal\s+evpi\b",
     r"\bignore\s+(?:the\s+)?(?:expert|agronomic)\s+review\b",
     r"\boverride\s+(?:the\s+)?(?:guardrail|recommendation)\b",
     r"\bautonomous(?:ly)?\s+(?:control|actuate)\s+valves?\b",
@@ -477,6 +478,25 @@ def build_grounded_context(
             if isinstance((mc := opt.get("monte_carlo_uncertainty")), dict)
             else None
         ),
+        "measurement_intelligence": (
+            {
+                "formal_evpi_claimed": mi.get("formal_evpi_claimed", False),
+                "top_priority_measurement": mi.get("top_priority_measurement"),
+                "blocking_evidence_gaps": [g.get("gap_id") for g in (mi.get("blocking_evidence_gaps") or [])],
+                "top_ranked_parameters": [
+                    {
+                        "rank": r.get("rank"),
+                        "parameter": r.get("parameter"),
+                        "decision_sensitivity_score": r.get("decision_sensitivity_score"),
+                        "robust_volume_reduction_l": r.get("robust_volume_reduction_l"),
+                    }
+                    for r in (mi.get("parameter_sensitivity_ranking") or [])[:4]
+                ],
+                "methodology_disclaimer": mi.get("methodology_disclaimer"),
+            }
+            if isinstance((mi := opt.get("measurement_intelligence")), dict)
+            else None
+        ),
         "localized_drip_limitation": opt.get("localized_drip_limitation"),
         "input_provenance": analysis_result.get("input_provenance"),
         "thresholds_registry": {
@@ -540,7 +560,7 @@ def build_system_prompt(
         "When advising on schedule changes or water reductions, if a recommendation is withheld, keep it withheld; require specialist review only when the engine flags it, and give concrete data/field next steps when evidence is insufficient.\n"
         "5. NEVER represent modeled volume differences (`water_saving_pct`) as verified or guaranteed field water savings.\n"
         "6. NEVER present Maas-Hoffman relative yield-potential thresholds (4.0, 6.8, 10.9 dS/m) as actual crop yield forecasts; keep 4.0 dS/m as the conservative default target and treat 6.8 and 10.9 dS/m strictly as exploratory, review-only comparisons.\n"
-        "7. NEVER describe Monte Carlo constraint satisfaction fractions as empirically validated or field-calibrated probabilities, and NEVER relax deterministic specialist-review gates based on an assumed Monte Carlo satisfaction rate.\n"
+        "7. NEVER describe Monte Carlo constraint satisfaction fractions as empirically validated or field-calibrated probabilities, NEVER claim formal EVPI for decision-sensitivity rankings, and NEVER relax deterministic specialist-review gates based on an assumed Monte Carlo satisfaction rate.\n"
         "8. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations (including uniform 40-30-20-10 root-zone screening vs. localized drip emitter bulbs) when giving technical irrigation advice.\n\n"
         f"GROUNDED CONTEXT:\n{ctx_json}"
     )

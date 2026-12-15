@@ -1,7 +1,7 @@
 # OasisGuard AI — Scientific Validation Report
 
 **Date**: 2026-12-15  
-**Branch / Target**: `dev/v0.8-phase-a` (v0.8 Phases A & B complete; Milestone 3 `v0.7.1` preserved untouched on `main`)  
+**Branch / Target**: `dev/v0.8-phase-a` (v0.8 Phases A, B, C, Virtual Farm Simulator & Mobile-First Farmer MVP; Milestone 3 `v0.7.1` preserved untouched on `main`)  
 **Scope Distinction**: This report explicitly separates **(1) Equation Verification**, **(2) Model / Screening Validation**, **(3) Genuine Usability Testing**, and **(4) Pending Field Validation**.
 
 ---
@@ -11,9 +11,9 @@
 | Validation Layer | Status | What Is Verified vs. What Is Not |
 | :--- | :---: | :--- |
 | **1. Equation Verification** | ✅ Verified | Algebraic and numerical alignment against published FAO-56, FAO-29 Rev. 1 (Tables 3 & 4), Maas & Hoffman (1977), Rhoades (1974), Keller & Bliesner (1990), Hargreaves & Samani (1985), and USDA Handbook No. 60. |
-| **2. Model & Screening Validation** | ✅ Verified | Deterministic monotonicity, target numerical inversion accuracy & infeasibility, efficiency consistency, actual measurement timestamps, rainfall provenance, real-farm vs. synthetic evidence gating, vectorized Monte Carlo reproducibility/monotonicity, and recommendation/Copilot guardrails (115 automated tests + EN/AR Playwright UI verification). |
+| **2. Model & Screening Validation** | ✅ Verified | Deterministic monotonicity, target numerical inversion accuracy & infeasibility, efficiency consistency, actual measurement timestamps, rainfall provenance, real-farm vs. synthetic evidence gating, vectorized Monte Carlo reproducibility/monotonicity, calculated Phase C decision-sensitivity measurement intelligence (non-EVPI), conceptual Virtual Farm layer profiles, and recommendation/Copilot guardrails (123 automated tests + desktop/mobile EN/AR Playwright verification). |
 | **3. Genuine Usability Testing** | ✅ Documented (Qualitative) | 2 genuine external Milestone 3 participants recorded (`U01` Environmental engineer via Google Meet; `U02` Engineering student written feedback) in `docs/usability_results_template.md`, with all UI/UX items implemented in English and Arabic. Numerical ratings/timings were not collected and are not fabricated. |
-| **4. Field Agronomic Validation** | ⏳ Pending | **Not yet performed.** Site-specific Al Dhafra calibration of `Kc`, application efficiency / distribution uniformity, subsurface drainage, transient root-zone salt dynamics, assumed uncertainty distributions, and date palm yield outcomes remains pending. |
+| **4. Field Agronomic & Hardware Validation** | ⏳ Pending | **Not yet performed.** Site-specific Al Dhafra calibration of `Kc`, application efficiency / distribution uniformity, subsurface drainage, transient root-zone salt dynamics, assumed uncertainty distributions, ESP32 sensor calibration (`docs/iot_hardware_architecture.md`), and date palm yield outcomes remain pending. |
 
 ---
 
@@ -65,6 +65,15 @@
   - Application efficiency: asymmetric Uniform `[max(35%, Ea − 7.5%), min(98%, Ea + 5.0%)]`.
 - **Assumed Constraint Satisfaction Rates ≠ Empirical Probabilities**: Every API response, UI panel, report, and Copilot context explicitly states that constraint satisfaction fractions, water-demand failure rates, salinity exceedance rates, and `p05–p95` `ECe_ss` bands reflect **assumed screening distributions** under a steady-state model — NOT empirically validated field probabilities.
 - **Guardrail Preservation**: Monte Carlo satisfaction rates **never** relax deterministic specialist-review gates. Missing recent soil `ECe`, unconfirmed subsurface drainage, elevated measured `ECe`, uncalibrated bulk sensors, and water reductions raising median modeled `ECe` keep `specialist_review_required = True` and `actionable = False`, strictly separating `min_water_robust_alternative` (modeled feasibility) from actionable advice.
+
+---
+
+## 3C. Phase C — Measurement Intelligence (`measurement_intelligence.py`)
+
+- **Calculated Decision-Sensitivity Ranking (Never Hardcoded)**: Uses identical Common-Random-Numbers samples from Phase B and evaluates counterfactuals holding each uncertain parameter (`ECw`, `ET₀`, `Kc`, application efficiency) fixed at its nominal value while leaving the other three uncertain. Ranks inputs strictly by calculated `feasibility_unlocked`, `robust_volume_reduction_l`, `satisfaction_gain_pct`, and `ece_band_width_reduction_ds_m`.
+- **Blocking Evidence Gaps Prioritized Separately**: Missing `ECw`, missing/undated/stale lab soil `ECe`, uncalibrated `EC_bulk`, and unconfirmed real-farm drainage are surfaced first as blocking gaps before continuous parameter refinement.
+- **No Formal EVPI Claim (`formal_evpi_claimed: False`)**: Explicitly discloses that decision-sensitivity ranking is NOT a formal Expected Value of Perfect Information (EVPI) calculation because no empirical prior, observation noise model, or farm economic utility function has been calibrated.
+- **Plain-Language Farmer Guidance**: Translates the highest-priority missing measurement or top sensitivity parameter into simple English and Arabic guidance on Farm Dashboard Home (with optional browser-native Web Speech read-aloud).
 
 ---
 

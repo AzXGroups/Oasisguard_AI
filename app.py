@@ -39,6 +39,10 @@ from oasisguard.virtual_farm import (
     load_verified_historical_weather,
     render_virtual_farm_html,
 )
+from oasisguard.voice_accessibility import (
+    build_spoken_farm_summary,
+    render_voice_accessibility_html,
+)
 
 st.set_page_config(page_title="OasisGuard AI v0.7.1", page_icon="🌴", layout="wide")
 
@@ -201,6 +205,26 @@ st.markdown(
     .badge-high {{ background: #FEE2E2; color: #991B1B; }}
     .badge-insufficient_evidence {{ background: #E2E8F0; color: #334155; }}
     .badge-prov {{ background: #D8F3DC; color: #1B4332; border: 1px solid #95D5B2; }}
+    .badge-live {{ background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; }}
+    .badge-cached {{ background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }}
+    .badge-sim {{ background: #E0F2FE; color: #075985; border: 1px solid #7DD3FC; }}
+    /* Mobile-first large touch targets (>= 48px) and responsive readability */
+    .stButton > button, .stDownloadButton > button, [data-testid="stFormSubmitButton"] > button {{
+        min-height: 48px !important;
+        border-radius: 12px !important;
+        font-weight: 600 !important;
+        padding: 0.55rem 1rem !important;
+    }}
+    @media (max-width: 640px) {{
+        [data-testid="stMainBlockContainer"] {{
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+            padding-top: 1.5rem !important;
+        }}
+        .og-kpi-grid {{ grid-template-columns: 1fr 1fr; gap: 0.65rem; }}
+        .og-kpi-value {{ font-size: 1.28rem; }}
+        .og-hero {{ padding: 1rem 1.05rem; }}
+    }}
     </style>
     """,
     unsafe_allow_html=True,
@@ -526,9 +550,19 @@ ref_leaching = opt.get("reference_leaching")
 target_inv = opt.get("target_inversion") or {}
 yield_pot_rows = opt.get("yield_potential_comparisons") or []
 mc_uncertainty = opt.get("monte_carlo_uncertainty")
+measurement_intel = opt.get("measurement_intelligence") or {}
 input_prov = result.get("input_provenance") or {}
 
 prov_badge_key = weather_meta.get("provenance") or active_origin
+if prov_badge_key == "open_meteo_api":
+    freshness_label, freshness_cls = tr("farmer.data_label_live"), "badge-live"
+elif prov_badge_key == "open_meteo_cache":
+    freshness_label, freshness_cls = tr("farmer.data_label_cached"), "badge-cached"
+elif opt.get("is_synthetic_demo", active_origin == "synthetic_demonstration"):
+    freshness_label, freshness_cls = tr("farmer.data_label_simulated"), "badge-sim"
+else:
+    freshness_label, freshness_cls = tr("farmer.data_label_measured"), "badge-prov"
+
 context_badge_txt = (
     tr("farmer.demo_status_badge")
     if opt.get("is_synthetic_demo", active_origin == "synthetic_demonstration")
@@ -536,6 +570,7 @@ context_badge_txt = (
 )
 st.markdown(
     f"<span class='og-badge badge-prov'>✓ {tr('status.api_connected')}</span>"
+    f"<span class='og-badge {freshness_cls}'>{freshness_label}</span>"
     f"<span class='og-badge badge-prov'>{context_badge_txt}</span>"
     f"<span class='og-badge badge-prov'>{tr('provenance.' + prov_badge_key)}</span>"
     f"<span class='og-badge badge-prov'>{tr('sidebar.methods.' + method)}</span>",
@@ -822,6 +857,21 @@ def render_report_downloads(key_prefix: str) -> None:
 if ui_mode == "farmer":
     farmer_sum = build_farmer_summary(result, payload, profile_ctx, weather_meta=weather_meta, lang=LANG)
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    top_meas = (measurement_intel.get("top_priority_measurement") or {}) if isinstance(measurement_intel, dict) else {}
+
+    # Mobile-friendly large touch-target top quick navigation bar
+    f_nav_keys = ["home", "my_farm", "water_soil", "assistant", "reports"]
+    f_nav_icons = {"home": "🏠", "my_farm": "🌴", "water_soil": "💧", "assistant": "💬", "reports": "📄"}
+    qnav_cols = st.columns(len(f_nav_keys))
+    for q_idx, fk in enumerate(f_nav_keys):
+        qnav_cols[q_idx].button(
+            f"{f_nav_icons[fk]} {tr(f'farmer.pages.{fk}')}",
+            key=f"farmer_qnav_{fk}",
+            type="primary" if active_page == fk else "secondary",
+            use_container_width=True,
+            on_click=navigate_workspace_page,
+            args=(st.session_state, "nav_farmer", fk, f_nav_keys),
+        )
 
     if farmer_sum["is_demo"]:
         st.info(tr("farmer.demo_banner"))
@@ -831,6 +881,9 @@ if ui_mode == "farmer":
             for idx in range(1, 6):
                 st.markdown(f"**{tr(f'farmer.onboarding_s{idx}_title')}**")
                 st.write(tr(f"farmer.onboarding_s{idx}_body"))
+            st.divider()
+            st.markdown(f"**📱 {tr('farmer.install_app_title')}**")
+            st.markdown(tr("farmer.install_app_body"))
 
         st.markdown(
             f"""
@@ -899,6 +952,24 @@ if ui_mode == "farmer":
                 )
 
         st.markdown(f"<div class='og-card'>{farmer_sum['salinity_explanation'].replace(chr(10), '<br/>')}</div>", unsafe_allow_html=True)
+
+        # Phase C Measurement Intelligence — plain-language "Most Helpful Next Field Check"
+        if top_meas:
+            mi_title = top_meas.get("title_ar" if IS_AR else "title_en", "")
+            mi_body = top_meas.get("plain_ar" if IS_AR else "plain_en", "")
+            if mi_title or mi_body:
+                st.markdown(
+                    f"<div class='og-card'><strong>🧭 {tr('farmer.next_check_heading')}: {mi_title}</strong><br/>{mi_body}</div>",
+                    unsafe_allow_html=True,
+                )
+
+        # Optional device-native voice read-aloud accessibility widget
+        spoken_script = build_spoken_farm_summary(farmer_sum, top_measurement=top_meas, lang=LANG)
+        components.html(
+            render_voice_accessibility_html(spoken_script, mode="read_aloud", lang=LANG),
+            height=105,
+            scrolling=False,
+        )
 
         st.subheader(f"🌱 {tr('farmer.visual_summary_heading')}")
         vf_home_state = build_virtual_farm_state(
@@ -1142,6 +1213,12 @@ if ui_mode == "farmer":
         )
 
         st.markdown(f"**{tr('copilot.quick_heading')}**")
+        with st.expander(f"🎙️ {tr('farmer.voice_dictate_heading')}", expanded=False):
+            components.html(
+                render_voice_accessibility_html("", mode="dictate", lang=LANG),
+                height=145,
+                scrolling=False,
+            )
         fq_cols = st.columns(2)
         f_quick = ["q_water", "q_salt", "q_save", "q_expert"]
         f_queued = None
@@ -1619,6 +1696,42 @@ elif active_page == "optimization":
             st.caption(active_mc.get("probability_disclaimer", ""))
     else:
         st.info(tr("status.no_frontier"))
+
+    # Phase C — Measurement Intelligence (Calculated Decision Sensitivity)
+    st.divider()
+    st.subheader(tr("optimization_page.mi_heading"))
+    st.caption(tr("optimization_page.mi_caption"))
+    mi_gaps = measurement_intel.get("blocking_evidence_gaps") or []
+    mi_rank = measurement_intel.get("parameter_sensitivity_ranking") or []
+    if mi_gaps:
+        st.markdown(f"**{tr('optimization_page.mi_blocking_heading')}**")
+        for g in mi_gaps:
+            g_t = g.get("title_ar" if IS_AR else "title_en", "")
+            g_p = g.get("plain_ar" if IS_AR else "plain_en", "")
+            st.warning(f"**{g_t}** — {g_p}")
+    else:
+        st.caption(tr("optimization_page.mi_no_blocking"))
+    if mi_rank:
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        tr("optimization_page.mi_col_rank"): r["rank"],
+                        tr("optimization_page.mi_col_param"): r["label_ar" if IS_AR else "label_en"],
+                        tr("optimization_page.mi_col_score"): r["decision_sensitivity_score"],
+                        tr("optimization_page.mi_col_vol_red"): r["robust_volume_reduction_l"],
+                        tr("optimization_page.mi_col_sat_gain"): r["satisfaction_gain_pct"],
+                        tr("optimization_page.mi_col_ece_red"): r["ece_band_width_reduction_ds_m"],
+                        tr("optimization_page.mi_col_how"): r["measurement_method_ar" if IS_AR else "measurement_method_en"],
+                    }
+                    for r in mi_rank
+                ]
+            ),
+            hide_index=True,
+            use_container_width=True,
+        )
+    if measurement_intel.get("methodology_disclaimer"):
+        st.caption(measurement_intel["methodology_disclaimer"])
     col_a, col_b = st.columns(2)
     with col_a:
         st.subheader(tr("optimization_page.assumptions_heading"))
@@ -1865,6 +1978,7 @@ elif active_page == "evidence":
     else:
         ec2.metric(tr("evidence_page.iot_status"), "Unavailable")
         ec2.warning(f"IoT contract check failed: {iot_err}")
+    st.info(tr("evidence_page.iot_arch_note"))
 
 else:  # copilot
     st.info(tr("copilot.intro"))

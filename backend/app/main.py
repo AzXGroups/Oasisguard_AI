@@ -524,6 +524,20 @@ def create_app() -> FastAPI:
             headers={"Content-Disposition": f'attachment; filename="oasisguard_feedback_summary.{fmt}"'},
         )
 
+    @app.get("/manifest.json", include_in_schema=False)
+    def pwa_manifest():
+        return FileResponse(
+            Path(__file__).parent / "static" / "manifest.json",
+            media_type="application/manifest+json",
+        )
+
+    @app.get("/icon.svg", include_in_schema=False)
+    def pwa_icon():
+        return FileResponse(
+            Path(__file__).parent / "static" / "icon.svg",
+            media_type="image/svg+xml",
+        )
+
     @app.get("/", include_in_schema=False)
     def dashboard():
         return FileResponse(Path(__file__).parent / "static" / "index.html")
