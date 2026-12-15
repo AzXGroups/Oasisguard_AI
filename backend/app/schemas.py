@@ -163,6 +163,17 @@ class CopilotChatRequest(BaseModel):
     offline_only: bool = False
 
 
+class ReportExportRequest(BaseModel):
+    """Export a deterministic SHA-256 hash-stamped scenario comparison or farm summary report."""
+
+    analysis: AnalysisRequest
+    farm_profile: dict | None = None
+    weather_meta: dict | None = None
+    lang: Literal["en", "ar"] = "en"
+    fmt: Literal["html", "md", "json", "csv"] = "html"
+    style: Literal["farmer", "expert"] = "farmer"
+
+
 class AnonymousFeedbackCreate(BaseModel):
     """Strictly anonymous usability feedback (no names, emails, or personal identifiers)."""
 

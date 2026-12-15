@@ -11,10 +11,10 @@ Command:
 $env:PYTHONPATH = "src;backend"
 python -m pytest -v tests backend/tests
 ```
-- **Total Collected**: **123**
-- **Passed**: **123** (102 preserved v0.7.1 tests — with 1 scientifically justified expectation update for `S2_target` — plus 9 Phase A tests, 4 Phase B Monte Carlo tests, 4 Virtual Farm Simulator tests, and 4 Phase C Measurement Intelligence / Voice / PWA / IoT boundary tests)
+- **Total Collected**: **124**
+- **Passed**: **124** (102 preserved v0.7.1 tests — with 1 scientifically justified expectation update for `S2_target` — plus 9 Phase A tests, 4 Phase B Monte Carlo tests, 4 Virtual Farm Simulator tests, 4 Phase C Measurement Intelligence / Voice / PWA / IoT boundary tests, and 1 Responsive Product Redesign web/API test suite)
 - **Failed**: **0**
-- **Duration**: **18.73s**
+- **Duration**: **16.15s**
 - **Live `/api/v1/forecast/status` Latency**: **4.0ms** (restarted `v0.7.1` backend; down from ~6.7s warm / >8s cold `ReadTimeout`).
 
 ### Breakdown by Test File
@@ -31,6 +31,7 @@ python -m pytest -v tests backend/tests
 | `tests/test_v080_phase_b_uncertainty.py` | Vectorized Monte Carlo reproducibility & scalar equivalence, Common Random Numbers monotonicity, configurable robust minimum-water selection, uncalibrated distribution disclosures, strict specialist-review preservation, Copilot probability guardrails & report integration | 4 | PASSED |
 | `tests/test_v080_virtual_farm.py` | FAO-29 40-30-20-10 root-zone 4-layer profile & zero-drainage honesty, live engine/uncertainty tracking, EN/AR compact & side-by-side HTML5 renderer with XSS protection, verified historical weather archive loader | 4 | PASSED |
 | `tests/test_v080_phase_c_mvp.py` | Dynamic (non-hardcoded) Phase C decision-sensitivity ranking, blocking evidence priority & non-EVPI Copilot/report guardrails, EN/AR voice accessibility widgets, PWA manifest/icon & IoT architecture boundary honesty | 4 | PASSED |
+| `tests/test_v080_responsive_web.py` | FastAPI-served responsive PWA shell (`/`), CSS/JS/manifest/icon/Service Worker (`/sw.js`), realistic date palm imagery assets, `POST /api/v1/reports/export` (EN/AR + SHA-256 hash), `POST /api/v1/virtual-farm/state` | 1 | PASSED |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | PASSED |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | PASSED |
 | `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | PASSED |
@@ -63,3 +64,21 @@ python -m pytest -v tests backend/tests
   - Live Open-Meteo weather fetch (`09_water_live_open_meteo.png`) returning live Al Dhafra `ET₀` (`3.77 mm/day` for `2026-12-12`).
   - Downloadable report export (`oasisguard_report_en.html`).
   - Full Arabic RTL switch (`10_overview_arabic_rtl.png`).
+
+## 3. Responsive Product Redesign Verification (Playwright Across 9 Viewports, EN & AR RTL)
+- **Architecture**: Dedicated responsive HTML5/CSS/ES6+ PWA served directly by FastAPI at `/` (`backend/app/static/`), preserving all FastAPI `/api/v1/*` endpoints and keeping Streamlit `app.py` intact for backward compatibility.
+- **Viewports Tested (`0` horizontal overflow, `0` broken images, `0` console/page errors)**:
+  - **English LTR**: `320px`, `375px`, `390px`, `430px`, `768px`, `1024px`, `1366px`, `1440px`, `1920px` — **9/9 PASSED**
+  - **Arabic RTL**: `320px`, `375px`, `390px`, `430px`, `768px`, `1024px`, `1366px`, `1440px`, `1920px` — **9/9 PASSED**
+- **Functional & Accessibility Checks Verified**:
+  - Accessibility landmarks (`<main>`, `<h1>`, `.skip-link`), `>= 48px` mobile touch targets, single visible language toggle on mobile (`<= 900px`), LTR-isolated numeric formatting in RTL tables/KPIs.
+  - Dynamic live API recalculation (`Normal` `8,000 L/day` -> `Excess` `12,000 L/day` via `POST /api/v1/analyze`).
+  - All 6 responsive views: **Home**, **My Farm** (SQLite CRUD + Open-Meteo/Hargreaves weather), **Simulation** (dual animated HTML5 canvases), **AI Assistant** (live grounded response verifying `6,353 L/day` + voice dictation/read-aloud with text fallback), **Reports** (SHA-256 report export), and **Advanced Analytics** (SVG Trade-Off Frontier, FAO reference leaching, Maas-Hoffman table, Phase B Monte Carlo controls, Phase C Measurement Intelligence table, honest ML/IoT boundary cards).
+  - Loading state & HTTP `503` error recovery: simulated transient `503` on `/api/v1/analyze` -> error banner surfaced -> **Retry** button clicked -> recovered cleanly (`0` unhandled errors).
+- **Captured Screenshots (`docs/screenshots/v08_redesign/`)**:
+  - `01_desktop_1440_home_en.png` (1440px Desktop Home — EN)
+  - `02_mobile_390_home_en.png` (390px Mobile Home — EN)
+  - `03_desktop_1440_home_ar_rtl.png` (1440px Desktop Home — AR RTL)
+  - `04_mobile_390_home_ar_rtl.png` (390px Mobile Home — AR RTL)
+  - `05_desktop_1440_simulation_en.png` (1440px Dual Virtual Farm Simulation — EN)
+  - `06_desktop_1440_analytics_en.png` (1440px Advanced Analytics — EN)

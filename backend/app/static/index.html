@@ -1,19 +1,151 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OasisGuard AI | Field intelligence</title><style>
-:root{--green:#164e3d;--ink:#18392e;--muted:#60766b;--paper:#f5f6f0;--line:#dce4da}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--paper);color:var(--ink);font:15px system-ui,sans-serif}header{background:#153b30;color:white;padding:24px 5%;display:flex;justify-content:space-between;align-items:center}header h1{margin:0;font-size:27px;letter-spacing:-1px}header small{color:#b5d9c7}main{max-width:1320px;margin:auto;padding:28px 5%}.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:700}h2{font-size:24px;margin:8px 0}h3{margin-top:0}p{line-height:1.5}.layout{display:grid;grid-template-columns:minmax(270px,1fr) minmax(0,1.6fr);gap:18px}.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:22px;margin-bottom:16px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}label{font-size:12px;font-weight:650;display:block}input,select{width:100%;border:1px solid #bdcdc2;border-radius:7px;background:white;padding:10px;margin-top:5px;color:var(--ink);font:inherit}button{border:0;border-radius:8px;background:var(--green);color:white;padding:12px 16px;font-weight:700;cursor:pointer}button:disabled{opacity:.6}button.secondary{background:#e7eee5;color:var(--ink)}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.metric{background:#edf3eb;padding:15px;border-radius:9px}.metric span{font-size:11px;color:var(--muted);display:block}.metric strong{font-size:23px;display:block;margin-top:8px}.track{height:10px;background:#e4ebe2;border-radius:8px;margin:5px 0 15px;overflow:hidden}.bar{height:100%;background:#34846b;border-radius:8px}.note{font-size:13px;color:var(--muted)}.alert{background:#fff2d9;border-left:4px solid #bd7c27;padding:12px;border-radius:5px}.ok{background:#e6f3e9;border-left:4px solid #34846b;padding:12px}.badge{border:1px solid #75a28b;border-radius:20px;padding:6px 10px;font-size:11px}footer{padding:20px 5%;color:var(--muted);font-size:12px}@media(max-width:850px){.layout{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}}@media(max-width:430px){.fields,.metrics{grid-template-columns:1fr}}
-</style></head><body><header><div><h1>OasisGuard AI</h1><small>Al Dhafra · Water and soil intelligence</small></div><span class="badge">Research prototype</span></header><main><div class="eyebrow">Environment track / Tatweer 2026</div><h2>Irrigation scenario workspace</h2><p class="note">Compare crop demand, salinity screening and optional leaching allowance. No trained model or live sensor is currently connected.</p><div class="layout"><div><section class="panel"><h3>Scenario inputs</h3><label>Demonstration scenario<select id="scenario"></select></label><p id="summary" class="note"></p><form id="form"><div class="fields" id="fields"></div><label>Measurement kind<select id="kind"><option value="ece">Laboratory soil ECe</option><option value="ecw">Irrigation water ECw</option><option value="bulk_sensor">Raw bulk sensor EC</option></select></label><div class="fields" id="saltfields"></div><label>Input origin<select id="origin"><option value="synthetic_demonstration">Illustrative / synthetic</option><option value="measured">User-reported observation</option></select></label><label><input style="width:auto;display:inline" type="checkbox" id="leach"> Include conventional leaching estimate</label><div class="fields" id="leachfields"></div><div class="actions"><button>Analyze scenario</button><button type="button" class="secondary" id="download">Export result JSON</button></div></form></section><section class="panel"><h3>Weather model</h3><div class="fields"><label>Latitude<input type="number" id="lat" value="23.13" step="any"></label><label>Longitude<input type="number" id="lon" value="53.79" step="any"></label></div><div class="actions"><button id="weather" type="button">Fetch ET0</button></div><p id="weatherStatus" class="note">Illustrative coordinates; verify your farm location. Weather-model ET0 is not a sensor reading.</p></section></div><div><section class="panel"><h3>Analysis results</h3><div id="status" aria-live="polite">Loading scenarios…</div><div id="result"></div></section><section class="panel"><h3>Scientific basis</h3><p>ETc = Kc × ET0. One millimetre over one square metre equals one litre.</p><p class="note">ECe, ECw and bulk sensor measurements are not interchangeable. Thresholds require local agronomic guidance. Scenario differences are not verified water savings.</p><a href="/docs">API documentation</a> · <a href="https://www.fao.org/4/X0490E/x0490e00.htm">FAO-56</a></section></div></div></main><footer>OasisGuard AI · Software-first milestone · All example readings are synthetic unless explicitly labeled otherwise.</footer><script>
-const $=id=>document.getElementById(id);let scenarios=[],last=null,weatherET=null;
-const groups={fields:[['area_m2','Effective crop area (m²)',1000],['et0_mm_per_day','ET0 (mm/day)',5],['kc','User-supplied crop coefficient',.8],['efficiency_percent','Efficiency (%)',80],['effective_rain_mm_per_day','Effective rainfall (mm/day)',0],['reported_irrigation_l_per_day','Reported irrigation (L/day)',6000]],saltfields:[['value_ds_m','EC reading (dS/m)',4],['ece_alert_ds_m','ECe alert threshold',5],['previous_ece_ds_m','Previous ECe (optional)',3.8],['ecw_alert_ds_m','ECw alert (optional)','']],leachfields:[['ecw_ds_m','Water ECw (dS/m)',1.5],['target_ece_ds_m','Target ECe (dS/m)',4]]};
-for(const [group,fields] of Object.entries(groups))for(const [id,label,v] of fields){let l=document.createElement('label');l.textContent=label;let i=document.createElement('input');i.id=id;i.type='number';i.step='any';i.value=v;l.append(i);$(group).append(l)}
-const num=id=>$(id).value===''?null:Number($(id).value);
-async function req(path,options){let r=await fetch('/api/v1'+path,options),d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:JSON.stringify(d.detail||d.error||d));return d}
-function load(s){weatherET=null;const r=s.request;$('summary').textContent=s.summary;for(const [id] of groups.fields)$(id).value=r[id]??'';for(const [id] of groups.saltfields)$(id).value=r.salinity?.[id]??'';$('kind').value=r.salinity?.kind||'ece';$('origin').value='synthetic_demonstration';$('leach').checked=!!r.leaching;for(const [id,,v] of groups.leachfields)$(id).value=r.leaching?.[id]??v;visibility()}
-function visibility(){$('leachfields').hidden=!$('leach').checked;for(const id of ['ece_alert_ds_m','previous_ece_ds_m'])$(id).parentElement.hidden=$('kind').value!=='ece';$('ecw_alert_ds_m').parentElement.hidden=$('kind').value!=='ecw'}
-$('kind').onchange=visibility;$('leach').onchange=visibility;$('et0_mm_per_day').oninput=()=>weatherET=null;
-function add(parent,tag,str,cls){const el=document.createElement(tag);el.textContent=str;if(cls)el.className=cls;parent.append(el);return el}
-const fmt=v=>v==null?'Not available':Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
-function render(r){last=r;const root=$('result');root.replaceChildren();const m=add(root,'div','','metrics');for(const [label,v] of [['Crop-only demand',fmt(r.crop.gross_volume_l_per_day)+' L/day'],['Crop ET',fmt(r.crop.etc_mm_per_day)+' mm/day'],['Leaching-inclusive',r.leaching?.gross_volume_l==null?'Not calculated':fmt(r.leaching.gross_volume_l)+' L/day']]){let div=add(m,'div','','metric');add(div,'span',label);add(div,'strong',v)}add(root,'h3','Strategy comparison');const max=Math.max(1,...r.strategies.map(s=>s.volume_l||0));for(const s of r.strategies){add(root,'div',s.strategy.replaceAll('_',' ')+' · '+fmt(s.volume_l)+(s.volume_l==null?'':' L/day'));if(s.volume_l!=null){let t=add(root,'div','','track'),b=add(t,'div','','bar');b.style.width=(100*s.volume_l/max)+'%'}}if(r.soil_health_review)add(root,'p',r.soil_health_review,'alert');if(r.salinity){add(root,'h3','Salinity screening');add(root,'p',r.salinity.message,r.salinity.caution===false?'ok':'alert')}add(root,'h3','Interpretation limits');for(const l of r.limitations)add(root,'p',l,'note')}
-$('form').onsubmit=async e=>{e.preventDefault();$('status').textContent='Calculating…';last=null;$('result').replaceChildren();try{let o=$('origin').value,k=$('kind').value,p=Object.fromEntries(groups.fields.map(([id])=>[id,num(id)]));Object.assign(p,{et0_origin:weatherET===p.et0_mm_per_day?'weather_model':o,kc_origin:o,rain_origin:o,reported_irrigation_origin:o,scenario_origin:o,salinity:{kind:k,value_ds_m:num('value_ds_m'),origin:o,ece_alert_ds_m:k==='ece'?num('ece_alert_ds_m'):null,previous_ece_ds_m:k==='ece'?num('previous_ece_ds_m'):null,ecw_alert_ds_m:k==='ecw'?num('ecw_alert_ds_m'):null},leaching:$('leach').checked?{method:'conventional_40_30_20_10',ecw_ds_m:num('ecw_ds_m'),target_ece_ds_m:num('target_ece_ds_m'),ecw_origin:o}:null});render(await req('/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)}));$('status').textContent='Calculated · '+o.replaceAll('_',' ')}catch(e){$('status').textContent=e.message}};
-$('download').onclick=()=>{if(!last)return;let u=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='oasisguard-analysis.json';a.click();URL.revokeObjectURL(u)};
-$('weather').onclick=async()=>{const s=$('weatherStatus');s.textContent='Requesting Open-Meteo…';try{let r=await req('/weather/et0?latitude='+num('lat')+'&longitude='+num('lon'));const row=r.days?.[0];s.textContent=row?row.date+' · Open-Meteo modeled ET0: '+row.et0_fao_evapotranspiration_mm+' mm/day. Model precipitation: '+(row.precipitation_sum_mm??'unavailable')+' mm; not effective rainfall.':'No weather day returned';if(row&&typeof row.et0_fao_evapotranspiration_mm==='number'){weatherET=row.et0_fao_evapotranspiration_mm;$('et0_mm_per_day').value=weatherET}}catch(e){s.textContent=e.message}};
-(async()=>{try{scenarios=(await req('/scenarios')).scenarios;for(const s of scenarios){let o=document.createElement('option');o.value=s.id;o.textContent=s.id.replace('demo-','');$('scenario').append(o)}$('scenario').onchange=()=>{load(scenarios.find(s=>s.id===$('scenario').value));$('form').requestSubmit()};load(scenarios[0]);$('form').requestSubmit()}catch(e){$('status').textContent=e.message}})();
-</script></body></html>
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#12372A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="OasisGuard AI — Bilingual date palm irrigation and salinity decision-support platform for Al Dhafra." />
+  <title>OasisGuard AI — Date Palm Irrigation &amp; Salinity Advisor</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content" id="skip-link">Skip to main content</a>
+
+  <div class="app-shell">
+    <!-- Mobile Compact Top Bar -->
+    <header class="mobile-bar" role="banner">
+      <div class="mobile-brand">
+        <img src="/icon.svg" alt="" width="28" height="28" style="border-radius:7px;" />
+        <span>OasisGuard AI</span>
+      </div>
+      <div class="lang-toggle" role="group" aria-label="Language switch">
+        <button type="button" class="lang-btn active" data-lang-btn="en">EN</button>
+        <button type="button" class="lang-btn" data-lang-btn="ar">العربية</button>
+      </div>
+    </header>
+
+    <!-- Desktop Left Navigation Rail -->
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="46" height="46" fill="none">
+            <path d="M32 54V28" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+            <path d="M32 29C22 22 14 24 9 31" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M32 29C42 22 50 24 55 31" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M32 27C23 16 14 14 10 18" stroke="#D3E4CC" stroke-width="3" stroke-linecap="round"/>
+            <path d="M32 27C41 16 50 14 54 18" stroke="#D3E4CC" stroke-width="3" stroke-linecap="round"/>
+            <path d="M32 26C28 15 24 11 21 10" stroke="#D3E4CC" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M32 26C36 15 40 11 43 10" stroke="#D3E4CC" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M18 54C24 50 40 50 46 54" stroke="#95D5B2" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-name">OasisGuard AI</div>
+        <div class="brand-sub" data-i18n="brand_sub">Al Dhafra · v0.8 Preview</div>
+      </div>
+
+      <nav class="nav-list" id="desktop-nav" aria-label="Main sections">
+        <button type="button" class="nav-btn active" data-page="home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/></svg>
+          <span data-i18n="nav_home">Home</span>
+        </button>
+        <button type="button" class="nav-btn" data-page="my_farm">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21V9"/><path d="M12 10C8 6 4 7 3 10"/><path d="M12 10c4-4 8-3 9 0"/><path d="M12 9c-2-4-5-6-8-5"/><path d="M12 9c2-4 5-6 8-5"/></svg>
+          <span data-i18n="nav_my_farm">My Farm</span>
+        </button>
+        <button type="button" class="nav-btn" data-page="simulation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6"/><path d="M10 3v5.5L4.8 18A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-3L14 8.5V3"/></svg>
+          <span data-i18n="nav_simulation">Simulation</span>
+        </button>
+        <button type="button" class="nav-btn" data-page="assistant">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></svg>
+          <span data-i18n="nav_assistant">AI Assistant</span>
+        </button>
+        <button type="button" class="nav-btn" data-page="reports">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6"/><path d="M10 17h4"/></svg>
+          <span data-i18n="nav_reports">Reports</span>
+        </button>
+        <button type="button" class="nav-btn" data-page="analytics">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-9"/></svg>
+          <span data-i18n="nav_analytics">Advanced Analytics</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <span class="api-dot" id="api-status-dot">Connecting to FastAPI…</span>
+        <button type="button" class="btn btn-soft" id="btn-install-pwa" hidden style="min-height:40px;font-size:0.8rem;" data-i18n="install_pwa_btn">Install App</button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-area" id="main-content" tabindex="-1">
+      <div class="topbar">
+        <h1 class="page-title" id="page-title">My farm</h1>
+        <div class="topbar-controls">
+          <div class="lang-toggle" role="group" aria-label="Language switch">
+            <button type="button" class="lang-btn active" data-lang-btn="en">EN</button>
+            <button type="button" class="lang-btn" data-lang-btn="ar">العربية</button>
+          </div>
+          <label class="farm-selector-wrap" aria-label="Active farm or demo scenario">
+            <span aria-hidden="true">🌴</span>
+            <select id="global-source-select"></select>
+          </label>
+        </div>
+      </div>
+
+      <div class="status-strip" id="status-strip" aria-live="polite"></div>
+
+      <div class="loading-bar" id="loading-bar" hidden aria-live="polite" data-i18n="loading_msg">
+        Calculating deterministic FAO-56 / FAO-29 and Monte Carlo uncertainty analysis…
+      </div>
+
+      <div class="error-banner" id="error-banner" hidden role="alert">
+        <span id="error-text"></span>
+        <button type="button" class="btn btn-outline" id="btn-retry-api" style="min-height:40px;" data-i18n="retry_btn">Retry</button>
+      </div>
+
+      <!-- Dynamic Active View Container -->
+      <div id="view-root"></div>
+
+      <footer class="app-footer">
+        <span data-i18n="footer_disclaimer">OasisGuard AI · Advisory decision-support prototype only · Not verified water savings or autonomous irrigation control.</span>
+        <span id="footer-meta" class="ltr-num"></span>
+      </footer>
+    </main>
+
+    <!-- Mobile Sticky Bottom Navigation -->
+    <nav class="bottom-nav" id="mobile-nav" aria-label="Mobile navigation">
+      <button type="button" class="bnav-btn active" data-page="home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+        <span data-i18n="nav_home">Home</span>
+      </button>
+      <button type="button" class="bnav-btn" data-page="my_farm">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21V9"/><path d="M12 10C8 6 4 7 3 10"/><path d="M12 10c4-4 8-3 9 0"/></svg>
+        <span data-i18n="nav_my_farm">My Farm</span>
+      </button>
+      <button type="button" class="bnav-btn" data-page="simulation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6"/><path d="M10 3v5.5L4.8 18A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-3L14 8.5V3"/></svg>
+        <span data-i18n="nav_sim_short">Sim</span>
+      </button>
+      <button type="button" class="bnav-btn" data-page="assistant">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+        <span data-i18n="nav_ai_short">AI</span>
+      </button>
+      <button type="button" class="bnav-btn" data-page="reports">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></svg>
+        <span data-i18n="nav_reports">Reports</span>
+      </button>
+      <button type="button" class="bnav-btn" data-page="analytics">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-9"/></svg>
+        <span data-i18n="nav_analytics_short">Analytics</span>
+      </button>
+    </nav>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

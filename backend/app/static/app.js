@@ -1,0 +1,2015 @@
+/* OasisGuard AI — Responsive Farmer-Centered & Advanced Analytics Web App (ES6+)
+ * Connects 100% live to FastAPI /api/v1/* endpoints. Never hardcodes scientific outputs.
+ * Supports English LTR & Arabic RTL, PWA installation, Web Speech voice accessibility,
+ * interactive Virtual Farm Simulator, Phase B Monte Carlo, and Phase C Measurement Intelligence.
+ */
+(function () {
+  "use strict";
+
+  const SESSION_ID =
+    localStorage.getItem("og_session_id") ||
+    (() => {
+      const id = "og_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      localStorage.setItem("og_session_id", id);
+      return id;
+    })();
+
+  const PRESETS = {
+    "demo:normal": {
+      id: "demo:normal",
+      name_en: "Demo farm · Normal conditions",
+      name_ar: "مزرعة تجريبية · ظروف عادية",
+      pin_en: "Demo farm · Liwa, UAE",
+      pin_ar: "مزرعة تجريبية · ليوا، الإمارات",
+      origin: "synthetic_demonstration",
+      area_m2: 1000,
+      tree_count: 50,
+      et0_mm_per_day: 6.0,
+      kc: 0.9,
+      effective_rain_mm_per_day: 0.0,
+      rain_origin: "synthetic_demonstration",
+      efficiency_percent: 85.0,
+      reported_irrigation_l_per_day: 8000.0,
+      irrigation_method: "drip",
+      salinity_kind: "ecw",
+      ec_value_ds_m: 2.5,
+      measured_at: null,
+      drainage_evidence_confirmed: false,
+      latitude: 23.652,
+      longitude: 53.706,
+      ece_alert_ds_m: 5.0,
+      ecw_alert_ds_m: 2.7,
+    },
+    "demo:excess": {
+      id: "demo:excess",
+      name_en: "Demo farm · Excess irrigation",
+      name_ar: "مزرعة تجريبية · ري مفرط",
+      pin_en: "Demo farm · Liwa, UAE",
+      pin_ar: "مزرعة تجريبية · ليوا، الإمارات",
+      origin: "synthetic_demonstration",
+      area_m2: 1000,
+      tree_count: 50,
+      et0_mm_per_day: 6.0,
+      kc: 0.9,
+      effective_rain_mm_per_day: 0.0,
+      rain_origin: "synthetic_demonstration",
+      efficiency_percent: 85.0,
+      reported_irrigation_l_per_day: 12000.0,
+      irrigation_method: "drip",
+      salinity_kind: "ecw",
+      ec_value_ds_m: 1.2,
+      measured_at: null,
+      drainage_evidence_confirmed: false,
+      latitude: 23.652,
+      longitude: 53.706,
+      ece_alert_ds_m: 5.0,
+      ecw_alert_ds_m: 2.7,
+    },
+    "demo:high_salinity": {
+      id: "demo:high_salinity",
+      name_en: "Demo farm · High salinity",
+      name_ar: "مزرعة تجريبية · ملوحة عالية",
+      pin_en: "Demo farm · Liwa, UAE",
+      pin_ar: "مزرعة تجريبية · ليوا، الإمارات",
+      origin: "synthetic_demonstration",
+      area_m2: 1000,
+      tree_count: 50,
+      et0_mm_per_day: 6.0,
+      kc: 0.9,
+      effective_rain_mm_per_day: 0.0,
+      rain_origin: "synthetic_demonstration",
+      efficiency_percent: 85.0,
+      reported_irrigation_l_per_day: 8000.0,
+      irrigation_method: "drip",
+      salinity_kind: "ecw",
+      ec_value_ds_m: 10.0,
+      measured_at: null,
+      drainage_evidence_confirmed: false,
+      latitude: 23.652,
+      longitude: 53.706,
+      ece_alert_ds_m: 5.0,
+      ecw_alert_ds_m: 2.7,
+    },
+  };
+
+  const I18N = {
+    en: {
+      brand_sub: "Al Dhafra · v0.8 Preview",
+      nav_home: "Home",
+      nav_my_farm: "My Farm",
+      nav_simulation: "Simulation",
+      nav_sim_short: "Sim",
+      nav_assistant: "AI Assistant",
+      nav_ai_short: "AI",
+      nav_reports: "Reports",
+      nav_analytics: "Advanced Analytics",
+      nav_analytics_short: "Analytics",
+      title_home: "My farm",
+      title_my_farm: "My farm setup",
+      title_simulation: "Farm simulation",
+      title_assistant: "AI Assistant",
+      title_reports: "Reports & feedback",
+      title_analytics: "Advanced analytics",
+      api_connecting: "Connecting to FastAPI…",
+      api_connected: "FastAPI connected",
+      api_offline: "Backend unreachable",
+      install_pwa_btn: "Install App",
+      loading_msg: "Calculating deterministic FAO-56 / FAO-29 & Monte Carlo uncertainty…",
+      retry_btn: "Retry",
+      footer_disclaimer:
+        "OasisGuard AI · Advisory decision-support prototype only · Not verified water savings or autonomous irrigation control.",
+      badge_live: "LIVE WEATHER",
+      badge_cached: "CACHED WEATHER",
+      badge_sim: "DEMO INPUT (SYNTHETIC)",
+      badge_measured: "MANUAL FARM DATA",
+      badge_future_iot: "Sensors: Future phase (not connected)",
+      kpi_crop_title: "Estimated crop water need",
+      kpi_crop_sub: "Per palm",
+      kpi_crop_tag: "Model estimate",
+      kpi_curr_title: "Current irrigation",
+      kpi_curr_sub: "Entire farm",
+      kpi_curr_tag_demo: "Demo input",
+      kpi_curr_tag_real: "Farm reading",
+      sim_card_title: "Try a farm simulation",
+      sim_card_sub: "Illustrative simulation",
+      sim_chip: "Conceptual illustration",
+      btn_curr_sched: "Current schedule",
+      btn_test_alt: "Test an alternative",
+      btn_compare_irrig: "Compare irrigation",
+      ai_quick_title: "How can I help with your farm today?",
+      ai_quick_placeholder: "Ask a question",
+      ai_send: "Ask",
+      caution_review_title: "Check water and soil readings before changing irrigation.",
+      caution_review_body:
+        "A modeled option exists near {liters} L/day, but automatic reductions stay withheld until soil salt (ECe) and drainage are confirmed.",
+      caution_high_title: "High modeled salt risk — do not reduce irrigation.",
+      caution_high_body:
+        "Current water salinity or zero drainage puts palm roots at risk. Consult an agricultural specialist and verify lab soil salt.",
+      caution_insuff_title: "More water or soil readings are needed.",
+      caution_insuff_body:
+        "Enter irrigation-water salinity (ECw) and a dated lab soil test (ECe) in My Farm to screen salt safety.",
+      caution_actionable_title: "Low-risk demo screening option identified ({liters} L/day).",
+      caution_actionable_body:
+        "Synthetic demonstration screening only — confirm local soil salinity and drainage before real-farm changes.",
+      next_check_title: "Most helpful next check",
+      voice_listen: "Listen to today's summary",
+      voice_stop: "Stop audio",
+      voice_unavail: "Voice playback unavailable in this browser.",
+      why_diff_title: "Why do the daily water numbers differ?",
+      why_review_low_title: "Why check with a specialist when salt risk looks low?",
+      glossary_title: "Simple terms guide",
+      tech_expand_title: "Expandable technical summary",
+      risk_low: "Low risk",
+      risk_moderate: "Moderate risk",
+      risk_high: "High risk",
+      risk_insufficient_evidence: "Missing data",
+      sim_disclaimer:
+        "Conceptual illustration only: visualizes steady-state FAO-29 40-30-20-10 screening outputs and assumed Monte Carlo uncertainty ranges. Not a dynamic transient soil simulation or real sensor feed.",
+      sim_controls_title: "Interactive farm & weather controls",
+      sim_compare_label: "Alternative to compare side-by-side",
+      sim_mode_robust: "Monte Carlo minimum-water robust alternative",
+      sim_mode_feasible: "Target-inverted / best feasible alternative",
+      sim_mode_s2: "FAO-29 reference leaching (S2)",
+      sim_pause: "Pause / Play animation",
+      sim_playback_title: "Historical / multi-day weather playback",
+      sim_playback_none:
+        "No verified historical Al Dhafra weather archive is cached yet. Use the ET₀ slider or fetch live Open-Meteo days in My Farm to step through days.",
+      sim_playback_live: "Stepping through {n} Open-Meteo weather days (weather-model ET₀, CC BY 4.0).",
+      sim_playback_hist: "Verified historical archive active ({range} · {attr}).",
+      my_farm_onboard: "Guided farm setup — enter your block details or fetch live Al Dhafra weather.",
+      weather_fetch_btn: "Fetch live Open-Meteo ET₀",
+      weather_harg_btn: "Use offline Hargreaves ET₀",
+      save_farm_btn: "Save farm profile",
+      create_farm_btn: "Create new farm in SQLite",
+      delete_farm_btn: "Delete selected farm",
+      apply_calc_btn: "Update live calculations",
+      ai_clear_btn: "Clear chat",
+      ai_audience_farmer: "Farmer plain language",
+      ai_audience_expert: "Technical scientific detail",
+      reports_intro: "Download deterministic reports stamped with a SHA-256 input hash, provenance tags, and model limitations.",
+      dl_farmer_html: "Farm Summary (HTML)",
+      dl_farmer_md: "Farm Summary (Markdown)",
+      dl_tech_html: "Technical Report (HTML)",
+      dl_tech_json: "JSON Data Bundle",
+      dl_tech_csv: "CSV Comparison",
+      pwa_guide_title: "Install OasisGuard on your phone",
+      pwa_guide_body:
+        "Android Chrome: Menu (⋮) → Install app / Add to Home screen. iPhone Safari: Share (↑) → Add to Home Screen.",
+      analytics_frontier: "Water–Salinity Trade-Off Frontier (FAO-29 40-30-20-10)",
+      analytics_mc: "Uncertainty-Aware Screening (Vectorized Monte Carlo — Assumed Uncalibrated Distributions)",
+      analytics_mi: "Measurement Intelligence (Calculated Decision Sensitivity — Not Formal EVPI)",
+      analytics_mh: "Theoretical Maas-Hoffman Relative Yield-Potential Comparison (Screening Only — Not a Yield Forecast)",
+      analytics_ref: "FAO-29 Reference Leaching Comparison & Localized Drip Limitation",
+      analytics_iot: "ML & Future ESP32 IoT Hardware Boundary (Honesty Guardrails)",
+    },
+    ar: {
+      brand_sub: "الظفرة · إصدار معاينة v0.8",
+      nav_home: "الرئيسية",
+      nav_my_farm: "مزرعتي",
+      nav_simulation: "المحاكاة",
+      nav_sim_short: "محاكاة",
+      nav_assistant: "المساعد الذكي",
+      nav_ai_short: "مساعد",
+      nav_reports: "التقارير",
+      nav_analytics: "التحليلات المتقدمة",
+      nav_analytics_short: "تحليلات",
+      title_home: "مزرعتي",
+      title_my_farm: "إعداد مزرعتي",
+      title_simulation: "محاكاة المزرعة",
+      title_assistant: "المساعد الذكي",
+      title_reports: "التقارير والملاحظات",
+      title_analytics: "التحليلات المتقدمة",
+      api_connecting: "جارٍ الاتصال بخادم FastAPI…",
+      api_connected: "خادم FastAPI متصل",
+      api_offline: "تعذر الوصول إلى الخادم",
+      install_pwa_btn: "تثبيت التطبيق",
+      loading_msg: "جارٍ حساب معادلات FAO-56 / FAO-29 وتحليل عدم اليقين مونت كارلو…",
+      retry_btn: "إعادة المحاولة",
+      footer_disclaimer:
+        "OasisGuard AI · نموذج بحثي إرشادي لدعم القرار فقط · ليست وفورات مياه موثقة ولا يوجد تحكم آلي بالري.",
+      badge_live: "طقس مباشر",
+      badge_cached: "طقس مخزّن مؤقتاً",
+      badge_sim: "بيانات محاكاة تجريبية",
+      badge_measured: "بيانات مزرعة مدخلة",
+      badge_future_iot: "المستشعرات: مرحلة مستقبلية (غير متصلة)",
+      kpi_crop_title: "الاحتياج المائي المقدر",
+      kpi_crop_sub: "لكل نخلة",
+      kpi_crop_tag: "تقدير نموذجي",
+      kpi_curr_title: "الري الحالي",
+      kpi_curr_sub: "لكامل المزرعة",
+      kpi_curr_tag_demo: "مدخل تجريبي",
+      kpi_curr_tag_real: "قراءة المزرعة",
+      sim_card_title: "جرّب محاكاة المزرعة",
+      sim_card_sub: "محاكاة توضيحية مفاهيمية",
+      sim_chip: "توضيح مفاهيمي",
+      btn_curr_sched: "الجدول الحالي",
+      btn_test_alt: "اختبر بديلاً",
+      btn_compare_irrig: "قارن خيارات الري",
+      ai_quick_title: "كيف يمكنني مساعدتك في مزرعتك اليوم؟",
+      ai_quick_placeholder: "اطرح سؤالاً",
+      ai_send: "اسأل",
+      caution_review_title: "تحقق من قراءات المياه والتربة قبل تغيير الري.",
+      caution_review_body:
+        "يوجد خيار نموذجي قرب {liters} لتر/يوم، لكن الخفض التلقائي محجوب لحين تأكيد ملوحة التربة (ECe) والصرف.",
+      caution_high_title: "مخاطر ملوحة مرتفعة — لا تخفض الري.",
+      caution_high_body:
+        "ملوحة المياه الحالية أو انعدام الصرف يعرّضان الجذور للخطر؛ استشر مهندساً زراعياً وأجرِ فحص تربة مخبري.",
+      caution_insuff_title: "يلزم إدخال قراءات إضافية للمياه أو التربة.",
+      caution_insuff_body:
+        "أدخل ملوحة مياه الري (ECw) وفحصاً مخبرياً مؤرخاً للتربة (ECe) في صفحة مزرعتي.",
+      caution_actionable_title: "تم تحديد خيار منخفض المخاطر للعرض التجريبي ({liters} لتر/يوم).",
+      caution_actionable_body:
+        "نتيجة عرض تجريبي افتراضي فقط — تحقق من ملوحة التربة والصرف الميداني قبل أي تعديل حقيقي.",
+      next_check_title: "أهم فحص ميداني مقترح تالياً",
+      voice_listen: "استمع لملخص اليوم",
+      voice_stop: "إيقاف الصوت",
+      voice_unavail: "القراءة الصوتية غير مدعومة في هذا المتصفح.",
+      why_diff_title: "ما الفرق بين أرقام احتياج المياه اليومية؟",
+      why_review_low_title: "لماذا يُطلب رأي المختص حتى عندما تبدو الملوحة منخفضة؟",
+      glossary_title: "دليل المصطلحات المبسّط",
+      tech_expand_title: "ملخص فني قابل للتوسيع",
+      risk_low: "مخاطر منخفضة",
+      risk_moderate: "مخاطر متوسطة",
+      risk_high: "مخاطر مرتفعة",
+      risk_insufficient_evidence: "بيانات ناقصة",
+      sim_disclaimer:
+        "توضيح مفاهيمي فقط: يعرض مخرجات الفحص المستقر لنموذج FAO-29 (40-30-20-10) ونطاقات عدم اليقين المفترضة؛ ليس محاكاة ديناميكية للتربة ولا مستشعرات حية.",
+      sim_controls_title: "أدوات التحكم التفاعلية في المزرعة والطقس",
+      sim_compare_label: "البديل للمقارنة جنباً إلى جنب",
+      sim_mode_robust: "البديل القوي الأقل مائياً (مونت كارلو)",
+      sim_mode_feasible: "البديل العكسي / أفضل بديل حتمي",
+      sim_mode_s2: "متطلب الغسل المرجعي FAO-29 (S2)",
+      sim_pause: "إيقاف / تشغيل الحركة",
+      sim_playback_title: "إعادة تشغيل الطقس التاريخي / متعدد الأيام",
+      sim_playback_none:
+        "لا يوجد أرشيف طقس تاريخي موثق مخزّن حالياً. استخدم شريط ET₀ أو اجلب بيانات Open-Meteo من صفحة مزرعتي.",
+      sim_playback_live: "عرض {n} أيام من نموذج الطقس Open-Meteo (CC BY 4.0).",
+      sim_playback_hist: "أرشيف الطقس التاريخي الموثق مفعّل ({range} · {attr}).",
+      my_farm_onboard: "إعداد مزرعتك بخطوات بسيطة — أدخل بيانات الحقل أو اجلب طقس الظفرة المباشر.",
+      weather_fetch_btn: "جلب طقس Open-Meteo المباشر",
+      weather_harg_btn: "حساب هارجريفز غير المتصل",
+      save_farm_btn: "حفظ التعديلات",
+      create_farm_btn: "إنشاء مزرعة جديدة في SQLite",
+      delete_farm_btn: "حذف المزرعة المختارة",
+      apply_calc_btn: "تحديث الحسابات المباشرة",
+      ai_clear_btn: "مسح المحادثة",
+      ai_audience_farmer: "لغة مزارع مبسطة",
+      ai_audience_expert: "تفاصيل علمية فنية",
+      reports_intro: "نزّل تقارير حتمية مدموغة ببصمة SHA-256 للمدخلات ووسوم المصادر والحدود العلمية.",
+      dl_farmer_html: "ملخص المزرعة (HTML)",
+      dl_farmer_md: "ملخص المزرعة (Markdown)",
+      dl_tech_html: "التقرير الفني (HTML)",
+      dl_tech_json: "حزمة البيانات (JSON)",
+      dl_tech_csv: "جدول المقارنة (CSV)",
+      pwa_guide_title: "تثبيت OasisGuard على هاتفك",
+      pwa_guide_body:
+        "أندرويد (Chrome): القائمة (⋮) ← تثبيت التطبيق / إضافة للشاشة الرئيسية. آيفون (Safari): مشاركة (↑) ← إضافة للشاشة الرئيسية.",
+      analytics_frontier: "منحنى المقايضة بين المياه والملوحة (FAO-29: 40-30-20-10)",
+      analytics_mc: "الفحص الواعي بعدم اليقين (مونت كارلو متجه — توزيعات فحص غير معايرة)",
+      analytics_mi: "ذكاء القياس (حساسية القرار المحسوبة — ليس حساب EVPI رسمياً)",
+      analytics_mh: "مقارنة الإنتاج النسبي النظري وفق Maas-Hoffman (فحص فقط — ليس توقع إنتاج)",
+      analytics_ref: "مقارنة معادلات الغسل FAO-29 وحدود التنقيط الموضعي",
+      analytics_iot: "حدود التعلم الآلي ومعمارية مستشعرات ESP32 المستقبلية",
+    },
+  };
+
+  const state = {
+    lang: localStorage.getItem("og_lang") === "ar" ? "ar" : "en",
+    page: "home",
+    sourceId: "demo:normal",
+    farms: [],
+    activeConfig: { ...PRESETS["demo:normal"] },
+    weatherMeta: null,
+    analysis: null,
+    meta: null,
+    copilotStatus: null,
+    forecastStatus: null,
+    iotContract: null,
+    vfState: null,
+    simAltMode: "robust_mc",
+    simPlaying: true,
+    simAnimHandle: null,
+    simPlaybackIdx: 0,
+    mcTargetPct: 85,
+    mcSamples: 1000,
+    chatAudience: "farmer",
+    chatMessages: [],
+    chatBusy: false,
+    deferredInstallPrompt: null,
+  };
+
+  function tr(key, vars) {
+    let s = (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) {
+        s = s.replaceAll(`{${k}}`, String(v));
+      }
+    }
+    return s;
+  }
+
+  function esc(str) {
+    return String(str ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  function fmtNum(v, maxFrac = 0) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
+    return Number(v).toLocaleString("en-US", { maximumFractionDigits: maxFrac });
+  }
+
+  async function apiFetch(path, options = {}) {
+    const headers = Object.assign(
+      { "X-OasisGuard-Session-Id": SESSION_ID },
+      options.headers || {}
+    );
+    const resp = await fetch("/api/v1" + path, { ...options, headers });
+    if (!resp.ok) {
+      let detail = `HTTP ${resp.status}`;
+      try {
+        const body = await resp.json();
+        detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body.error || body);
+      } catch (_) {}
+      throw new Error(detail);
+    }
+    return resp;
+  }
+
+  async function apiJson(path, options = {}) {
+    const resp = await apiFetch(path, options);
+    return resp.json();
+  }
+
+  function setLoading(show) {
+    const el = document.getElementById("loading-bar");
+    if (el) el.hidden = !show;
+  }
+
+  function setError(msg) {
+    const banner = document.getElementById("error-banner");
+    const txt = document.getElementById("error-text");
+    if (!banner || !txt) return;
+    if (msg) {
+      txt.textContent = msg;
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+    }
+  }
+
+  function buildAnalysisPayload(cfgOverride) {
+    const c = cfgOverride || state.activeConfig;
+    const isDemo = c.origin === "synthetic_demonstration";
+    const et0Origin =
+      state.weatherMeta && (state.weatherMeta.provenance === "open_meteo_api" || state.weatherMeta.provenance === "open_meteo_cache")
+        ? "weather_model"
+        : isDemo
+        ? "synthetic_demonstration"
+        : "measured";
+    const originVal = isDemo ? "synthetic_demonstration" : "measured";
+
+    const salObj = {
+      kind: c.salinity_kind || "ecw",
+      value_ds_m: Number(c.ec_value_ds_m ?? 2.5),
+      origin: originVal,
+      measured_at: c.salinity_kind === "ece" && c.measured_at ? c.measured_at : null,
+      ece_alert_ds_m: c.salinity_kind === "ece" ? Number(c.ece_alert_ds_m || 5.0) : null,
+      ecw_alert_ds_m: c.salinity_kind === "ecw" ? Number(c.ecw_alert_ds_m || 2.7) : null,
+      previous_ece_ds_m: c.salinity_kind === "ece" ? Math.max(0, Number(c.ec_value_ds_m || 4) - 0.2) : null,
+    };
+
+    return {
+      area_m2: Math.max(1, Number(c.area_m2 || 1000)),
+      tree_count: Math.max(1, Math.round(Number(c.tree_count || 50))),
+      et0_mm_per_day: Math.max(0, Number(c.et0_mm_per_day ?? 6.0)),
+      et0_origin: et0Origin,
+      kc: Math.max(0, Number(c.kc ?? 0.9)),
+      kc_origin: originVal,
+      efficiency_percent: Math.min(100, Math.max(1, Number(c.efficiency_percent ?? 85))),
+      effective_rain_mm_per_day: Math.max(0, Number(c.effective_rain_mm_per_day ?? 0)),
+      rain_origin: c.rain_origin || originVal,
+      reported_irrigation_l_per_day: Math.max(0, Number(c.reported_irrigation_l_per_day ?? 8000)),
+      reported_irrigation_origin: originVal,
+      irrigation_method: c.irrigation_method || "drip",
+      scenario_origin: originVal,
+      drainage_evidence_confirmed: Boolean(c.drainage_evidence_confirmed),
+      salinity: salObj,
+      uncertainty: {
+        enabled: true,
+        n_samples: Number(state.mcSamples || 1000),
+        seed: 42,
+        min_satisfaction_fraction: Number((state.mcTargetPct || 85) / 100),
+      },
+    };
+  }
+
+  function activeFarmName() {
+    const c = state.activeConfig;
+    if (c.name_en) return state.lang === "ar" ? c.name_ar : c.name_en;
+    return c.name || "Al Dhafra Farm";
+  }
+
+  function activePinLabel() {
+    const c = state.activeConfig;
+    if (c.pin_en) return state.lang === "ar" ? c.pin_ar : c.pin_en;
+    return `${c.name || "My Farm"} · Al Dhafra, UAE`;
+  }
+
+  async function refreshAnalysis() {
+    setLoading(true);
+    setError(null);
+    try {
+      const payload = buildAnalysisPayload();
+      const [analysisRes, vfRes] = await Promise.all([
+        apiJson("/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+        apiJson(
+          `/virtual-farm/state?alternative_mode=${encodeURIComponent(state.simAltMode)}&lang=${state.lang}&farm_name=${encodeURIComponent(activeFarmName())}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }
+        ),
+      ]);
+      state.analysis = analysisRes;
+      state.vfState = vfRes;
+      updateStatusStrip();
+      renderActiveView();
+    } catch (err) {
+      setError(`${tr("api_offline")}: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function populateSourceSelector() {
+    const sel = document.getElementById("global-source-select");
+    if (!sel) return;
+    sel.innerHTML = "";
+    const demoGroup = document.createElement("optgroup");
+    demoGroup.label = state.lang === "ar" ? "سيناريوهات المحاكاة التجريبية" : "Demo Scenarios (Synthetic)";
+    for (const key of Object.keys(PRESETS)) {
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = state.lang === "ar" ? PRESETS[key].name_ar : PRESETS[key].name_en;
+      demoGroup.appendChild(opt);
+    }
+    sel.appendChild(demoGroup);
+
+    if (state.farms.length) {
+      const farmGroup = document.createElement("optgroup");
+      farmGroup.label = state.lang === "ar" ? "المزارع المحفوظة (SQLite)" : "Saved Farms (SQLite)";
+      for (const f of state.farms) {
+        const opt = document.createElement("option");
+        opt.value = "farm:" + f.id;
+        opt.textContent = `${f.name} (${f.origin === "synthetic_demonstration" ? "Demo" : "Farm"})`;
+        farmGroup.appendChild(opt);
+      }
+      sel.appendChild(farmGroup);
+    }
+    sel.value = state.sourceId;
+  }
+
+  function selectSource(sourceId) {
+    state.sourceId = sourceId;
+    state.weatherMeta = null;
+    state.chatMessages = []; // Stale-context prevention
+    if (PRESETS[sourceId]) {
+      state.activeConfig = { ...PRESETS[sourceId] };
+    } else if (sourceId.startsWith("farm:")) {
+      const fid = sourceId.slice(5);
+      const farm = state.farms.find((x) => x.id === fid);
+      if (farm) {
+        state.activeConfig = {
+          id: farm.id,
+          name: farm.name,
+          origin: farm.origin || "measured",
+          area_m2: Number(farm.area_m2 || 1000),
+          tree_count: Number(farm.tree_count || 50),
+          et0_mm_per_day: 6.0,
+          kc: Number(farm.preferred_kc || 0.9),
+          effective_rain_mm_per_day: 0.0,
+          rain_origin: farm.origin === "synthetic_demonstration" ? "synthetic_demonstration" : "measured",
+          efficiency_percent: Number(farm.preferred_efficiency_percent || 80.0),
+          reported_irrigation_l_per_day: Number(farm.baseline_daily_liters || 8000),
+          irrigation_method: farm.irrigation_method || "drip",
+          salinity_kind: "ecw",
+          ec_value_ds_m: 2.5,
+          measured_at: null,
+          drainage_evidence_confirmed: false,
+          latitude: farm.latitude ?? 23.652,
+          longitude: farm.longitude ?? 53.706,
+          ece_alert_ds_m: Number(farm.ece_alert_ds_m || 5.0),
+          ecw_alert_ds_m: Number(farm.ecw_alert_ds_m || 2.7),
+          notes: farm.notes || "",
+        };
+      }
+    }
+    populateSourceSelector();
+    refreshAnalysis();
+  }
+
+  function updateStatusStrip() {
+    const strip = document.getElementById("status-strip");
+    if (!strip) return;
+    const opt = state.analysis?.v04_optimization || {};
+    const prov = state.weatherMeta?.provenance;
+    let freshPill = `<span class="pill pill-sim">${esc(tr("badge_sim"))}</span>`;
+    if (prov === "open_meteo_api") {
+      freshPill = `<span class="pill pill-live">● ${esc(tr("badge_live"))}</span>`;
+    } else if (prov === "open_meteo_cache") {
+      freshPill = `<span class="pill pill-cached">● ${esc(tr("badge_cached"))}</span>`;
+    } else if (!opt.is_synthetic_demo && state.activeConfig.origin !== "synthetic_demonstration") {
+      freshPill = `<span class="pill pill-measured">● ${esc(tr("badge_measured"))}</span>`;
+    }
+    const bLvl = opt.baseline_assessment?.risk?.level || "insufficient_evidence";
+    const riskLabel = tr(`risk_${bLvl}`);
+    strip.innerHTML = [
+      freshPill,
+      `<span class="pill pill-${esc(bLvl)}">${esc(riskLabel)}</span>`,
+      `<span class="pill pill-insufficient_evidence">${esc(tr("badge_future_iot"))}</span>`,
+    ].join("");
+  }
+
+  function updateApiStatusDot() {
+    const dot = document.getElementById("api-status-dot");
+    if (!dot) return;
+    if (state.apiConnectedVersion) {
+      dot.classList.remove("offline");
+      dot.textContent = `${tr("api_connected")} (v${state.apiConnectedVersion})`;
+    } else if (state.apiOffline) {
+      dot.classList.add("offline");
+      dot.textContent = tr("api_offline");
+    } else {
+      dot.textContent = tr("api_connecting");
+    }
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = state.lang;
+    document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
+    localStorage.setItem("og_lang", state.lang);
+    document.querySelectorAll("[data-lang-btn]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-lang-btn") === state.lang);
+    });
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const k = el.getAttribute("data-i18n");
+      if (k) el.textContent = tr(k);
+    });
+    updateApiStatusDot();
+    updatePageTitle();
+    populateSourceSelector();
+    updateStatusStrip();
+  }
+
+  function updatePageTitle() {
+    const el = document.getElementById("page-title");
+    if (el) el.textContent = tr(`title_${state.page}`);
+    document.querySelectorAll("[data-page]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-page") === state.page);
+    });
+  }
+
+  function navigateTo(page) {
+    if (state.simAnimHandle) {
+      cancelAnimationFrame(state.simAnimHandle);
+      state.simAnimHandle = null;
+    }
+    state.page = page;
+    updatePageTitle();
+    renderActiveView();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /* ===================== VIEW 1: HOME (Matches Uploaded Reference) ===================== */
+  function renderHome(root) {
+    const res = state.analysis;
+    if (!res) {
+      root.innerHTML = `<div class="card"><p class="muted">${esc(tr("loading_msg"))}</p></div>`;
+      return;
+    }
+    const opt = res.v04_optimization || {};
+    const crop = res.crop || {};
+    const trees = Math.max(1, Number(state.activeConfig.tree_count || 50));
+    const cropL = Number(crop.gross_volume_l_per_day || 0);
+    const perPalmL = cropL / trees;
+    const baseL = Number(state.activeConfig.reported_irrigation_l_per_day || 0);
+    const isDemo = Boolean(opt.is_synthetic_demo);
+    const recStatus = opt.recommendation_status || "none_feasible";
+    const bestAlt = opt.actionable_recommendation || opt.best_feasible_alternative;
+    const bRisk = opt.baseline_assessment?.risk || {};
+    const bLvl = bRisk.level || "insufficient_evidence";
+    const topMeas = opt.measurement_intelligence?.top_priority_measurement || null;
+
+    let cautionTone = "";
+    let cautionTitle = tr("caution_review_title");
+    let cautionBody = tr("caution_review_body", {
+      liters: bestAlt ? fmtNum(bestAlt.daily_liters) : fmtNum(cropL),
+    });
+    if (recStatus === "actionable" && bestAlt) {
+      cautionTone = "tone-success";
+      cautionTitle = tr("caution_actionable_title", { liters: fmtNum(bestAlt.daily_liters) });
+      cautionBody = tr("caution_actionable_body");
+    } else if (bLvl === "high") {
+      cautionTone = "tone-danger";
+      cautionTitle = tr("caution_high_title");
+      cautionBody = tr("caution_high_body");
+    } else if (bLvl === "insufficient_evidence") {
+      cautionTitle = tr("caution_insuff_title");
+      cautionBody = tr("caution_insuff_body");
+    }
+
+    const currTag = isDemo ? tr("kpi_curr_tag_demo") : tr("kpi_curr_tag_real");
+    const nextTitle = topMeas ? (state.lang === "ar" ? topMeas.title_ar : topMeas.title_en) : "";
+    const nextPlain = topMeas ? (state.lang === "ar" ? topMeas.plain_ar : topMeas.plain_en) : "";
+
+    root.innerHTML = `
+      <div class="home-grid">
+        <div class="home-col">
+          <div class="hero-photo-card">
+            <img src="/static/assets/liwa_palms_hero.jpg" alt="${esc(activePinLabel())}" />
+            <div class="hero-pin">
+              <span aria-hidden="true">📍</span>
+              <span>${esc(activePinLabel())}</span>
+            </div>
+          </div>
+
+          <div class="kpi-pair">
+            <article class="kpi-tile sage">
+              <div class="kpi-head">
+                <div class="kpi-icon" aria-hidden="true">💧</div>
+                <div>
+                  <div class="kpi-title">${esc(tr("kpi_crop_title"))}</div>
+                  <div class="kpi-sub">${esc(tr("kpi_crop_sub"))}</div>
+                </div>
+              </div>
+              <div class="kpi-value-pill"><span class="ltr-num">${fmtNum(perPalmL, 0)} L/palm/day</span></div>
+              <span class="kpi-tag">✨ ${esc(tr("kpi_crop_tag"))}</span>
+            </article>
+
+            <article class="kpi-tile water">
+              <div class="kpi-head">
+                <div class="kpi-icon" aria-hidden="true">🌴</div>
+                <div>
+                  <div class="kpi-title">${esc(tr("kpi_curr_title"))}</div>
+                  <div class="kpi-sub">${esc(tr("kpi_curr_sub"))}</div>
+                </div>
+              </div>
+              <div class="kpi-value-pill"><span class="ltr-num">${fmtNum(baseL, 0)} L/day</span></div>
+              <span class="kpi-tag">🧭 ${esc(currTag)}</span>
+            </article>
+          </div>
+
+          <div class="caution-banner ${cautionTone}" role="status">
+            <span aria-hidden="true" style="font-size:1.35rem;line-height:1;">${cautionTone === "tone-success" ? "✅" : "⚠️"}</span>
+            <div>
+              <div>${esc(cautionTitle)}</div>
+              <p>${esc(cautionBody)}</p>
+            </div>
+          </div>
+
+          ${
+            topMeas
+              ? `<div class="card" style="padding:14px 16px;">
+                  <div style="font-weight:800;color:var(--forest);margin-bottom:4px;">🧭 ${esc(tr("next_check_title"))}: ${esc(nextTitle)}</div>
+                  <p class="muted">${esc(nextPlain)}</p>
+                </div>`
+              : ""
+          }
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-soft" id="btn-home-speak" style="flex:1 1 180px;">🔊 ${esc(tr("voice_listen"))}</button>
+            <button type="button" class="btn btn-outline" id="btn-home-stop" style="flex:0 1 120px;">⏹ ${esc(tr("voice_stop"))}</button>
+          </div>
+
+          <details class="og-details">
+            <summary>💧 ${esc(tr("why_diff_title"))}</summary>
+            <ul class="bullet-list">
+              <li>${
+                state.lang === "ar"
+                  ? `<strong>احتياج المحصول (${fmtNum(cropL)} لتر/يوم):</strong> المياه اللازمة للنخيل لتعويض الحرارة والبخر فقط.`
+                  : `<strong>Crop water need (${fmtNum(cropL)} L/day):</strong> water palms need for heat and transpiration alone (without extra salt rinsing).`
+              }</li>
+              <li>${
+                state.lang === "ar"
+                  ? `<strong>الري الحالي / المرجعي (${fmtNum(baseL)} لتر/يوم):</strong> الكمية اليومية المطبقة حالياً في المزرعة.`
+                  : `<strong>Current irrigation / baseline (${fmtNum(baseL)} L/day):</strong> the daily volume currently applied to the farm.`
+              }</li>
+              <li>${
+                bestAlt
+                  ? state.lang === "ar"
+                    ? `<strong>البديل الآمن للملوحة (${fmtNum(bestAlt.daily_liters)} لتر/يوم):</strong> يشمل مياه غسل إضافية لدفع الأملاح أسفل الجذور.`
+                    : `<strong>Salt-safe alternative (${fmtNum(bestAlt.daily_liters)} L/day):</strong> adds extra leaching water to rinse salts below the root zone.`
+                  : state.lang === "ar"
+                  ? `<strong>البديل الآمن للملوحة:</strong> لا يوجد خيار مؤكد ضمن الملوحة أو البيانات الحالية.`
+                  : `<strong>Salt-safe alternative:</strong> none confirmed under current salinity or evidence limits.`
+              }</li>
+            </ul>
+          </details>
+
+          <details class="og-details">
+            <summary>🔎 ${esc(tr("why_review_low_title"))}</summary>
+            <ul class="bullet-list">
+              <li>${
+                state.lang === "ar"
+                  ? "تقليل الري يقلل مياه غسل الأملاح وقد يرفع ملوحة الجذور تدريجياً."
+                  : "Reducing irrigation lowers salt flushing and can gradually raise root-zone salinity."
+              }</li>
+              <li>${
+                state.lang === "ar"
+                  ? "النموذج لا يقيس مباشرة فحص التربة المخبري (ECe) أو الصرف تحت السطحي."
+                  : "The steady-state model cannot directly measure laboratory soil salinity (ECe) or subsurface drainage."
+              }</li>
+            </ul>
+          </details>
+
+          <details class="og-details">
+            <summary>📖 ${esc(tr("glossary_title"))}</summary>
+            <ul class="bullet-list">
+              <li>${state.lang === "ar" ? "<strong>الري المرجعي:</strong> كمية المياه اليومية المطبقة حالياً." : "<strong>Baseline irrigation:</strong> the daily water amount currently applied on your farm."}</li>
+              <li>${state.lang === "ar" ? "<strong>غسل الأملاح (Leaching):</strong> مياه إضافية لطرد الأملاح أسفل الجذور." : "<strong>Leaching:</strong> extra water added above crop demand to flush salts below the roots."}</li>
+              <li>${state.lang === "ar" ? "<strong>ECw مقابل ECe:</strong> ملوحة مياه البئر تختلف عن فحص التربة المخبري ولا يُخلط بينهما." : "<strong>ECw vs. ECe:</strong> irrigation water salt and laboratory soil-paste salt are separate measurements and never mixed."}</li>
+            </ul>
+          </details>
+
+          <details class="og-details">
+            <summary>📊 ${esc(tr("tech_expand_title"))}</summary>
+            <div class="metrics-4">
+              <div class="mini-metric"><span>ETc</span><strong class="ltr-num">${fmtNum(crop.etc_mm_per_day, 2)} mm/d</strong></div>
+              <div class="mini-metric"><span>${state.lang === "ar" ? "ملوحة المرجع المقدرة" : "Baseline ECe_ss"}</span><strong class="ltr-num">${bRisk.ece_projected_ds_m != null ? fmtNum(bRisk.ece_projected_ds_m, 2) + " dS/m" : "—"}</strong></div>
+              <div class="mini-metric"><span>${state.lang === "ar" ? "نسبة الغسل S0" : "Baseline LF"}</span><strong class="ltr-num">${bRisk.lf != null ? fmtNum(bRisk.lf * 100, 1) + "%" : "—"}</strong></div>
+              <div class="mini-metric"><span>${state.lang === "ar" ? "الاحتياج الكلي" : "Total crop demand"}</span><strong class="ltr-num">${fmtNum(cropL)} L/d</strong></div>
+            </div>
+          </details>
+        </div>
+
+        <div class="home-col">
+          <section class="sim-card" aria-label="${esc(tr("sim_card_title"))}">
+            <div class="sim-card-head">
+              <span aria-hidden="true" style="font-size:1.4rem;">🧪</span>
+              <div>
+                <h2 class="sim-card-title">${esc(tr("sim_card_title"))}</h2>
+                <div class="sim-card-sub">${esc(tr("sim_card_sub"))}</div>
+              </div>
+            </div>
+
+            <div class="sim-visual-wrap">
+              <img src="/static/assets/palm_drip_cutaway.jpg" alt="${esc(tr("sim_card_sub"))}" />
+              <span class="sim-visual-chip">${esc(tr("sim_chip"))}</span>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" class="btn btn-soft" id="btn-home-curr">📅 ${esc(tr("btn_curr_sched"))}</button>
+              <button type="button" class="btn btn-soft" id="btn-home-alt">🎚️ ${esc(tr("btn_test_alt"))}</button>
+            </div>
+            <button type="button" class="btn btn-primary btn-full" id="btn-home-compare">⚖️ ${esc(tr("btn_compare_irrig"))}</button>
+          </section>
+
+          <section class="ai-quick-card" aria-label="${esc(tr("ai_quick_title"))}">
+            <div class="ai-quick-head">
+              <span class="kpi-icon" style="width:36px;height:36px;background:var(--sage-card);border-radius:10px;" aria-hidden="true">✨</span>
+              <span>${esc(tr("ai_quick_title"))}</span>
+            </div>
+            <form class="ai-input-bar" id="home-ai-form">
+              <input type="text" id="home-ai-input" placeholder="${esc(tr("ai_quick_placeholder"))}" aria-label="${esc(tr("ai_quick_placeholder"))}" />
+              <button type="button" class="icon-btn" id="home-mic-btn" title="Voice input" aria-label="Voice input">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg>
+              </button>
+              <button type="submit" class="btn btn-primary" style="min-height:42px;padding:6px 14px;">${esc(tr("ai_send"))}</button>
+            </form>
+          </section>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("btn-home-curr").onclick = () => {
+      state.simAltMode = "s2_reference";
+      navigateTo("simulation");
+    };
+    document.getElementById("btn-home-alt").onclick = () => {
+      state.simAltMode = "best_feasible";
+      navigateTo("simulation");
+    };
+    document.getElementById("btn-home-compare").onclick = () => {
+      state.simAltMode = "robust_mc";
+      navigateTo("simulation");
+    };
+
+    const speakBtn = document.getElementById("btn-home-speak");
+    const stopBtn = document.getElementById("btn-home-stop");
+    if (!("speechSynthesis" in window)) {
+      speakBtn.disabled = true;
+      stopBtn.disabled = true;
+      speakBtn.title = tr("voice_unavail");
+    } else {
+      speakBtn.onclick = () => {
+        window.speechSynthesis.cancel();
+        const text =
+          state.lang === "ar"
+            ? `${activeFarmName()}. الاحتياج اليومي المقدر لكل نخلة ${fmtNum(perPalmL, 0)} لتر، والري الحالي ${fmtNum(baseL, 0)} لتر يومياً. ${cautionTitle}`
+            : `${activeFarmName()}. Estimated crop water need is ${fmtNum(perPalmL, 0)} litres per palm per day. Current irrigation is ${fmtNum(baseL, 0)} litres per day. ${cautionTitle}`;
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = state.lang === "ar" ? "ar-AE" : "en-US";
+        window.speechSynthesis.speak(u);
+      };
+      stopBtn.onclick = () => window.speechSynthesis.cancel();
+    }
+
+    wireVoiceDictation(document.getElementById("home-mic-btn"), document.getElementById("home-ai-input"));
+
+    document.getElementById("home-ai-form").onsubmit = (e) => {
+      e.preventDefault();
+      const q = document.getElementById("home-ai-input").value.trim();
+      if (!q) {
+        navigateTo("assistant");
+        return;
+      }
+      navigateTo("assistant");
+      sendChatQuestion(q);
+    };
+  }
+
+  /* ===================== VIEW 2: MY FARM (Config + Weather + SQLite CRUD) ===================== */
+  function renderMyFarm(root) {
+    const c = state.activeConfig;
+    const isAr = state.lang === "ar";
+    const wDays = state.weatherMeta?.days || [];
+
+    root.innerHTML = `
+      <div class="section-stack">
+        <div class="card">
+          <h2 class="section-title">🌴 ${esc(tr("nav_my_farm"))}</h2>
+          <p class="muted">${esc(tr("my_farm_onboard"))}</p>
+          <form id="farm-config-form" style="margin-top:14px;">
+            <div class="form-grid">
+              <div class="field">
+                <label for="cfg-area">${isAr ? "المساحة (م²)" : "Area (m²)"}</label>
+                <input id="cfg-area" type="number" min="1" step="10" value="${esc(c.area_m2)}" />
+              </div>
+              <div class="field">
+                <label for="cfg-trees">${isAr ? "عدد النخيل" : "Date palms"}</label>
+                <input id="cfg-trees" type="number" min="1" step="1" value="${esc(c.tree_count)}" />
+              </div>
+              <div class="field">
+                <label for="cfg-method">${isAr ? "طريقة الري" : "Irrigation method"}</label>
+                <select id="cfg-method">
+                  <option value="drip" ${c.irrigation_method === "drip" ? "selected" : ""}>${isAr ? "تنقيط (عالي التردد)" : "Drip (high-frequency)"}</option>
+                  <option value="bubbler" ${c.irrigation_method === "bubbler" ? "selected" : ""}>${isAr ? "ببلر (موضعي)" : "Bubbler (localized)"}</option>
+                  <option value="flood_basin" ${c.irrigation_method === "flood_basin" ? "selected" : ""}>${isAr ? "غمر / أحواض (تقليدي)" : "Flood / basin (conventional)"}</option>
+                  <option value="sprinkler" ${c.irrigation_method === "sprinkler" ? "selected" : ""}>${isAr ? "رشاشات (تقليدي)" : "Sprinkler (conventional)"}</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfg-base">${isAr ? "الري الحالي / المرجعي (لتر/يوم)" : "Current baseline irrigation (L/day)"}</label>
+                <input id="cfg-base" type="number" min="0" step="100" value="${esc(c.reported_irrigation_l_per_day)}" />
+              </div>
+              <div class="field">
+                <label for="cfg-et0">${isAr ? "البخر المرجعي ET₀ (مم/يوم)" : "Reference ET₀ (mm/day)"}</label>
+                <input id="cfg-et0" type="number" min="0" max="30" step="0.1" value="${esc(c.et0_mm_per_day)}" />
+              </div>
+              <div class="field">
+                <label for="cfg-kc">${isAr ? "معامل المحصول Kc" : "Crop coefficient (Kc)"}</label>
+                <input id="cfg-kc" type="number" min="0" max="2" step="0.05" value="${esc(c.kc)}" />
+              </div>
+              <div class="field">
+                <label for="cfg-eff">${isAr ? "كفاءة الري (%)" : "Application efficiency (%)"}</label>
+                <input id="cfg-eff" type="number" min="1" max="100" step="1" value="${esc(c.efficiency_percent)}" />
+              </div>
+              <div class="field">
+                <label for="cfg-rain">${isAr ? "الأمطار الفعالة (مم/يوم)" : "Effective rain (mm/day)"}</label>
+                <input id="cfg-rain" type="number" min="0" step="0.1" value="${esc(c.effective_rain_mm_per_day)}" />
+              </div>
+              <div class="field">
+                <label for="cfg-rain-orig">${isAr ? "مصدر الأمطار الفعالة" : "Effective rain source"}</label>
+                <select id="cfg-rain-orig">
+                  <option value="synthetic_demonstration" ${c.rain_origin === "synthetic_demonstration" ? "selected" : ""}>${isAr ? "محاكاة افتراضية" : "Demo / synthetic"}</option>
+                  <option value="measured" ${c.rain_origin === "measured" ? "selected" : ""}>${isAr ? "قياس ميداني" : "Measured observation"}</option>
+                  <option value="weather_model" ${c.rain_origin === "weather_model" ? "selected" : ""}>${isAr ? "نموذج طقس" : "Weather model"}</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfg-salkind">${isAr ? "نوع قياس الملوحة (فصل صارم)" : "Salinity measurement kind (strict separation)"}</label>
+                <select id="cfg-salkind">
+                  <option value="ecw" ${c.salinity_kind === "ecw" ? "selected" : ""}>${isAr ? "ملوحة مياه الري ECw" : "Irrigation water ECw"}</option>
+                  <option value="ece" ${c.salinity_kind === "ece" ? "selected" : ""}>${isAr ? "فحص تربة مخبري ECe" : "Lab saturated-paste soil ECe"}</option>
+                  <option value="bulk_sensor" ${c.salinity_kind === "bulk_sensor" ? "selected" : ""}>${isAr ? "مستشعر خام EC_bulk" : "Raw bulk sensor EC"}</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfg-ec">${isAr ? "قراءة الملوحة (dS/m)" : "Salinity reading (dS/m)"}</label>
+                <input id="cfg-ec" type="number" min="0" max="40" step="0.1" value="${esc(c.ec_value_ds_m)}" />
+              </div>
+              <div class="field" id="cfg-date-wrap" ${c.salinity_kind === "ece" ? "" : "hidden"}>
+                <label for="cfg-measured-at">${isAr ? "تاريخ فحص ECe المخبري (اختياري)" : "Lab ECe sampling date (optional)"}</label>
+                <input id="cfg-measured-at" type="date" value="${c.measured_at ? esc(c.measured_at.slice(0, 10)) : ""}" />
+              </div>
+              <div class="field">
+                <label for="cfg-origin">${isAr ? "نوع السجل" : "Input origin"}</label>
+                <select id="cfg-origin">
+                  <option value="synthetic_demonstration" ${c.origin === "synthetic_demonstration" ? "selected" : ""}>${isAr ? "بيانات محاكاة تجريبية" : "Demo input (synthetic)"}</option>
+                  <option value="measured" ${c.origin !== "synthetic_demonstration" ? "selected" : ""}>${isAr ? "بيانات مزرعة حقيقية" : "Manual real-farm data"}</option>
+                </select>
+              </div>
+              <div class="field" style="justify-content:center;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input id="cfg-drainage" type="checkbox" style="width:20px;min-height:20px;" ${c.drainage_evidence_confirmed ? "checked" : ""} />
+                  <span>${isAr ? "تم تأكيد الصرف الميداني أسفل الجذور" : "Field subsurface drainage confirmed"}</span>
+                </label>
+              </div>
+            </div>
+            <div style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;">
+              <button type="submit" class="btn btn-primary">✓ ${esc(tr("apply_calc_btn"))}</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2 class="section-title">🌤️ ${isAr ? "الطقس والبخر المرجعي (Open-Meteo / هارجريفز)" : "Live Weather & Offline ET₀ Fallback"}</h2>
+          <div class="form-grid" style="margin-bottom:12px;">
+            <div class="field"><label for="w-lat">${isAr ? "خط العرض" : "Latitude"}</label><input id="w-lat" type="number" step="0.001" value="${esc(c.latitude ?? 23.652)}" /></div>
+            <div class="field"><label for="w-lon">${isAr ? "خط الطول" : "Longitude"}</label><input id="w-lon" type="number" step="0.001" value="${esc(c.longitude ?? 53.706)}" /></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="button" class="btn btn-primary" id="btn-fetch-om">🌐 ${esc(tr("weather_fetch_btn"))}</button>
+            <button type="button" class="btn btn-soft" id="btn-fetch-hg">🌡️ ${esc(tr("weather_harg_btn"))}</button>
+          </div>
+          <p class="muted" id="weather-note" style="margin-top:10px;">${
+            state.weatherMeta
+              ? `${esc(state.weatherMeta.attribution || state.weatherMeta.provenance)} · ET₀ = ${fmtNum(c.et0_mm_per_day, 2)} mm/day`
+              : isAr
+              ? "مطر نموذج الطقس لا يُطرح تلقائياً كأمطار فعالة."
+              : "Open-Meteo model precipitation is never automatically subtracted as effective rainfall."
+          }</p>
+          ${
+            wDays.length
+              ? `<div class="table-wrap" style="margin-top:10px;"><table class="og-table">
+                  <thead><tr><th>${isAr ? "التاريخ" : "Date"}</th><th>ET₀ (mm/d)</th><th>Tmax (°C)</th><th>Tmin (°C)</th><th>${isAr ? "مطر النموذج (مم)" : "Model Rain (mm)"}</th></tr></thead>
+                  <tbody>${wDays
+                    .map(
+                      (d) =>
+                        `<tr><td class="ltr-num">${esc(d.date)}</td><td class="ltr-num">${fmtNum(d.et0_fao_evapotranspiration_mm, 2)}</td><td class="ltr-num">${d.temperature_2m_max_c ?? "—"}</td><td class="ltr-num">${d.temperature_2m_min_c ?? "—"}</td><td class="ltr-num">${d.precipitation_sum_mm ?? "—"}</td></tr>`
+                    )
+                    .join("")}</tbody></table></div>`
+              : ""
+          }
+        </div>
+
+        <div class="card">
+          <h2 class="section-title">💾 ${isAr ? "حفظ ملفات المزارع في SQLite" : "Saved Farm Profiles (SQLite)"}</h2>
+          <form id="create-farm-form" style="margin-top:10px;">
+            <div class="form-grid">
+              <div class="field"><label for="nf-name">${isAr ? "اسم المزرعة" : "Farm name"}</label><input id="nf-name" type="text" required value="${isAr ? "كتلة نخيل الظفرة" : "My Al Dhafra Palm Block"}" /></div>
+              <div class="field"><label for="nf-notes">${isAr ? "ملاحظات" : "Notes"}</label><input id="nf-notes" type="text" value="${isAr ? "تم الإنشاء من التطبيق" : "Created in OasisGuard responsive app"}" /></div>
+            </div>
+            <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="submit" class="btn btn-primary">+ ${esc(tr("create_farm_btn"))}</button>
+            </div>
+          </form>
+          ${
+            state.farms.length
+              ? `<div class="table-wrap" style="margin-top:14px;"><table class="og-table">
+                  <thead><tr><th>${isAr ? "الاسم" : "Name"}</th><th>m²</th><th>${isAr ? "النخيل" : "Palms"}</th><th>${isAr ? "الري المرجعي" : "Baseline"}</th><th>${isAr ? "المصدر" : "Origin"}</th><th></th></tr></thead>
+                  <tbody>${state.farms
+                    .map(
+                      (f) => `<tr>
+                        <td><strong>${esc(f.name)}</strong></td>
+                        <td class="ltr-num">${fmtNum(f.area_m2)}</td>
+                        <td class="ltr-num">${fmtNum(f.tree_count || 50)}</td>
+                        <td class="ltr-num">${fmtNum(f.baseline_daily_liters || 8000)} L/d</td>
+                        <td>${esc(f.origin)}</td>
+                        <td>
+                          <button type="button" class="btn btn-soft" data-load-farm="${esc(f.id)}" style="min-height:38px;padding:4px 10px;font-size:0.8rem;">${isAr ? "تحميل" : "Load"}</button>
+                          ${
+                            f.id !== "demo-al-dhafra"
+                              ? `<button type="button" class="btn btn-danger" data-del-farm="${esc(f.id)}" style="min-height:38px;padding:4px 10px;font-size:0.8rem;">✕</button>`
+                              : ""
+                          }
+                        </td>
+                      </tr>`
+                    )
+                    .join("")}</tbody></table></div>`
+              : ""
+          }
+        </div>
+      </div>
+    `;
+
+    document.getElementById("cfg-salkind").onchange = (e) => {
+      document.getElementById("cfg-date-wrap").hidden = e.target.value !== "ece";
+    };
+
+    document.getElementById("farm-config-form").onsubmit = (e) => {
+      e.preventDefault();
+      const dateStr = document.getElementById("cfg-measured-at").value;
+      state.activeConfig = {
+        ...state.activeConfig,
+        area_m2: Number(document.getElementById("cfg-area").value),
+        tree_count: Number(document.getElementById("cfg-trees").value),
+        irrigation_method: document.getElementById("cfg-method").value,
+        reported_irrigation_l_per_day: Number(document.getElementById("cfg-base").value),
+        et0_mm_per_day: Number(document.getElementById("cfg-et0").value),
+        kc: Number(document.getElementById("cfg-kc").value),
+        efficiency_percent: Number(document.getElementById("cfg-eff").value),
+        effective_rain_mm_per_day: Number(document.getElementById("cfg-rain").value),
+        rain_origin: document.getElementById("cfg-rain-orig").value,
+        salinity_kind: document.getElementById("cfg-salkind").value,
+        ec_value_ds_m: Number(document.getElementById("cfg-ec").value),
+        measured_at: dateStr ? `${dateStr}T00:00:00Z` : null,
+        origin: document.getElementById("cfg-origin").value,
+        drainage_evidence_confirmed: document.getElementById("cfg-drainage").checked,
+      };
+      refreshAnalysis();
+    };
+
+    document.getElementById("btn-fetch-om").onclick = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const lat = Number(document.getElementById("w-lat").value);
+        const lon = Number(document.getElementById("w-lon").value);
+        const w = await apiJson(`/weather/resolve?latitude=${lat}&longitude=${lon}&forecast_days=3&mode=auto`);
+        state.weatherMeta = w;
+        state.activeConfig.latitude = lat;
+        state.activeConfig.longitude = lon;
+        if (w.days && w.days[0]) {
+          state.activeConfig.et0_mm_per_day = Number(w.days[0].et0_fao_evapotranspiration_mm);
+        }
+        await refreshAnalysis();
+      } catch (err) {
+        setError(err.message);
+        setLoading(false);
+      }
+    };
+
+    document.getElementById("btn-fetch-hg").onclick = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const lat = Number(document.getElementById("w-lat").value);
+        const lon = Number(document.getElementById("w-lon").value);
+        const w = await apiJson(`/weather/resolve?latitude=${lat}&longitude=${lon}&mode=hargreaves&tmax_c=39&tmin_c=25`);
+        state.weatherMeta = w;
+        if (w.days && w.days[0]) {
+          state.activeConfig.et0_mm_per_day = Number(w.days[0].et0_fao_evapotranspiration_mm);
+        }
+        await refreshAnalysis();
+      } catch (err) {
+        setError(err.message);
+        setLoading(false);
+      }
+    };
+
+    document.getElementById("create-farm-form").onsubmit = async (e) => {
+      e.preventDefault();
+      setLoading(true);
+      setError(null);
+      try {
+        const created = await apiJson("/farms", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: document.getElementById("nf-name").value.trim(),
+            notes: document.getElementById("nf-notes").value.trim(),
+            origin: "measured",
+            area_m2: Number(state.activeConfig.area_m2 || 1000),
+            tree_count: Number(state.activeConfig.tree_count || 50),
+            irrigation_method: state.activeConfig.irrigation_method || "drip",
+            preferred_kc: Number(state.activeConfig.kc || 0.9),
+            preferred_efficiency_percent: Number(state.activeConfig.efficiency_percent || 80),
+            baseline_daily_liters: Number(state.activeConfig.reported_irrigation_l_per_day || 8000),
+            latitude: Number(state.activeConfig.latitude ?? 23.652),
+            longitude: Number(state.activeConfig.longitude ?? 53.706),
+            ece_alert_ds_m: 4.0,
+            ecw_alert_ds_m: 2.7,
+          }),
+        });
+        await loadFarms();
+        selectSource("farm:" + created.id);
+      } catch (err) {
+        setError(err.message);
+        setLoading(false);
+      }
+    };
+
+    root.querySelectorAll("[data-load-farm]").forEach((btn) => {
+      btn.onclick = () => selectSource("farm:" + btn.getAttribute("data-load-farm"));
+    });
+    root.querySelectorAll("[data-del-farm]").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await apiFetch("/farms/" + btn.getAttribute("data-del-farm"), { method: "DELETE" });
+          await loadFarms();
+          selectSource("demo:normal");
+        } catch (err) {
+          setError(err.message);
+        }
+      };
+    });
+  }
+
+  /* ===================== VIEW 3: INTERACTIVE VIRTUAL FARM SIMULATION ===================== */
+  function renderSimulation(root) {
+    const vf = state.vfState;
+    const c = state.activeConfig;
+    const isAr = state.lang === "ar";
+    if (!vf) {
+      root.innerHTML = `<div class="card"><p class="muted">${esc(tr("loading_msg"))}</p></div>`;
+      return;
+    }
+    const panels = [vf.baseline, vf.alternative].filter(Boolean);
+    const hist = vf.historical_weather;
+    const playDays = hist?.days || state.weatherMeta?.days || [];
+
+    root.innerHTML = `
+      <div class="section-stack">
+        <div class="caution-banner" role="note">
+          <span aria-hidden="true">ℹ️</span>
+          <div>${esc(tr("sim_disclaimer"))}</div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h2 class="section-title" style="margin:0;">🎛️ ${esc(tr("sim_controls_title"))}</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-soft" data-sim-preset="demo:normal" style="min-height:40px;">${isAr ? "ظروف عادية" : "Normal"}</button>
+              <button type="button" class="btn btn-soft" data-sim-preset="demo:excess" style="min-height:40px;">${isAr ? "ري مفرط" : "Excess"}</button>
+              <button type="button" class="btn btn-soft" data-sim-preset="demo:high_salinity" style="min-height:40px;">${isAr ? "ملوحة عالية" : "High salinity"}</button>
+              <button type="button" class="btn btn-outline" id="btn-sim-toggle" style="min-height:40px;">⏯ ${esc(tr("sim_pause"))}</button>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="sim-base">${isAr ? "كمية الري (لتر/يوم)" : "Irrigation volume (L/day)"}: <strong class="ltr-num" id="val-sim-base">${fmtNum(c.reported_irrigation_l_per_day)}</strong></label>
+              <input id="sim-base" type="range" min="1000" max="22000" step="250" value="${esc(c.reported_irrigation_l_per_day)}" />
+            </div>
+            <div class="field">
+              <label for="sim-ecw">${isAr ? "ملوحة المياه ECw (dS/m)" : "Water ECw (dS/m)"}: <strong class="ltr-num" id="val-sim-ecw">${fmtNum(c.ec_value_ds_m, 1)}</strong></label>
+              <input id="sim-ecw" type="range" min="0.2" max="14.0" step="0.1" value="${esc(c.ec_value_ds_m)}" />
+            </div>
+            <div class="field">
+              <label for="sim-et0">${isAr ? "الطقس ET₀ (مم/يوم)" : "Weather ET₀ (mm/day)"}: <strong class="ltr-num" id="val-sim-et0">${fmtNum(c.et0_mm_per_day, 1)}</strong></label>
+              <input id="sim-et0" type="range" min="1.0" max="14.0" step="0.2" value="${esc(c.et0_mm_per_day)}" />
+            </div>
+            <div class="field">
+              <label for="sim-trees">${isAr ? "عدد النخيل" : "Palm count"}: <strong class="ltr-num" id="val-sim-trees">${fmtNum(c.tree_count)}</strong></label>
+              <input id="sim-trees" type="range" min="5" max="250" step="5" value="${esc(c.tree_count)}" />
+            </div>
+            <div class="field">
+              <label for="sim-eff">${isAr ? "كفاءة الري (%)" : "Efficiency (%)"}: <strong class="ltr-num" id="val-sim-eff">${fmtNum(c.efficiency_percent)}%</strong></label>
+              <input id="sim-eff" type="range" min="50" max="98" step="1" value="${esc(c.efficiency_percent)}" />
+            </div>
+            <div class="field">
+              <label for="sim-alt-mode">${esc(tr("sim_compare_label"))}</label>
+              <select id="sim-alt-mode">
+                <option value="robust_mc" ${state.simAltMode === "robust_mc" ? "selected" : ""}>${esc(tr("sim_mode_robust"))}</option>
+                <option value="best_feasible" ${state.simAltMode === "best_feasible" ? "selected" : ""}>${esc(tr("sim_mode_feasible"))}</option>
+                <option value="s2_reference" ${state.simAltMode === "s2_reference" ? "selected" : ""}>${esc(tr("sim_mode_s2"))}</option>
+              </select>
+            </div>
+          </div>
+
+          <details class="og-details" style="margin-top:12px;">
+            <summary>🗓️ ${esc(tr("sim_playback_title"))}</summary>
+            ${
+              playDays.length
+                ? `<p class="muted">${esc(
+                    hist
+                      ? tr("sim_playback_hist", { range: hist.date_range, attr: hist.attribution })
+                      : tr("sim_playback_live", { n: playDays.length })
+                  )}</p>
+                  <div class="field" style="margin-top:8px;">
+                    <label for="sim-day-slider">${esc(playDays[Math.min(state.simPlaybackIdx, playDays.length - 1)].date)} · ET₀ = ${playDays[Math.min(state.simPlaybackIdx, playDays.length - 1)].et0_fao_evapotranspiration_mm} mm/d</label>
+                    <input id="sim-day-slider" type="range" min="0" max="${playDays.length - 1}" step="1" value="${Math.min(state.simPlaybackIdx, playDays.length - 1)}" />
+                  </div>`
+                : `<p class="muted">${esc(tr("sim_playback_none"))}</p>`
+            }
+          </details>
+        </div>
+
+        <div class="dual-sim-grid">
+          ${panels
+            .map(
+              (p, i) => `
+            <article class="sim-canvas-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong>${esc(p.title)}</strong>
+                <span class="pill pill-${esc(p.risk_level)}">${esc(tr("risk_" + p.risk_level))}</span>
+              </div>
+              <canvas id="sim-canvas-${i}" class="sim-canvas" height="290"></canvas>
+              <div class="chip-row">
+                <span class="chip">💧 <span class="ltr-num">${fmtNum(p.daily_liters)} L/d</span></span>
+                <span class="chip">🌴 <span class="ltr-num">${fmtNum(p.per_palm_liters)} L/palm</span></span>
+                <span class="chip">🧂 ECe_ss: <span class="ltr-num">${p.modeled_ece_ss_ds_m != null ? fmtNum(p.modeled_ece_ss_ds_m, 2) + " dS/m" : "—"}</span></span>
+                <span class="chip">⬇️ LF: <span class="ltr-num">${p.lf != null ? fmtNum(p.lf * 100, 1) + "%" : "—"}</span></span>
+                <span class="chip">🎲 MC: <span class="ltr-num">${p.mc_satisfaction_pct != null ? fmtNum(p.mc_satisfaction_pct, 0) + "%" : "—"}</span></span>
+              </div>
+            </article>`
+            )
+            .join("")}
+        </div>
+
+        <div class="card">
+          <h3 class="section-title">${isAr ? "مقارنة علمية جنباً إلى جنب" : "Side-by-Side Scientific Comparison"}</h3>
+          <div class="table-wrap">
+            <table class="og-table">
+              <thead>
+                <tr>
+                  <th>${isAr ? "الخيار" : "Option"}</th>
+                  <th>L/day</th>
+                  <th>L/palm</th>
+                  <th>LF</th>
+                  <th>ECe_ss (dS/m)</th>
+                  <th>${isAr ? "الاستيفاء المفترض" : "Assumed Sat. (%)"}</th>
+                  <th>${isAr ? "مراجعة" : "Review"}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${panels
+                  .map(
+                    (p) => `<tr>
+                      <td><strong>${esc(p.title)}</strong></td>
+                      <td class="ltr-num">${fmtNum(p.daily_liters, 1)}</td>
+                      <td class="ltr-num">${fmtNum(p.per_palm_liters, 1)}</td>
+                      <td class="ltr-num">${p.lf != null ? fmtNum(p.lf * 100, 1) + "%" : "—"}</td>
+                      <td class="ltr-num">${p.modeled_ece_ss_ds_m != null ? fmtNum(p.modeled_ece_ss_ds_m, 2) : "—"}</td>
+                      <td class="ltr-num">${p.mc_satisfaction_pct != null ? fmtNum(p.mc_satisfaction_pct, 1) + "%" : "—"}</td>
+                      <td>${p.expert_review_required ? "⚠️" : "✓"}</td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll("[data-sim-preset]").forEach((btn) => {
+      btn.onclick = () => selectSource(btn.getAttribute("data-sim-preset"));
+    });
+    document.getElementById("btn-sim-toggle").onclick = () => {
+      state.simPlaying = !state.simPlaying;
+    };
+
+    const bindRange = (id, key, labelId, suffix = "", frac = 0) => {
+      const inp = document.getElementById(id);
+      const lbl = document.getElementById(labelId);
+      if (!inp) return;
+      inp.oninput = () => {
+        if (lbl) lbl.textContent = fmtNum(inp.value, frac) + suffix;
+      };
+      inp.onchange = () => {
+        state.activeConfig[key] = Number(inp.value);
+        if (key === "ec_value_ds_m") state.activeConfig.salinity_kind = "ecw";
+        refreshAnalysis();
+      };
+    };
+    bindRange("sim-base", "reported_irrigation_l_per_day", "val-sim-base");
+    bindRange("sim-ecw", "ec_value_ds_m", "val-sim-ecw", "", 1);
+    bindRange("sim-et0", "et0_mm_per_day", "val-sim-et0", "", 1);
+    bindRange("sim-trees", "tree_count", "val-sim-trees");
+    bindRange("sim-eff", "efficiency_percent", "val-sim-eff", "%");
+
+    document.getElementById("sim-alt-mode").onchange = (e) => {
+      state.simAltMode = e.target.value;
+      refreshAnalysis();
+    };
+
+    const daySlider = document.getElementById("sim-day-slider");
+    if (daySlider) {
+      daySlider.onchange = () => {
+        state.simPlaybackIdx = Number(daySlider.value);
+        const dayObj = playDays[state.simPlaybackIdx];
+        if (dayObj && dayObj.et0_fao_evapotranspiration_mm != null) {
+          state.activeConfig.et0_mm_per_day = Number(dayObj.et0_fao_evapotranspiration_mm);
+          refreshAnalysis();
+        }
+      };
+    }
+
+    startSimulationCanvasLoop(vf, panels);
+  }
+
+  function startSimulationCanvasLoop(vf, panels) {
+    if (state.simAnimHandle) cancelAnimationFrame(state.simAnimHandle);
+    let tick = 0;
+
+    function layerFill(status, i) {
+      if (status === "high") return ["#FCA5A5", "#F87171", "#EF4444", "#DC2626"][i] + "55";
+      if (status === "moderate") return ["#FDE68A", "#FCD34D", "#FBBF24", "#F59E0B"][i] + "55";
+      if (status === "low") return ["#D1FAE5", "#A7F3D0", "#6EE7B7", "#34D399"][i] + "48";
+      return "#CBD5E166";
+    }
+
+    function drawPalm(ctx, x, groundY, riskLevel) {
+      const trunkH = 48;
+      ctx.strokeStyle = "#7C4D2B";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x, groundY);
+      ctx.quadraticCurveTo(x + 3, groundY - trunkH * 0.5, x, groundY - trunkH);
+      ctx.stroke();
+
+      const cy = groundY - trunkH;
+      ctx.strokeStyle = riskLevel === "high" ? "#9A8F3A" : riskLevel === "moderate" ? "#5B8A3C" : "#1F7A4C";
+      ctx.lineWidth = 2.6;
+      [-2.5, -2.0, -1.5, -1.0, -0.5, -0.15].forEach((a) => {
+        const len = 25;
+        ctx.beginPath();
+        ctx.moveTo(x, cy);
+        ctx.quadraticCurveTo(x + Math.cos(a) * len * 0.55, cy + Math.sin(a) * len * 0.8 - 5, x + Math.cos(a) * len, cy + Math.sin(a) * len + 5);
+        ctx.stroke();
+      });
+    }
+
+    function drawOne(canvas, panel) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(240, canvas.clientWidth || 360);
+      const h = canvas.height;
+      if (canvas.width !== Math.round(w * dpr)) canvas.width = Math.round(w * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const groundY = Math.round(h * 0.34);
+      const soilBot = Math.round(h * 0.83);
+      const soilH = soilBot - groundY;
+
+      const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+      sky.addColorStop(0, "#D6EEFF");
+      sky.addColorStop(1, "#F4FAFF");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, groundY);
+
+      ctx.fillStyle = "#FBBF24";
+      ctx.beginPath();
+      ctx.arc(w - 24, 24, Math.min(18, 9 + (vf.et0_mm_per_day || 6) * 0.8), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#E9D8B8";
+      ctx.fillRect(0, groundY, w, soilH);
+
+      const layers = panel.layers || [];
+      const lh = soilH / 4;
+      layers.forEach((lay, idx) => {
+        const ly = groundY + idx * lh;
+        ctx.fillStyle = layerFill(lay.status, idx);
+        ctx.fillRect(0, ly, w, lh);
+        ctx.strokeStyle = "rgba(92,70,45,0.22)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, ly);
+        ctx.lineTo(w, ly);
+        ctx.stroke();
+        ctx.fillStyle = "#1E293B";
+        ctx.font = "600 10px sans-serif";
+        const eTxt = lay.ece_mid_ds_m != null ? `${lay.ece_mid_ds_m} dS/m` : "—";
+        ctx.fillText(`${lay.quarter_id} (${lay.uptake_pct}%) · ${eTxt}`, 8, ly + 14);
+      });
+
+      ctx.fillStyle = "#D6C5A5";
+      ctx.fillRect(0, soilBot, w, h - soilBot);
+      ctx.fillStyle = "#1E293B";
+      ctx.font = "600 10px sans-serif";
+      ctx.fillText(
+        panel.lf && panel.lf > 0 ? `Conceptual leaching (LF=${(panel.lf * 100).toFixed(1)}%)` : "Zero modeled drainage (LF=0%)",
+        8,
+        Math.min(h - 9, soilBot + 17)
+      );
+
+      const count = Math.max(2, Math.min(5, Math.round(Math.log2((vf.tree_count || 50) + 1)) - 1));
+      const padX = 44;
+      const stepX = count > 1 ? (w - 2 * padX) / (count - 1) : 0;
+      const xs = [];
+      for (let i = 0; i < count; i++) {
+        const px = count === 1 ? w / 2 : padX + i * stepX;
+        xs.push(px);
+        drawPalm(ctx, px, groundY, panel.risk_level);
+      }
+
+      ctx.strokeStyle = "#1E293B";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(16, groundY - 2);
+      ctx.lineTo(w - 16, groundY - 2);
+      ctx.stroke();
+
+      const volRatio = Math.max(0.25, Math.min(2.0, (panel.daily_liters || 0) / Math.max(1, vf.baseline.daily_liters || 8000)));
+      const hasDrain = (panel.lf || 0) > 0.001;
+      const ecwVal = vf.ecw_ds_m || 0;
+
+      xs.forEach((px, pIdx) => {
+        ctx.fillStyle = "#0284C7";
+        ctx.beginPath();
+        ctx.arc(px, groundY - 2, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        const drops = Math.max(2, Math.min(6, Math.round(3 * volRatio)));
+        for (let d = 0; d < drops; d++) {
+          const ph = ((tick * 0.016 * volRatio) + d / drops + pIdx * 0.17) % 1;
+          const dy = groundY + 4 + ph * (hasDrain ? h - groundY - 6 : soilH * 0.8);
+          const dx = px + Math.sin(ph * 6 + d) * 7;
+          ctx.fillStyle = dy > soilBot ? "#10B981" : "#0284C7";
+          ctx.beginPath();
+          ctx.arc(dx, dy, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const salts = Math.max(0, Math.min(8, Math.round(ecwVal * 0.85)));
+        for (let s = 0; s < salts; s++) {
+          const sp = ((tick * (hasDrain ? 0.008 : 0.0025)) + s / Math.max(1, salts) + pIdx * 0.21) % 1;
+          const sy = hasDrain
+            ? groundY + 10 + sp * (h - groundY - 16)
+            : groundY + soilH * 0.5 + Math.sin(sp * Math.PI * 2 + s) * (soilH * 0.28);
+          const sx = px + ((s % 2 === 0 ? 1 : -1) * (5 + (s * 3.1) % 13));
+          ctx.fillStyle = panel.risk_level === "high" ? "#DC2626" : "#D97706";
+          ctx.fillRect(sx - 2, sy - 2, 4, 4);
+        }
+      });
+
+      ctx.restore();
+    }
+
+    function step() {
+      if (state.page !== "simulation") return;
+      if (state.simPlaying) tick += 1;
+      panels.forEach((p, idx) => {
+        const el = document.getElementById(`sim-canvas-${idx}`);
+        if (el) drawOne(el, p);
+      });
+      state.simAnimHandle = requestAnimationFrame(step);
+    }
+    state.simAnimHandle = requestAnimationFrame(step);
+  }
+
+  /* ===================== VIEW 4: CONTEXT-AWARE AI ASSISTANT ===================== */
+  function renderAssistant(root) {
+    const isAr = state.lang === "ar";
+    const cp = state.copilotStatus || { api_key_configured: false, provider: "gemini", model: "gemini-2.5-flash" };
+    const quickQs = isAr
+      ? [
+          "كم يحتاج النخيل من المياه اليوم؟",
+          "هل مستوى الملوحة آمن للنخيل حالياً؟",
+          "هل يمكنني تقليل كمية المياه بأمان في هذه المزرعة؟",
+          "ما أهم فحص ميداني يجب أن أبدأ به؟",
+        ]
+      : [
+          "How much water do my date palms need today?",
+          "Is the salt level safe for my palms right now?",
+          "Can I safely use less water on this farm?",
+          "What is the most helpful measurement to check next?",
+        ];
+
+    root.innerHTML = `
+      <div class="section-stack">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <span class="pill ${cp.api_key_configured ? "pill-live" : "pill-sim"}">
+                ${cp.api_key_configured ? `Live LLM (${esc(cp.model)})` : isAr ? "الوضع الحتمي غير المتصل" : "Deterministic Offline Assistant"}
+              </span>
+              <select id="ai-audience-sel" aria-label="Response style" style="min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);font:inherit;font-weight:700;">
+                <option value="farmer" ${state.chatAudience === "farmer" ? "selected" : ""}>${esc(tr("ai_audience_farmer"))}</option>
+                <option value="expert" ${state.chatAudience === "expert" ? "selected" : ""}>${esc(tr("ai_audience_expert"))}</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-outline" id="btn-ai-clear" style="min-height:40px;">${esc(tr("ai_clear_btn"))}</button>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-bottom:14px;">
+            ${quickQs
+              .map((q) => `<button type="button" class="btn btn-soft" data-quick-q="${esc(q)}" style="justify-content:flex-start;text-align:start;font-size:0.86rem;">${esc(q)}</button>`)
+              .join("")}
+          </div>
+
+          <div class="chat-thread" id="chat-thread" aria-live="polite">
+            ${
+              state.chatMessages.length
+                ? state.chatMessages
+                    .map(
+                      (m) =>
+                        `<div class="chat-bubble ${esc(m.role)}">${esc(m.content)}</div>`
+                    )
+                    .join("")
+                : `<p class="muted">${isAr ? "ابدأ بطرح سؤال عن ري النخيل أو الملوحة أو بدائل الترشيد لمزرعتك النشطة." : "Ask a question about today's palm water demand, salt risk, or irrigation options for your active farm."}</p>`
+            }
+          </div>
+
+          <form class="ai-input-bar" id="chat-form" style="margin-top:12px;">
+            <input type="text" id="chat-input" placeholder="${esc(tr("ai_quick_placeholder"))}" aria-label="${esc(tr("ai_quick_placeholder"))}" ${state.chatBusy ? "disabled" : ""} />
+            <button type="button" class="icon-btn" id="chat-mic-btn" title="Voice input" aria-label="Voice input">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg>
+            </button>
+            <button type="submit" class="btn btn-primary" style="min-height:42px;padding:6px 16px;" ${state.chatBusy ? "disabled" : ""}>${state.chatBusy ? "…" : esc(tr("ai_send"))}</button>
+          </form>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("ai-audience-sel").onchange = (e) => {
+      state.chatAudience = e.target.value;
+    };
+    document.getElementById("btn-ai-clear").onclick = () => {
+      state.chatMessages = [];
+      renderActiveView();
+    };
+    root.querySelectorAll("[data-quick-q]").forEach((btn) => {
+      btn.onclick = () => sendChatQuestion(btn.getAttribute("data-quick-q"));
+    });
+    wireVoiceDictation(document.getElementById("chat-mic-btn"), document.getElementById("chat-input"));
+    document.getElementById("chat-form").onsubmit = (e) => {
+      e.preventDefault();
+      const q = document.getElementById("chat-input").value.trim();
+      if (q) sendChatQuestion(q);
+    };
+  }
+
+  async function sendChatQuestion(question) {
+    if (state.chatBusy) return;
+    state.chatBusy = true;
+    const history = state.chatMessages.slice(-8).map((m) => ({ role: m.role, content: m.content }));
+    state.chatMessages.push({ role: "user", content: question });
+    renderActiveView();
+
+    try {
+      const opt = state.analysis?.v04_optimization || {};
+      const bRisk = opt.baseline_assessment?.risk || {};
+      const resp = await apiJson("/copilot/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question,
+          lang: state.lang,
+          audience: state.chatAudience,
+          analysis: buildAnalysisPayload(),
+          farm_profile: { name: activeFarmName(), origin: state.activeConfig.origin },
+          weather_meta: state.weatherMeta || { provenance: state.activeConfig.origin },
+          dashboard_context: {
+            workspace: state.chatAudience === "farmer" ? "Farm Dashboard" : "Advanced Analytics",
+            active_page: state.page,
+            source_mode: state.sourceId.startsWith("demo:") ? "synthetic" : "saved_farm",
+            active_scenario: activeFarmName(),
+            salinity_indicator: {
+              level: bRisk.level || "insufficient_evidence",
+              modeled_baseline_ece_ds_m: bRisk.ece_projected_ds_m ?? null,
+            },
+          },
+          history,
+        }),
+      });
+      state.chatMessages.push({ role: "assistant", content: resp.reply });
+    } catch (err) {
+      state.chatMessages.push({
+        role: "assistant",
+        content: `${tr("api_offline")} (${err.message})`,
+      });
+    } finally {
+      state.chatBusy = false;
+      renderActiveView();
+      const thread = document.getElementById("chat-thread");
+      if (thread) thread.scrollTop = thread.scrollHeight;
+    }
+  }
+
+  function wireVoiceDictation(btn, inputEl) {
+    if (!btn || !inputEl) return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      btn.style.opacity = "0.45";
+      btn.title = tr("voice_unavail");
+      btn.onclick = () => {
+        inputEl.focus();
+      };
+      return;
+    }
+    btn.onclick = () => {
+      const rec = new SR();
+      rec.lang = state.lang === "ar" ? "ar-AE" : "en-US";
+      rec.interimResults = false;
+      btn.classList.add("listening");
+      rec.onresult = (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript || "";
+        if (transcript) inputEl.value = transcript;
+      };
+      rec.onend = () => btn.classList.remove("listening");
+      rec.onerror = () => btn.classList.remove("listening");
+      rec.start();
+    };
+  }
+
+  /* ===================== VIEW 5: REPORTS & ANONYMOUS FEEDBACK ===================== */
+  function renderReports(root) {
+    const isAr = state.lang === "ar";
+    root.innerHTML = `
+      <div class="section-stack">
+        <div class="card">
+          <h2 class="section-title">📄 ${esc(tr("nav_reports"))}</h2>
+          <p class="muted">${esc(tr("reports_intro"))}</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:14px;">
+            <button type="button" class="btn btn-primary" data-dl="farmer:html">⬇ ${esc(tr("dl_farmer_html"))}</button>
+            <button type="button" class="btn btn-soft" data-dl="farmer:md">⬇ ${esc(tr("dl_farmer_md"))}</button>
+            <button type="button" class="btn btn-outline" data-dl="expert:html">⬇ ${esc(tr("dl_tech_html"))}</button>
+            <button type="button" class="btn btn-outline" data-dl="expert:json">⬇ ${esc(tr("dl_tech_json"))}</button>
+            <button type="button" class="btn btn-outline" data-dl="expert:csv">⬇ ${esc(tr("dl_tech_csv"))}</button>
+          </div>
+          <p class="muted" id="report-hash-note" style="margin-top:10px;"></p>
+        </div>
+
+        <div class="card">
+          <h3 class="section-title">📱 ${esc(tr("pwa_guide_title"))}</h3>
+          <p class="muted">${esc(tr("pwa_guide_body"))}</p>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll("[data-dl]").forEach((btn) => {
+      btn.onclick = async () => {
+        const [style, fmt] = btn.getAttribute("data-dl").split(":");
+        setLoading(true);
+        setError(null);
+        try {
+          const resp = await apiFetch("/reports/export", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              analysis: buildAnalysisPayload(),
+              farm_profile: { name: activeFarmName(), origin: state.activeConfig.origin },
+              weather_meta: state.weatherMeta,
+              lang: state.lang,
+              fmt,
+              style,
+            }),
+          });
+          const hash = resp.headers.get("X-OasisGuard-Input-Hash") || "";
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `oasisguard_${style}_${state.lang}.${fmt}`;
+          a.click();
+          URL.revokeObjectURL(url);
+          const note = document.getElementById("report-hash-note");
+          if (note && hash) note.textContent = `SHA-256 input hash: ${hash.slice(0, 24)}…`;
+        } catch (err) {
+          setError(err.message);
+        } finally {
+          setLoading(false);
+        }
+      };
+    });
+  }
+
+  /* ===================== VIEW 6: ADVANCED ANALYTICS (Scientific Engine + B + C) ===================== */
+  function buildFrontierSvg(opt) {
+    const frontier = opt.frontier || [];
+    if (!frontier.length) return `<p class="muted">Frontier unavailable without irrigation-water ECw and positive net demand.</p>`;
+    const W = 680, H = 260, padL = 52, padR = 20, padT = 20, padB = 38;
+    const xs = frontier.map((p) => p.daily_liters);
+    const ys = frontier.map((p) => p.modeled_ece_ss || 0);
+    const minX = Math.min(...xs) * 0.95;
+    const maxX = Math.max(...xs) * 1.03;
+    const maxY = Math.max(...ys, 8.0) * 1.12;
+    const sx = (v) => padL + ((v - minX) / Math.max(1, maxX - minX)) * (W - padL - padR);
+    const sy = (v) => H - padB - (Math.min(v, maxY) / maxY) * (H - padT - padB);
+
+    const pts = frontier.map((p) => `${sx(p.daily_liters).toFixed(1)},${sy(p.modeled_ece_ss || 0).toFixed(1)}`).join(" ");
+    const y4 = sy(4.0).toFixed(1);
+    const y68 = sy(6.8).toFixed(1);
+
+    return `
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Water-Salinity Trade-Off Frontier">
+        <rect x="${padL}" y="${y4}" width="${W - padL - padR}" height="${H - padB - Number(y4)}" fill="#DCFCE7" opacity="0.45"/>
+        <rect x="${padL}" y="${y68}" width="${W - padL - padR}" height="${Number(y4) - Number(y68)}" fill="#FEF3C7" opacity="0.45"/>
+        <rect x="${padL}" y="${padT}" width="${W - padL - padR}" height="${Number(y68) - padT}" fill="#FEE2E2" opacity="0.3"/>
+        <line x1="${padL}" y1="${y4}" x2="${W - padR}" y2="${y4}" stroke="#15803D" stroke-dasharray="5,4" stroke-width="1.4"/>
+        <line x1="${padL}" y1="${y68}" x2="${W - padR}" y2="${y68}" stroke="#B91C1C" stroke-dasharray="3,3" stroke-width="1.4"/>
+        <polyline fill="none" stroke="#12372A" stroke-width="2.8" points="${pts}"/>
+        ${frontier
+          .map(
+            (p) =>
+              `<circle cx="${sx(p.daily_liters).toFixed(1)}" cy="${sy(p.modeled_ece_ss || 0).toFixed(1)}" r="4" fill="${p.feasible ? "#16A34A" : "#94A3B8"}"/>`
+          )
+          .join("")}
+        <text x="${padL + 6}" y="${Number(y4) - 4}" font-size="11" fill="#166534" font-weight="700">ECe_t = 4.0 dS/m</text>
+        <text x="${padL + 6}" y="${Number(y68) - 4}" font-size="11" fill="#991B1B" font-weight="700">ECe_90 = 6.8 dS/m</text>
+        <text x="${W / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#334155">Applied irrigation water (L/day)</text>
+        <text x="14" y="${H / 2}" transform="rotate(-90 14 ${H / 2})" text-anchor="middle" font-size="11" fill="#334155">Modeled ECe_ss (dS/m)</text>
+      </svg>`;
+  }
+
+  function renderAnalytics(root) {
+    const res = state.analysis;
+    if (!res) {
+      root.innerHTML = `<div class="card"><p class="muted">${esc(tr("loading_msg"))}</p></div>`;
+      return;
+    }
+    const isAr = state.lang === "ar";
+    const opt = res.v04_optimization || {};
+    const comps = opt.comparisons || [];
+    const baseA = opt.baseline_assessment || {};
+    const refL = opt.reference_leaching;
+    const ypRows = opt.yield_potential_comparisons || [];
+    const mc = opt.monte_carlo_uncertainty || {};
+    const mi = opt.measurement_intelligence || {};
+    const fc = state.forecastStatus || { model_trained: false, predictions_served: false };
+    const iot = state.iotContract || { connected: false, readings_stored: false, note: "" };
+
+    root.innerHTML = `
+      <div class="section-stack">
+        <div class="card">
+          <h2 class="section-title">📈 ${esc(tr("analytics_frontier"))}</h2>
+          <div class="chart-box">${buildFrontierSvg(opt)}</div>
+          <div class="table-wrap" style="margin-top:14px;">
+            <table class="og-table">
+              <thead><tr><th>${isAr ? "الاستراتيجية" : "Strategy"}</th><th>L/day</th><th>LF</th><th>ECe_ss (dS/m)</th><th>${isAr ? "المخاطر" : "Risk"}</th><th>${isAr ? "مراجعة" : "Review"}</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><strong>S0 (Baseline)</strong></td>
+                  <td class="ltr-num">${fmtNum(baseA.daily_liters, 1)}</td>
+                  <td class="ltr-num">${baseA.risk?.lf != null ? fmtNum(baseA.risk.lf * 100, 1) + "%" : "—"}</td>
+                  <td class="ltr-num">${baseA.risk?.ece_projected_ds_m != null ? fmtNum(baseA.risk.ece_projected_ds_m, 2) : "—"}</td>
+                  <td><span class="pill pill-${esc(baseA.risk?.level || "insufficient_evidence")}">${esc(tr("risk_" + (baseA.risk?.level || "insufficient_evidence")))}</span></td>
+                  <td>${baseA.risk?.expert_review_required ? "⚠️" : "✓"}</td>
+                </tr>
+                ${comps
+                  .map(
+                    (c) => `<tr>
+                      <td><strong>${esc(c.candidate_id)}</strong></td>
+                      <td class="ltr-num">${fmtNum(c.daily_liters_candidate, 1)}</td>
+                      <td class="ltr-num">${c.risk?.lf != null ? fmtNum(c.risk.lf * 100, 1) + "%" : "—"}</td>
+                      <td class="ltr-num">${c.risk?.ece_projected_ds_m != null ? fmtNum(c.risk.ece_projected_ds_m, 2) : "—"}</td>
+                      <td><span class="pill pill-${esc(c.risk?.level || "insufficient_evidence")}">${esc(tr("risk_" + (c.risk?.level || "insufficient_evidence")))}</span></td>
+                      <td>${c.risk?.expert_review_required ? "⚠️" : "✓"}</td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        ${
+          refL
+            ? `<div class="card">
+                <h2 class="section-title">⚖️ ${esc(tr("analytics_ref"))}</h2>
+                <div class="table-wrap"><table class="og-table">
+                  <thead><tr><th>Formula</th><th>LR</th><th>Modeled ECe_ss (dS/m)</th></tr></thead>
+                  <tbody>
+                    <tr><td>Conventional FAO-29: <code dir="ltr">${esc(refL.conventional_fao29?.formula)}</code></td><td class="ltr-num">${refL.conventional_fao29?.lr != null ? fmtNum(refL.conventional_fao29.lr * 100, 2) + "%" : "Infeasible"}</td><td class="ltr-num">${refL.conventional_fao29?.modeled_ece_ss_ds_m != null ? fmtNum(refL.conventional_fao29.modeled_ece_ss_ds_m, 2) : "—"}</td></tr>
+                    <tr><td>High-Frequency Drip FAO-29: <code dir="ltr">${esc(refL.high_frequency_fao29?.formula)}</code></td><td class="ltr-num">${refL.high_frequency_fao29?.lr != null ? fmtNum(refL.high_frequency_fao29.lr * 100, 2) + "%" : "Infeasible"}</td><td class="ltr-num">${refL.high_frequency_fao29?.modeled_ece_ss_ds_m != null ? fmtNum(refL.high_frequency_fao29.modeled_ece_ss_ds_m, 2) : "—"}</td></tr>
+                  </tbody></table></div>
+                <p class="muted" style="margin-top:10px;">${esc(refL.localized_drip_limitation)}</p>
+              </div>`
+            : ""
+        }
+
+        <div class="card">
+          <h2 class="section-title">🌱 ${esc(tr("analytics_mh"))}</h2>
+          <div class="table-wrap">
+            <table class="og-table">
+              <thead><tr><th>Target ECe (dS/m)</th><th>Theoretical Rel. Yield (%)</th><th>LF</th><th>L/day</th><th>Governance</th></tr></thead>
+              <tbody>
+                ${ypRows
+                  .map(
+                    (y) => `<tr>
+                      <td class="ltr-num">${fmtNum(y.target_ece_ds_m, 1)}</td>
+                      <td class="ltr-num">${y.fao29_table4_yield_pct}% (${y.maas_hoffman_relative_yield_pct}%)</td>
+                      <td class="ltr-num">${y.lf_required != null ? fmtNum(y.lf_required * 100, 1) + "%" : "—"}</td>
+                      <td class="ltr-num">${y.daily_liters != null ? fmtNum(y.daily_liters, 1) : "—"}</td>
+                      <td>${y.is_default_target ? "Conservative default target" : "Exploratory (review-only, never actionable)"}</td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="section-title">🎲 ${esc(tr("analytics_mc"))}</h2>
+          <div class="form-grid" style="margin-bottom:12px;">
+            <div class="field">
+              <label for="an-mc-sat">${isAr ? "الحد الأدنى للاستيفاء المفترض (%)" : "Minimum assumed satisfaction (%)"}: <strong class="ltr-num">${state.mcTargetPct}%</strong></label>
+              <input id="an-mc-sat" type="range" min="60" max="98" step="1" value="${state.mcTargetPct}" />
+            </div>
+            <div class="field">
+              <label for="an-mc-n">${isAr ? "عدد عينات مونت كارلو (seed=42)" : "Monte Carlo samples (seed=42)"}</label>
+              <select id="an-mc-n">
+                <option value="500" ${state.mcSamples === 500 ? "selected" : ""}>500</option>
+                <option value="1000" ${state.mcSamples === 1000 ? "selected" : ""}>1000</option>
+                <option value="2000" ${state.mcSamples === 2000 ? "selected" : ""}>2000</option>
+              </select>
+            </div>
+          </div>
+          ${
+            mc.available
+              ? `<p style="font-weight:700;color:var(--forest);margin:0 0 8px;">
+                  ${
+                    mc.min_water_robust_alternative
+                      ? `${mc.min_water_robust_alternative.option_id}: ${fmtNum(mc.min_water_robust_alternative.daily_liters, 0)} L/day · Assumed satisfaction ${fmtNum(mc.min_water_robust_alternative.constraint_satisfaction_fraction * 100, 1)}% · ECe p50 ${fmtNum(mc.min_water_robust_alternative.ece_ss_p50_ds_m, 2)} dS/m [p05–p95: ${fmtNum(mc.min_water_robust_alternative.ece_ss_p05_ds_m, 2)}–${fmtNum(mc.min_water_robust_alternative.ece_ss_p95_ds_m, 2)}]`
+                      : isAr
+                      ? "لم يستوفِ أي بديل ثابت قيود المتانة ضمن نطاقات عدم اليقين المفترضة."
+                      : "No fixed candidate met the configured assumed-model satisfaction target."
+                  }
+                </p>
+                <p class="muted">${esc(mc.probability_disclaimer)}</p>`
+              : `<p class="muted">${esc(mc.reason || "Monte Carlo unavailable for current inputs.")}</p>`
+          }
+        </div>
+
+        <div class="card">
+          <h2 class="section-title">🧭 ${esc(tr("analytics_mi"))}</h2>
+          ${
+            (mi.parameter_sensitivity_ranking || []).length
+              ? `<div class="table-wrap"><table class="og-table">
+                  <thead><tr><th>#</th><th>Parameter</th><th>Sensitivity Score</th><th>Robust Vol. Reduction (L/d)</th><th>Satisfaction Gain (%)</th><th>ECe Narrowing (dS/m)</th></tr></thead>
+                  <tbody>${mi.parameter_sensitivity_ranking
+                    .map(
+                      (r) => `<tr>
+                        <td class="ltr-num"><strong>${r.rank}</strong></td>
+                        <td>${esc(isAr ? r.label_ar : r.label_en)}</td>
+                        <td class="ltr-num">${fmtNum(r.decision_sensitivity_score, 2)}</td>
+                        <td class="ltr-num">${fmtNum(r.robust_volume_reduction_l, 1)}</td>
+                        <td class="ltr-num">${fmtNum(r.satisfaction_gain_pct, 2)}%</td>
+                        <td class="ltr-num">${fmtNum(r.ece_band_width_reduction_ds_m, 3)}</td>
+                      </tr>`
+                    )
+                    .join("")}</tbody></table></div>`
+              : `<p class="muted">${esc(mi.top_priority_measurement ? (isAr ? mi.top_priority_measurement.plain_ar : mi.top_priority_measurement.plain_en) : "")}</p>`
+          }
+          <p class="muted" style="margin-top:8px;">${esc(mi.methodology_disclaimer || "")}</p>
+        </div>
+
+        <div class="card">
+          <h2 class="section-title">🔌 ${esc(tr("analytics_iot"))}</h2>
+          <div class="metrics-4">
+            <div class="mini-metric"><span>ML predictions served</span><strong>${String(Boolean(fc.predictions_served))}</strong></div>
+            <div class="mini-metric"><span>Live IoT connected</span><strong>${String(Boolean(iot.connected))}</strong></div>
+            <div class="mini-metric"><span>Hardware target</span><strong>ESP32-S3 (Future)</strong></div>
+            <div class="mini-metric"><span>Autonomous valves</span><strong>Disabled (Advisory)</strong></div>
+          </div>
+          <p class="muted" style="margin-top:10px;">${esc(iot.note)} · Future architecture: <code>docs/iot_hardware_architecture.md</code></p>
+        </div>
+      </div>
+    `;
+
+    const satSlider = document.getElementById("an-mc-sat");
+    const nSel = document.getElementById("an-mc-n");
+    if (satSlider) {
+      satSlider.onchange = () => {
+        state.mcTargetPct = Number(satSlider.value);
+        refreshAnalysis();
+      };
+    }
+    if (nSel) {
+      nSel.onchange = () => {
+        state.mcSamples = Number(nSel.value);
+        refreshAnalysis();
+      };
+    }
+  }
+
+  function renderActiveView() {
+    const root = document.getElementById("view-root");
+    if (!root) return;
+    if (state.page === "home") renderHome(root);
+    else if (state.page === "my_farm") renderMyFarm(root);
+    else if (state.page === "simulation") renderSimulation(root);
+    else if (state.page === "assistant") renderAssistant(root);
+    else if (state.page === "reports") renderReports(root);
+    else renderAnalytics(root);
+  }
+
+  async function loadFarms() {
+    const res = await apiJson("/farms");
+    state.farms = res.farms || [];
+    populateSourceSelector();
+  }
+
+  async function bootstrap() {
+    applyLanguage();
+
+    // Wire navigation
+    document.querySelectorAll("[data-page]").forEach((btn) => {
+      btn.addEventListener("click", () => navigateTo(btn.getAttribute("data-page")));
+    });
+
+    // Wire language buttons
+    document.querySelectorAll("[data-lang-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.lang = btn.getAttribute("data-lang-btn") === "ar" ? "ar" : "en";
+        state.chatMessages = [];
+        applyLanguage();
+        refreshAnalysis();
+      });
+    });
+
+    // Wire global source selector
+    const srcSel = document.getElementById("global-source-select");
+    if (srcSel) {
+      srcSel.addEventListener("change", () => selectSource(srcSel.value));
+    }
+
+    // Wire retry button
+    const retryBtn = document.getElementById("btn-retry-api");
+    if (retryBtn) retryBtn.onclick = () => refreshAnalysis();
+
+    // PWA Service Worker & install prompt
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    window.addEventListener("beforeinstallprompt", (ev) => {
+      ev.preventDefault();
+      state.deferredInstallPrompt = ev;
+      const ib = document.getElementById("btn-install-pwa");
+      if (ib) {
+        ib.hidden = false;
+        ib.onclick = async () => {
+          state.deferredInstallPrompt.prompt();
+          await state.deferredInstallPrompt.userChoice;
+          ib.hidden = true;
+        };
+      }
+    });
+
+    // Connect to live FastAPI endpoints
+    const dot = document.getElementById("api-status-dot");
+    try {
+      const [health, meta, cpStatus, fcStatus, iotContract] = await Promise.all([
+        apiJson("/health"),
+        apiJson("/meta"),
+        apiJson("/copilot/status"),
+        apiJson("/forecast/status"),
+        apiJson("/iot/contract"),
+      ]);
+      state.meta = meta;
+      state.copilotStatus = cpStatus;
+      state.forecastStatus = fcStatus;
+      state.iotContract = iotContract;
+      state.apiConnectedVersion = health.version;
+      state.apiOffline = false;
+      updateApiStatusDot();
+      const fMeta = document.getElementById("footer-meta");
+      if (fMeta) fMeta.textContent = `FastAPI v${health.version} · SQLite`;
+      await loadFarms();
+      await refreshAnalysis();
+    } catch (err) {
+      state.apiConnectedVersion = null;
+      state.apiOffline = true;
+      updateApiStatusDot();
+      setError(`${tr("api_offline")}: ${err.message}`);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", bootstrap);
+})();

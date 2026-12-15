@@ -6,6 +6,7 @@ from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
 from app.config import Settings, get_settings
@@ -24,9 +25,19 @@ from app.domain.forecasting import forecast_status
 from app.domain.iot import sensor_contract
 from app.domain.irrigation import IrrigationError
 from app.domain.salinity import SalinityError
-from app.schemas import AnalysisRequest, AnonymousFeedbackCreate, CopilotChatRequest, FarmCreate, FarmUpdate
+from app.schemas import (
+    AnalysisRequest,
+    AnonymousFeedbackCreate,
+    CopilotChatRequest,
+    FarmCreate,
+    FarmUpdate,
+    ReportExportRequest,
+)
 from app.services import run_analysis
 from app.weather import WeatherError, fetch_open_meteo_et0, resolve_weather_et0
+from oasisguard.decision.report import build_report, render_farmer_summary_report, render_report
+from oasisguard.ui_helpers import build_farmer_summary
+from oasisguard.virtual_farm import build_virtual_farm_state, load_verified_historical_weather
 
 OPENAPI_TAGS = [
     {"name": "health", "description": "Process status. Does not report agronomic performance."},
@@ -311,6 +322,70 @@ def create_app() -> FastAPI:
         """Calculate crop water demand and, when supplied, screen one salinity reading."""
         return run_analysis(payload)
 
+    @app.post("/api/v1/reports/export", tags=["analysis"])
+    def export_report(payload: ReportExportRequest) -> Response:
+        """Generate a deterministic SHA-256 hash-stamped HTML, Markdown, JSON, or CSV report."""
+        analysis_result = run_analysis(payload.analysis)
+        inputs_dict = payload.analysis.model_dump(mode="json")
+        profile = payload.farm_profile or {
+            "name": "Active scenario",
+            "origin": payload.analysis.scenario_origin.value,
+        }
+        bundle = build_report(
+            profile,
+            analysis_result,
+            inputs_dict,
+            weather_meta=payload.weather_meta,
+            lang=payload.lang,
+        )
+        if payload.style == "farmer" and payload.fmt in ("html", "md"):
+            farmer_sum = build_farmer_summary(
+                analysis_result,
+                inputs_dict,
+                profile,
+                weather_meta=payload.weather_meta,
+                lang=payload.lang,
+            )
+            content = render_farmer_summary_report(bundle, farmer_sum, payload.fmt, lang=payload.lang)
+            fname = f"oasisguard_farmer_summary_{payload.lang}.{payload.fmt}"
+        else:
+            content = render_report(bundle, payload.fmt, lang=payload.lang)
+            fname = f"oasisguard_report_{payload.lang}.{payload.fmt}"
+        mime_map = {
+            "html": "text/html; charset=utf-8",
+            "md": "text/markdown; charset=utf-8",
+            "json": "application/json; charset=utf-8",
+            "csv": "text/csv; charset=utf-8",
+        }
+        return Response(
+            content=content,
+            media_type=mime_map[payload.fmt],
+            headers={
+                "Content-Disposition": f'attachment; filename="{fname}"',
+                "X-OasisGuard-Input-Hash": bundle.input_hash,
+            },
+        )
+
+    @app.post("/api/v1/virtual-farm/state", tags=["analysis"])
+    def virtual_farm_state_endpoint(
+        payload: AnalysisRequest,
+        alternative_mode: Literal["best_feasible", "robust_mc", "s2_reference"] = Query(default="robust_mc"),
+        lang: Literal["en", "ar"] = Query(default="en"),
+        farm_name: str = Query(default="Al Dhafra Date Palm Block"),
+    ) -> dict:
+        """Return grounded deterministic + Monte Carlo state for the interactive Virtual Farm Simulator."""
+        analysis_result = run_analysis(payload)
+        vf = build_virtual_farm_state(
+            analysis_result,
+            payload.model_dump(mode="json"),
+            farm_name=farm_name,
+            alternative_mode=alternative_mode,
+            lang=lang,
+        )
+        vf["historical_weather"] = load_verified_historical_weather()
+        vf["analysis"] = analysis_result
+        return vf
+
     @app.post("/api/v1/scenarios/{scenario_id}/run", tags=["analysis"])
     def run_scenario(scenario_id: str) -> dict:
         scenario = find_scenario(scenario_id)
@@ -524,22 +599,32 @@ def create_app() -> FastAPI:
             headers={"Content-Disposition": f'attachment; filename="oasisguard_feedback_summary.{fmt}"'},
         )
 
+    static_dir = Path(__file__).parent / "static"
+    app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
     @app.get("/manifest.json", include_in_schema=False)
     def pwa_manifest():
         return FileResponse(
-            Path(__file__).parent / "static" / "manifest.json",
+            static_dir / "manifest.json",
             media_type="application/manifest+json",
         )
 
     @app.get("/icon.svg", include_in_schema=False)
     def pwa_icon():
         return FileResponse(
-            Path(__file__).parent / "static" / "icon.svg",
+            static_dir / "icon.svg",
             media_type="image/svg+xml",
+        )
+
+    @app.get("/sw.js", include_in_schema=False)
+    def pwa_service_worker():
+        return FileResponse(
+            static_dir / "sw.js",
+            media_type="application/javascript",
         )
 
     @app.get("/", include_in_schema=False)
     def dashboard():
-        return FileResponse(Path(__file__).parent / "static" / "index.html")
+        return FileResponse(static_dir / "index.html")
 
     return app

@@ -1,5 +1,13 @@
 # Changelog - OasisGuard AI
 
+## [v0.8.0-responsive-redesign (dev)] - 2026-12-15 — Responsive Product Redesign (FastAPI-Served Bilingual PWA)
+### Added
+- **Dedicated Responsive Agricultural Web Application (`backend/app/static/index.html`, `styles.css`, `app.js`, `sw.js`)**: Built a zero-build-chain, production-quality HTML5/CSS/ES6+ responsive PWA served directly by FastAPI at `/`, adopting the forest-green (`#12372A`), warm ivory (`#FAF8F3`), sage (`#D3E4CC` / `#EBF4E8`), water-blue (`#E7F2FB`), and warm amber (`#FCE9BC`) design system while keeping `app.py` (Streamlit) intact for backward compatibility.
+- **Realistic Date Palm Visual Assets (`backend/app/static/assets/liwa_palms_hero.jpg`, `palm_drip_cutaway.jpg`)**: Integrated high-resolution Al Dhafra / Liwa date palm grove photography and a conceptual drip-irrigation cutaway illustration.
+- **Additive Backend Endpoints (`backend/app/main.py`, `backend/app/schemas.py`)**: Mounted `/static`, served Service Worker `/sw.js`, and added `POST /api/v1/reports/export` (with `X-OasisGuard-Input-Hash` SHA-256 header) and `POST /api/v1/virtual-farm/state` connecting every rendered value live to the deterministic scientific, Phase B Monte Carlo, and Phase C Measurement Intelligence engine.
+- **Responsive Navigation & Full Bilingual EN/AR RTL (`320px–1920px`)**: Implemented sticky desktop rail (`232px`), compact mobile header + sticky 6-tab bottom bar (`<= 900px`), `>= 48px` touch targets, logical RTL CSS mirroring, LTR-isolated numerals, browser-native Web Speech read-aloud/dictation with text fallback, and live loading + HTTP error-recovery banners with Retry.
+- **Verification (`tests/test_v080_responsive_web.py`, `docs/screenshots/v08_redesign/`)**: Expanded automated test suite to **124 passing tests** and verified all 9 viewports (`320, 375, 390, 430, 768, 1024, 1366, 1440, 1920 px`) in both EN and AR RTL via Playwright (`0` overflow, `0` console/page errors, live API recalculation, live AI Assistant, and 503 Retry recovery).
+
 ## [v0.8.0-phase-c-mvp (dev)] - 2026-12-15 — Phase C Measurement Intelligence, Mobile-First Farmer MVP, Voice Accessibility & Future ESP32 Architecture
 ### Added
 - **Phase C Measurement Intelligence (`src/oasisguard/decision/measurement_intelligence.py`)**: Implemented calculated Common-Random-Numbers decision-sensitivity ranking across `ECw`, `ET₀`, `Kc`, and application efficiency (never hardcoded), prioritized blocking field-evidence gaps separately, enforced explicit `formal_evpi_claimed: false` non-EVPI disclosures (API, Optimization Lab, reports, and Copilot guardrails), and surfaced a plain-language **"Most Helpful Next Field Check"** card on Farm Dashboard Home (EN & AR).
