@@ -16,6 +16,7 @@
     "water": "Water intelligence",
     "salinity": "Salinity intelligence",
     "optimization": "Optimization lab",
+    "virtual_farm": "Virtual farm simulator",
     "evidence": "Scientific evidence",
     "copilot": "OasisGuard Copilot"
   },
@@ -323,6 +324,7 @@
     "guidance_withheld_title": "Recommendation Withheld — Check Field Data & Consult Specialist",
     "guidance_withheld_body": "• No low-risk watering option is confirmed under current salt levels or missing data.\n• Do not cut irrigation automatically.\n• Verify lab soil salt, water salt, and drainage with an agricultural specialist.",
     "open_assistant_btn": "Ask OasisGuard AI Assistant about these results",
+    "visual_summary_heading": "Visual Farm Snapshot (Conceptual Illustration)",
     "tech_details_expander": "Show technical details (optional)",
     "onboarding_title": "Quick Guide: How to Use OasisGuard AI",
     "onboarding_s1_title": "1. What OasisGuard Does",
@@ -349,6 +351,25 @@
     "report_intro": "Download a clear, shareable summary of today's farm water and salt check (includes data source and verification hash).",
     "dl_farmer_html": "Download Farm Summary (HTML)",
     "dl_farmer_md": "Download Farm Summary (Markdown)"
+  },
+  "virtual_farm": {
+    "intro": "Interactive 2D cross-section of date palms, drip infrastructure, FAO-29 40-30-20-10 root-zone layers, and conceptual water/salt movement — connected live to the deterministic and Monte Carlo uncertainty engine.",
+    "presets_heading": "Quick Scenario Presets",
+    "controls_heading": "Interactive Farm & Weather Controls",
+    "compare_mode_label": "Modeled alternative to compare side-by-side",
+    "compare_modes": {
+      "robust_mc": "Monte Carlo minimum-water robust alternative",
+      "best_feasible": "Target-inverted / best deterministic feasible alternative",
+      "s2_reference": "FAO-29 reference leaching (S2)"
+    },
+    "playback_heading": "Historical / Multi-Day Weather Playback",
+    "playback_verified_hist": "Verified historical archive active ({source} • {date_range} • {attribution}). Select a day below to replay weather demand.",
+    "playback_live_days": "Multi-day Open-Meteo forecast/cache available ({count} days). Verified historical Al Dhafra archive playback activates automatically once cached (Phase D).",
+    "playback_unavailable": "No verified historical weather archive is cached yet (planned for Phase D). Use the ET₀ slider above or enable Open-Meteo in the sidebar to step through forecast days.",
+    "playback_day_slider": "Select weather day",
+    "comparison_table_heading": "Side-by-Side Deterministic & Uncertainty Comparison",
+    "layers_heading": "Conceptual Steady-State Root-Zone Profile (FAO-29 40-30-20-10 Quarters)",
+    "conceptual_notice": "Important: Water and salt movement animations are conceptual illustrations of the steady-state screening model. They do not represent a validated dynamic transient soil-physics simulation or live field sensor readings."
   },
   "feedback": {
     "expander_title": "📝 Share Anonymous Feedback (Milestone 3)",

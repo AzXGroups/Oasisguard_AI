@@ -11,6 +11,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 
 from oasisguard.api_client import (
     api_delete as _client_delete,
@@ -33,6 +34,11 @@ from oasisguard.ui_helpers import (
     validate_feedback_submission,
 )
 from oasisguard.validation.processor import temp_correct_ec25
+from oasisguard.virtual_farm import (
+    build_virtual_farm_state,
+    load_verified_historical_weather,
+    render_virtual_farm_html,
+)
 
 st.set_page_config(page_title="OasisGuard AI v0.7.1", page_icon="🌴", layout="wide")
 
@@ -228,8 +234,8 @@ if ui_mode == "farmer":
     )
     selected_page_label = tr(f"farmer.pages.{active_page}")
 else:
-    # Navigation (preserving all 7 Advanced Analytics pages)
-    page_keys = ["overview", "farm", "water", "salinity", "optimization", "evidence", "copilot"]
+    # Navigation (preserving all 7 Advanced Analytics pages + Phase B/v0.8 Virtual Farm Simulator)
+    page_keys = ["overview", "farm", "water", "salinity", "optimization", "virtual_farm", "evidence", "copilot"]
     if st.session_state.get("nav_expert") not in page_keys:
         st.session_state["nav_expert"] = "overview"
     active_page = st.sidebar.radio(
@@ -893,6 +899,21 @@ if ui_mode == "farmer":
                 )
 
         st.markdown(f"<div class='og-card'>{farmer_sum['salinity_explanation'].replace(chr(10), '<br/>')}</div>", unsafe_allow_html=True)
+
+        st.subheader(f"🌱 {tr('farmer.visual_summary_heading')}")
+        vf_home_state = build_virtual_farm_state(
+            result,
+            payload,
+            farm_name=farmer_sum["farm_name"],
+            alternative_mode="robust_mc",
+            weather_day=(weather_meta.get("days") or [None])[0],
+            lang=LANG,
+        )
+        components.html(
+            render_virtual_farm_html(vf_home_state, compact=True, lang=LANG),
+            height=435,
+            scrolling=False,
+        )
 
         with st.expander(f"💧 {tr('farmer.water_figures_guide_title')}", expanded=False):
             alt_l_val = farmer_sum.get("best_alternative_liters")
@@ -1609,6 +1630,218 @@ elif active_page == "optimization":
         for item in result.get("limitations", []):
             st.write(f"• {item}")
     render_report_downloads("opt")
+
+elif active_page == "virtual_farm":
+    st.info(tr("virtual_farm.intro"))
+
+    # Initialize simulator controls from active sidebar values on first visit
+    if "vf_base_l" not in st.session_state:
+        st.session_state["vf_base_l"] = float(base)
+    if "vf_ecw" not in st.session_state:
+        st.session_state["vf_ecw"] = float(ec_val if sal_kind == "ecw" else 2.5)
+    if "vf_et0" not in st.session_state:
+        st.session_state["vf_et0"] = float(et)
+    if "vf_trees" not in st.session_state:
+        st.session_state["vf_trees"] = int(trees)
+    if "vf_eff" not in st.session_state:
+        st.session_state["vf_eff"] = float(eff)
+
+    st.markdown(f"**{tr('virtual_farm.presets_heading')}**")
+    vp1, vp2, vp3 = st.columns(3)
+    if vp1.button(tr("sidebar.scenarios.normal"), key="vf_pre_norm", use_container_width=True):
+        st.session_state["vf_base_l"] = 8000.0
+        st.session_state["vf_ecw"] = 2.5
+        st.session_state["vf_et0"] = 6.0
+        st.session_state["vf_trees"] = 50
+        st.session_state["vf_eff"] = 85.0
+    if vp2.button(tr("sidebar.scenarios.excess"), key="vf_pre_exc", use_container_width=True):
+        st.session_state["vf_base_l"] = 12000.0
+        st.session_state["vf_ecw"] = 1.2
+        st.session_state["vf_et0"] = 6.0
+        st.session_state["vf_trees"] = 50
+        st.session_state["vf_eff"] = 85.0
+    if vp3.button(tr("sidebar.scenarios.high_salinity"), key="vf_pre_hi", use_container_width=True):
+        st.session_state["vf_base_l"] = 8000.0
+        st.session_state["vf_ecw"] = 10.0
+        st.session_state["vf_et0"] = 6.0
+        st.session_state["vf_trees"] = 50
+        st.session_state["vf_eff"] = 85.0
+
+    # Historical / Multi-Day Weather Playback (uses verified archive when available, else live/cached Open-Meteo days)
+    hist_weather = load_verified_historical_weather()
+    playback_days: list[dict] = []
+    selected_weather_day: dict | None = None
+    with st.expander(f"🗓️ {tr('virtual_farm.playback_heading')}", expanded=bool(hist_weather)):
+        if hist_weather is not None:
+            st.success(
+                tr(
+                    "virtual_farm.playback_verified_hist",
+                    source=hist_weather["source"],
+                    date_range=hist_weather["date_range"],
+                    attribution=hist_weather["attribution"],
+                )
+            )
+            playback_days = hist_weather["days"]
+        elif weather_meta.get("days"):
+            playback_days = list(weather_meta["days"])
+            st.info(tr("virtual_farm.playback_live_days", count=len(playback_days)))
+        else:
+            st.caption(tr("virtual_farm.playback_unavailable"))
+
+        if playback_days:
+            day_idx = st.slider(
+                tr("virtual_farm.playback_day_slider"),
+                min_value=0,
+                max_value=len(playback_days) - 1,
+                value=0,
+                format="%d",
+                key="vf_playback_idx",
+            )
+            selected_weather_day = playback_days[day_idx]
+            st.caption(
+                f"📅 {selected_weather_day.get('date')} • "
+                f"ET₀: {selected_weather_day.get('et0_fao_evapotranspiration_mm')} mm/day • "
+                f"Tmax/Tmin: {selected_weather_day.get('temperature_2m_max_c', '—')} / {selected_weather_day.get('temperature_2m_min_c', '—')} °C"
+            )
+
+    st.subheader(tr("virtual_farm.controls_heading"))
+    vc1, vc2, vc3 = st.columns(3)
+    vf_base_l = vc1.slider(
+        tr("sidebar.baseline"),
+        min_value=1000.0,
+        max_value=25000.0,
+        step=250.0,
+        key="vf_base_l",
+    )
+    vf_ecw = vc2.slider(
+        tr("sidebar.salinity_kinds.ecw") + " (dS/m)",
+        min_value=0.2,
+        max_value=14.0,
+        step=0.1,
+        key="vf_ecw",
+    )
+    if selected_weather_day and selected_weather_day.get("et0_fao_evapotranspiration_mm") is not None:
+        vf_et0 = vc3.slider(
+            tr("sidebar.et0"),
+            min_value=1.0,
+            max_value=14.0,
+            value=max(1.0, min(14.0, float(selected_weather_day["et0_fao_evapotranspiration_mm"]))),
+            step=0.2,
+            key=f"vf_et0_day_{selected_weather_day.get('date', '0')}",
+        )
+    else:
+        vf_et0 = vc3.slider(
+            tr("sidebar.et0"),
+            min_value=1.0,
+            max_value=14.0,
+            step=0.2,
+            key="vf_et0",
+        )
+    vc4, vc5, vc6 = st.columns(3)
+    vf_trees = vc4.slider(
+        tr("sidebar.trees"),
+        min_value=5,
+        max_value=300,
+        step=5,
+        key="vf_trees",
+    )
+    vf_eff = vc5.slider(
+        tr("sidebar.eff"),
+        min_value=50.0,
+        max_value=98.0,
+        step=1.0,
+        key="vf_eff",
+    )
+    vf_alt_modes = ["robust_mc", "best_feasible", "s2_reference"]
+    vf_alt_mode = vc6.selectbox(
+        tr("virtual_farm.compare_mode_label"),
+        vf_alt_modes,
+        format_func=lambda m: tr(f"virtual_farm.compare_modes.{m}"),
+        key="vf_alt_mode",
+    )
+
+    vf_payload = {
+        "area_m2": float(area),
+        "tree_count": int(vf_trees),
+        "et0_mm_per_day": float(vf_et0),
+        "et0_origin": "weather_model" if selected_weather_day else et0_origin,
+        "kc": float(kc),
+        "kc_origin": active_origin if active_origin != "calculated" else "measured",
+        "efficiency_percent": float(vf_eff),
+        "effective_rain_mm_per_day": float(rain),
+        "rain_origin": rain_origin_val,
+        "reported_irrigation_l_per_day": float(vf_base_l),
+        "reported_irrigation_origin": "measured" if source_mode == "saved_farm" else "synthetic_demonstration",
+        "irrigation_method": method,
+        "scenario_origin": active_origin if active_origin != "calculated" else "measured",
+        "salinity": {
+            "kind": "ecw",
+            "value_ds_m": float(vf_ecw),
+            "origin": active_origin if active_origin != "calculated" else "measured",
+            "ecw_alert_ds_m": ecw_alert_def,
+        },
+        "uncertainty": {"enabled": True, "n_samples": 1000, "seed": 42, "min_satisfaction_fraction": 0.85},
+    }
+    try:
+        vf_result = api_post("/analyze", vf_payload)
+    except (requests.RequestException, ValueError) as exc:
+        st.error(f"{tr('status.api_unavailable')} ({exc})")
+        vf_result = result
+
+    vf_state = build_virtual_farm_state(
+        vf_result,
+        vf_payload,
+        farm_name=str(profile_ctx.get("name", "Al Dhafra Date Palm Block")),
+        alternative_mode=vf_alt_mode,
+        weather_day=selected_weather_day,
+        lang=LANG,
+    )
+
+    components.html(
+        render_virtual_farm_html(vf_state, compact=False, lang=LANG),
+        height=550,
+        scrolling=False,
+    )
+
+    st.subheader(tr("virtual_farm.comparison_table_heading"))
+    vf_panels = [p for p in (vf_state["baseline"], vf_state.get("alternative")) if p is not None]
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    tr("table.strategy"): p["title"],
+                    tr("table.daily_liters"): p["daily_liters"],
+                    tr("table.per_palm_liters"): p["per_palm_liters"],
+                    tr("table.lf"): round(p["lf"], 3) if p.get("lf") is not None else None,
+                    tr("table.ece_ss"): p["modeled_ece_ss_ds_m"],
+                    tr("table.mc_satisfaction"): p["mc_satisfaction_pct"],
+                    tr("table.mc_water_fail"): p["mc_water_fail_pct"],
+                    tr("table.risk"): tr(f"risk_levels.{p['risk_level']}"),
+                    tr("table.expert_review"): "⚠" if p.get("expert_review_required") else "✓",
+                }
+                for p in vf_panels
+            ]
+        ),
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    with st.expander(tr("virtual_farm.layers_heading"), expanded=False):
+        layer_rows = []
+        for p in vf_panels:
+            for lay in p.get("layers") or []:
+                layer_rows.append(
+                    {
+                        tr("table.strategy"): p["panel_id"],
+                        "Layer": f"{lay['quarter_id']} ({lay['depth_band']})",
+                        "Uptake (%)": lay["uptake_pct"],
+                        tr("table.ece_ss"): lay["ece_mid_ds_m"],
+                        tr("table.risk"): tr(f"risk_levels.{lay['status']}"),
+                    }
+                )
+        st.dataframe(pd.DataFrame(layer_rows), hide_index=True, use_container_width=True)
+
+    st.warning(tr("virtual_farm.conceptual_notice"))
 
 elif active_page == "evidence":
     st.write(tr("evidence_page.summary"))
