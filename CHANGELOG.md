@@ -1,5 +1,16 @@
 # Changelog - OasisGuard AI
 
+## [v0.8.0-tdd-qa (dev)] - 2026-12-15 — Strict TDD Workflow, Cross-Browser QA Matrix & Performance Optimization
+### Added
+- **Strict TDD & Release QA Standard (`docs/TDD_WORKFLOW.md`, `pytest.ini`, `scripts/run_qa_audit.py`)**: Codified mandatory baseline-first regression runs, Red → Green → Refactor workflow, zero-tampering test integrity policy, emulation-vs-physical-device provenance rules, and a one-command release audit runner.
+- **Automated WCAG 2.1 AA Accessibility & Performance Evaluator (`src/oasisguard/qa_audit.py`, `tests/test_v080_tdd_harness.py`)**: Implemented unit-tested W3C WCAG 2.1 contrast ratio math, DOM accessibility snapshot evaluation, explicit performance budget verification, and `QAReportMetadata` guardrails forbidding emulation runs from claiming physical-device testing.
+- **Cross-Browser Playwright Suite (`tests/e2e/test_cross_browser_qa.py`)**: Automated testing across **Chromium (`143.0.7499.4`)**, **Firefox (`144.0.2`)**, and **WebKit (`26.0`)** on Desktop (`1440×900`) and Mobile Emulated (`390×844`) viewports in English (LTR) and Arabic (RTL), capturing 9 cross-browser screenshots (`docs/screenshots/v08_qa_matrix/`) and raw measured JSON (`docs/qa_audit_latest.json`).
+- **Versioned `TEST_REPORT.md`**: Restructured report with explicit `Passed`, `Failed`, and `Pending` sections, measured cross-browser performance/accessibility tables, defect-resolution log, and emulation-vs-physical-device disclosures.
+
+### Fixed
+- **Static Image Payload Bloat (`backend/app/static/assets/`, `backend/app/main.py`)**: Optimized `liwa_palms_hero.jpg` (`1,100.4 KB → 261.1 KB`) and `palm_drip_cutaway.jpg` (`853.6 KB → 187.5 KB`) to progressive `1280×720` JPEGs and added `Cache-Control: public, max-age=86400` middleware for `/static/assets/*`, reducing total measured page assets from `2,082.4 KB` (`4,029.6 KB` on WebKit AR switch) down to `577.0 KB` (`1,019.0 KB` on WebKit AR switch) and passing the `1,500 KB` release budget across all 3 engines.
+- **Pytest Import Precedence (`pytest.ini`)**: Set `pythonpath = backend src` so `backend/app` resolves reliably ahead of root `app.py` without requiring manual `PYTHONPATH`.
+
 ## [v0.8.0-responsive-redesign (dev)] - 2026-12-15 — Responsive Product Redesign (FastAPI-Served Bilingual PWA)
 ### Added
 - **Dedicated Responsive Agricultural Web Application (`backend/app/static/index.html`, `styles.css`, `app.js`, `sw.js`)**: Built a zero-build-chain, production-quality HTML5/CSS/ES6+ responsive PWA served directly by FastAPI at `/`, adopting the forest-green (`#12372A`), warm ivory (`#FAF8F3`), sage (`#D3E4CC` / `#EBF4E8`), water-blue (`#E7F2FB`), and warm amber (`#FCE9BC`) design system while keeping `app.py` (Streamlit) intact for backward compatibility.

@@ -80,6 +80,13 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    @app.middleware("http")
+    async def static_asset_cache_headers(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/static/assets/") and response.status_code == 200:
+            response.headers.setdefault("Cache-Control", "public, max-age=86400")
+        return response
+
     repository = SqliteFarmRepository(settings.database_path)
     repository.migrate()
     repository.seed_demo_if_empty()

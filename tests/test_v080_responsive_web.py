@@ -55,7 +55,8 @@ def test_responsive_pwa_assets_and_api_report_and_virtual_farm_endpoints():
             for img_path in ("/static/assets/liwa_palms_hero.jpg", "/static/assets/palm_drip_cutaway.jpg"):
                 img_r = client.get(img_path)
                 assert img_r.status_code == 200
-                assert len(img_r.content) > 50_000
+                assert 50_000 < len(img_r.content) < 350_000, f"Unexpected image size for {img_path}: {len(img_r.content)} bytes"
+                assert "max-age=86400" in img_r.headers.get("Cache-Control", "")
 
             # 2. Deterministic SHA-256 report export endpoint (EN & AR, Farmer & Expert)
             rep_en = client.post(

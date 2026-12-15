@@ -1,84 +1,136 @@
-# Test Report — OasisGuard AI (v0.8 Phases A, B, C & Farmer MVP Dev Branch)
+# Versioned Test Report — OasisGuard AI
 
-**Date**: 2026-12-15  
-**Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main`)  
-**OS**: Windows (Python 3.14.5)  
-**Test Framework**: pytest 9.1.1 + Playwright 1.57.0 (Chromium)
+## Release Record: `v0.8.0-dev` (Strict TDD & Cross-Browser QA Gate)
 
-## 1. Automated Pytest Suite Summary
+- **Date**: 2026-12-15
+- **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`)
+- **Host Environment**: Windows (`win32`), Python `3.14.5`, Pytest `9.1.1`, Playwright `1.57.0`
+- **Browser Engines Audited**: Chromium `143.0.7499.4`, Firefox `144.0.2`, WebKit `26.0`
+- **Execution Mode**: **Headless Browser Viewport Emulation (`physical_device_tested = false`)** — NOT physical smartphone/tablet hardware testing
+- **Workflow Standard**: [`docs/TDD_WORKFLOW.md`](docs/TDD_WORKFLOW.md)
+- **Raw Measured JSON Output**: [`docs/qa_audit_latest.json`](docs/qa_audit_latest.json)
+
+---
+
+## 1. Executive Status Summary (`Passed` / `Failed` / `Pending`)
+
+| Category | Status | Count / Scope | Notes |
+| :--- | :---: | :---: | :--- |
+| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **128 / 128** (`19.71s`) | `0` failed, `0` skipped guardrails (`python -m pytest -v tests backend/tests`) |
+| **Cross-Browser Playwright + WCAG 2.1 AA + Performance Suite** | **PASSED** | **15 / 15** (`91.30s`) | Chromium, Firefox, WebKit × Desktop (`1440×900`) & Mobile Emulated (`390×844`) × EN/AR + Interactive/503 Recovery |
+| **Total Automated Release Gate** | **PASSED** | **143 / 143** | Run via `python scripts/run_qa_audit.py` (exit code `0`) |
+| **Failed Automated Tests** | **NONE** | **0** | All 3 defects discovered in the initial TDD Red run were fixed and re-verified (see Section 5) |
+| **Pending Verification Items** | **PENDING** | **3** | Physical iOS Safari & Android Chrome device tests, Al Dhafra field/sensor validation, and external usability testing of the `v0.8` responsive PWA |
+
+---
+
+## 2. Passed Tests — Pytest Regression Breakdown (`128 passed`, `0 failed`)
+
 Command:
 ```powershell
-$env:PYTHONPATH = "src;backend"
 python -m pytest -v tests backend/tests
 ```
-- **Total Collected**: **124**
-- **Passed**: **124** (102 preserved v0.7.1 tests — with 1 scientifically justified expectation update for `S2_target` — plus 9 Phase A tests, 4 Phase B Monte Carlo tests, 4 Virtual Farm Simulator tests, 4 Phase C Measurement Intelligence / Voice / PWA / IoT boundary tests, and 1 Responsive Product Redesign web/API test suite)
-- **Failed**: **0**
-- **Duration**: **16.15s**
-- **Live `/api/v1/forecast/status` Latency**: **4.0ms** (restarted `v0.7.1` backend; down from ~6.7s warm / >8s cold `ReadTimeout`).
+(`pytest.ini` configures `pythonpath = backend src` and `addopts = -m "not e2e"` so the fast deterministic suite runs cleanly by default, while `-m e2e` executes the cross-browser Playwright suite.)
 
-### Breakdown by Test File
-| Test File | Scope | Count | Status |
-| :--- | :--- | :---: | :--- |
-| `tests/test_v03_science.py` | Hargreaves fallback, LR formulas, 4-level risk rubric | 4 | PASSED |
-| `tests/test_v04_optimization.py` | S0/S1/S2 candidates, trade-off frontier, high salinity | 3 | PASSED |
-| `tests/test_v05_regressions.py` | Rain deduction, drainage losses, zero-LF undefined, infeasible LR | 4 | PASSED |
-| `tests/test_v06_validation.py` | FAO-29 Table 3 & 4 checks, golden hand-calc, EC25, gating, i18n parity, report hash | 8 | PASSED |
-| `tests/test_v061_frontier_gating.py` | Frontier feasibility, `S2_target` exact inversion preference, unsafe exclusion, `expert_review_required` gating, `S0` salinity | 5 | PASSED |
-| `tests/test_v063_stability.py` | Non-blocking `forecast_status`, loopback proxy bypass, GET retries, no 4xx/POST retry, `safe_api_get` | 7 | PASSED |
-| `tests/test_v070_farmer_mode.py` | Mode parity, Farmer guardrails, missing sensors, EN/AR farmer reports, Farmer Copilot offline & mocked live, Ask Copilot first-click navigation, AST undefined-name check | 8 | PASSED |
-| `tests/test_v080_phase_a_scientific.py` | `ECw=6 -> 12.84 dS/m` drip S2 benchmark, `S2_target` numerical inversion & infeasibility, Maas-Hoffman `4.0/6.8/10.9` review-only gating, efficiency consistency, `insufficient_evidence` & actual timestamps, rainfall provenance & unit checks, Copilot yield-forecast guardrails, real-farm evidence gating vs. demo status, U01/U02 bilingual usability helpers | 9 | PASSED |
-| `tests/test_v080_phase_b_uncertainty.py` | Vectorized Monte Carlo reproducibility & scalar equivalence, Common Random Numbers monotonicity, configurable robust minimum-water selection, uncalibrated distribution disclosures, strict specialist-review preservation, Copilot probability guardrails & report integration | 4 | PASSED |
-| `tests/test_v080_virtual_farm.py` | FAO-29 40-30-20-10 root-zone 4-layer profile & zero-drainage honesty, live engine/uncertainty tracking, EN/AR compact & side-by-side HTML5 renderer with XSS protection, verified historical weather archive loader | 4 | PASSED |
-| `tests/test_v080_phase_c_mvp.py` | Dynamic (non-hardcoded) Phase C decision-sensitivity ranking, blocking evidence priority & non-EVPI Copilot/report guardrails, EN/AR voice accessibility widgets, PWA manifest/icon & IoT architecture boundary honesty | 4 | PASSED |
-| `tests/test_v080_responsive_web.py` | FastAPI-served responsive PWA shell (`/`), CSS/JS/manifest/icon/Service Worker (`/sw.js`), realistic date palm imagery assets, `POST /api/v1/reports/export` (EN/AR + SHA-256 hash), `POST /api/v1/virtual-farm/state` | 1 | PASSED |
-| `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | PASSED |
-| `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | PASSED |
-| `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | PASSED |
-| `backend/tests/test_weather.py` | Open-Meteo parser, HTTP mock, no-invention error handling | 4 | PASSED |
-| `backend/tests/test_v06_api.py` | SQLite farm CRUD + demo protection, irrigation_method API, weather resolve/cache/Hargreaves | 3 | PASSED |
-| `backend/tests/test_v062_copilot.py` | Copilot credentials/status, EN/AR offline fallback, mocked Gemini success/503/timeout, guardrails, rate limit | 6 | PASSED |
-| `backend/tests/test_v071_cloud_security.py` | Internal API token (`401`), public demo session isolation (`403`), shared Demo Farm protection, read-only mode, offline fallbacks | 4 | PASSED |
-| `backend/tests/test_v071_copilot_conversation.py` | EN/AR greetings, self-intro, thanks, farewells, context follow-ups, off-topic redirect, `"Why is this red?"`, workspace-adaptive styles, stale-context reset | 6 | PASSED |
-| `backend/tests/test_v071_feedback.py` | Anonymous feedback validation, Supabase `sb_secret_` headers, webhook forwarding, admin-protected exports | 6 | PASSED |
+| Test File | Scope | Passed | Failed |
+| :--- | :--- | :---: | :---: |
+| `tests/test_v03_science.py` | Hargreaves fallback, LR formulas, 4-level risk rubric | 4 | 0 |
+| `tests/test_v04_optimization.py` | S0/S1/S2 candidates, trade-off frontier, high salinity | 3 | 0 |
+| `tests/test_v05_regressions.py` | Rain deduction, drainage losses, zero-LF undefined, infeasible LR | 4 | 0 |
+| `tests/test_v06_validation.py` | FAO-29 Table 3 & 4 checks, golden hand-calc, EC25, gating, i18n parity, report hash | 8 | 0 |
+| `tests/test_v061_frontier_gating.py` | Frontier feasibility, `S2_target` exact inversion preference (justified in `SCIENTIFIC_VALIDATION.md`), unsafe exclusion, `expert_review_required`, `S0` salinity | 5 | 0 |
+| `tests/test_v063_stability.py` | Non-blocking `forecast_status`, loopback proxy bypass, GET retries, no 4xx/POST retry, `safe_api_get` | 7 | 0 |
+| `tests/test_v070_farmer_mode.py` | Mode parity, Farmer guardrails, missing sensors, EN/AR farmer reports, Farmer Copilot offline & mocked live, Ask Copilot first-click navigation, AST undefined-name check | 8 | 0 |
+| `tests/test_v080_phase_a_scientific.py` | `ECw=6 -> 12.84 dS/m` drip S2 benchmark, `S2_target` inversion & infeasibility, Maas-Hoffman `4.0/6.8/10.9` review-only gating, efficiency consistency, actual timestamps, rainfall provenance, real-farm evidence gating, U01/U02 bilingual helpers | 9 | 0 |
+| `tests/test_v080_phase_b_uncertainty.py` | Vectorized Monte Carlo reproducibility & scalar equivalence, Common Random Numbers monotonicity, robust screening, uncalibrated distribution disclosures, strict specialist-review preservation | 4 | 0 |
+| `tests/test_v080_virtual_farm.py` | FAO-29 40-30-20-10 4-layer root-zone profile, zero-drainage honesty, EN/AR HTML5 renderer with XSS protection, historical weather archive loader | 4 | 0 |
+| `tests/test_v080_phase_c_mvp.py` | Dynamic Phase C decision-sensitivity ranking, blocking evidence priority & non-EVPI guardrails, EN/AR voice accessibility widgets, PWA manifest/icon & IoT boundary honesty | 4 | 0 |
+| `tests/test_v080_responsive_web.py` | Responsive PWA shell (`/`), CSS/JS/manifest/icon/`/sw.js`, optimized `<350 KB` date palm assets with `Cache-Control: max-age=86400`, `POST /api/v1/reports/export` (SHA-256), `POST /api/v1/virtual-farm/state` | 1 | 0 |
+| `tests/test_v080_tdd_harness.py` | W3C WCAG 2.1 contrast math, accessibility defect detector, performance budget evaluator, emulation-vs-physical-device provenance guardrail | 4 | 0 |
+| `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | 0 |
+| `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | 0 |
+| `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | 0 |
+| `backend/tests/test_weather.py` | Open-Meteo parser, HTTP mock, no-invention error handling | 4 | 0 |
+| `backend/tests/test_v06_api.py` | SQLite farm CRUD + demo protection, irrigation_method API, weather resolve/cache/Hargreaves | 3 | 0 |
+| `backend/tests/test_v062_copilot.py` | Copilot credentials/status, EN/AR offline fallback, mocked Gemini success/503/timeout, guardrails, rate limit | 6 | 0 |
+| `backend/tests/test_v071_cloud_security.py` | Internal API token (`401`), public demo session isolation (`403`), shared Demo Farm protection, read-only mode, offline fallbacks | 4 | 0 |
+| `backend/tests/test_v071_copilot_conversation.py` | EN/AR greetings, self-intro, thanks, farewells, context follow-ups, off-topic redirect, `"Why is this red?"`, workspace-adaptive styles, stale-context reset | 6 | 0 |
+| `backend/tests/test_v071_feedback.py` | Anonymous feedback validation, Supabase `sb_secret_` headers, webhook forwarding, admin-protected exports | 6 | 0 |
 
-## 2. Windows Startup & Live UI Verification (Playwright)
-- **Services Verified**:
-  - FastAPI (`uvicorn app.main:create_app --factory --app-dir backend --host 127.0.0.1 --port 8000`)
-  - Streamlit (`streamlit run app.py --server.address 127.0.0.1 --server.port 8502 --server.headless true`)
-- **Startup Bug Resolved**: Detected active Windows `HTTP_PROXY`/`HTTPS_PROXY` returning `400 Direct IP access is not allowed` for loopback requests; resolved via `requests.Session.trust_env = False` in `app.py` and `NO_PROXY=127.0.0.1,localhost,::1` in `launch.ps1`.
-- **Pages Verified (`0` page errors, `0` console errors)**:
-  1. Overview (`01_overview_normal.png`)
-  2. Farm configuration (`02_farm_configuration.png`)
-  3. Water intelligence (`03_water_intelligence.png`)
-  4. Salinity intelligence (`04_salinity_intelligence.png`)
-  5. Optimization lab (`05_optimization_lab.png`)
-  6. Scientific evidence (`06_scientific_evidence.png`)
-  7. OasisGuard Copilot (`11_copilot_english.png`, `12_copilot_arabic_rtl.png`, `13_copilot_live_gemini.png`)
-- **v0.7.1 Restarted Backend & Playwright Verification (`0` page errors)**:
-  - Verified restarted FastAPI `v0.7.1` on `http://127.0.0.1:8000` (`GET /api/v1/health` -> `version: "0.7.1"`, `GET /api/v1/meta` -> `version: "0.7.1"`, `GET /api/v1/forecast/status` -> `4.0ms`, `model_trained: false`, `GET /api/v1/iot/contract` -> `connected: false`, `POST /api/v1/copilot/chat` with `audience: "farmer"` -> grounded offline deterministic reply).
-  - Verified Streamlit `v0.7.1` on `http://127.0.0.1:8501`: page title `OasisGuard AI v0.7.1`, `v0.7.1` sidebar badge, default **Farm Dashboard** workspace, first-click **Ask OasisGuard AI Assistant about these results** navigation to **AI Assistant**, `oasisguard_farmer_summary_en.html` download stamped with `v0.7.1`, **Advanced Analytics** (`Overview`, `Scientific evidence`), and **Arabic RTL** (`لوحة المزرعة • v0.7.1`) with `0` page errors.
-  - Note: Local shell verification ran with no `.env` file present (`copilot_configured: false`), exercising deterministic offline Copilot fallback cleanly; live Gemini `gemini-2.5-flash` remains supported when `OASISGUARD_GEMINI_API_KEY` is provided via environment or gitignored `.env`.
-- **Scenarios & Features Verified**:
-  - All 3 synthetic presets (`Normal conditions`, `Excess irrigation`, `High salinity`).
-  - Live Open-Meteo weather fetch (`09_water_live_open_meteo.png`) returning live Al Dhafra `ET₀` (`3.77 mm/day` for `2026-12-12`).
-  - Downloadable report export (`oasisguard_report_en.html`).
-  - Full Arabic RTL switch (`10_overview_arabic_rtl.png`).
+---
 
-## 3. Responsive Product Redesign Verification (Playwright Across 9 Viewports, EN & AR RTL)
-- **Architecture**: Dedicated responsive HTML5/CSS/ES6+ PWA served directly by FastAPI at `/` (`backend/app/static/`), preserving all FastAPI `/api/v1/*` endpoints and keeping Streamlit `app.py` intact for backward compatibility.
-- **Viewports Tested (`0` horizontal overflow, `0` broken images, `0` console/page errors)**:
-  - **English LTR**: `320px`, `375px`, `390px`, `430px`, `768px`, `1024px`, `1366px`, `1440px`, `1920px` — **9/9 PASSED**
-  - **Arabic RTL**: `320px`, `375px`, `390px`, `430px`, `768px`, `1024px`, `1366px`, `1440px`, `1920px` — **9/9 PASSED**
-- **Functional & Accessibility Checks Verified**:
-  - Accessibility landmarks (`<main>`, `<h1>`, `.skip-link`), `>= 48px` mobile touch targets, single visible language toggle on mobile (`<= 900px`), LTR-isolated numeric formatting in RTL tables/KPIs.
-  - Dynamic live API recalculation (`Normal` `8,000 L/day` -> `Excess` `12,000 L/day` via `POST /api/v1/analyze`).
-  - All 6 responsive views: **Home**, **My Farm** (SQLite CRUD + Open-Meteo/Hargreaves weather), **Simulation** (dual animated HTML5 canvases), **AI Assistant** (live grounded response verifying `6,353 L/day` + voice dictation/read-aloud with text fallback), **Reports** (SHA-256 report export), and **Advanced Analytics** (SVG Trade-Off Frontier, FAO reference leaching, Maas-Hoffman table, Phase B Monte Carlo controls, Phase C Measurement Intelligence table, honest ML/IoT boundary cards).
-  - Loading state & HTTP `503` error recovery: simulated transient `503` on `/api/v1/analyze` -> error banner surfaced -> **Retry** button clicked -> recovered cleanly (`0` unhandled errors).
-- **Captured Screenshots (`docs/screenshots/v08_redesign/`)**:
-  - `01_desktop_1440_home_en.png` (1440px Desktop Home — EN)
-  - `02_mobile_390_home_en.png` (390px Mobile Home — EN)
-  - `03_desktop_1440_home_ar_rtl.png` (1440px Desktop Home — AR RTL)
-  - `04_mobile_390_home_ar_rtl.png` (390px Mobile Home — AR RTL)
-  - `05_desktop_1440_simulation_en.png` (1440px Dual Virtual Farm Simulation — EN)
-  - `06_desktop_1440_analytics_en.png` (1440px Advanced Analytics — EN)
+## 3. Passed Tests — Cross-Browser Playwright, Accessibility & Performance Matrix (`15 passed`, `0 failed`)
+
+Command:
+```powershell
+python -m pytest -v -m e2e tests/e2e
+```
+
+> **Emulation Disclosure**: Every mobile row below (`390×844`) was executed in **headless browser viewport emulation** on Windows (`physical_device_tested = false`). It verifies responsive layout, DOM accessibility, network behavior, and engine rendering parity, and does **not** replace physical iOS Safari or Android Chrome device testing.
+
+### A. Measured Accessibility & Performance Matrix (12/12 PASSED)
+Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI <= 3500ms`, `/api/v1/health <= 250ms`, `/api/v1/analyze <= 1200ms`, `Assets <= 1500 KB`, `Overflow <= 1px`, `WCAG 2.1 AA Violations == 0`, `Browser Errors == 0`.
+
+| Browser Engine | Viewport (Emulated) | Lang | Overflow | WCAG A11y (10 Contrast Checks) | DCL (ms) | Load (ms) | Time to KPI (ms) | `/analyze` API (ms) | Assets (KB) | Result |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Chromium `143.0.7499.4` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `179.2` | `328.4` | `1416.8` | `89.5` | `577.0` | **PASS** |
+| Firefox `144.0.2` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `470.0` | `480.0` | `1858.8` | `173.0` | `577.0` | **PASS** |
+| WebKit `26.0` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `77.0` | `142.0` | `1238.8` | `168.8` | `577.0` | **PASS** |
+| Chromium `143.0.7499.4` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `49.7` | `165.1` | `1306.9` | `141.2` | `577.0` | **PASS** |
+| Firefox `144.0.2` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `402.0` | `403.0` | `1778.9` | `77.9` | `577.0` | **PASS** |
+| WebKit `26.0` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `55.0` | `101.0` | `1172.3` | `123.4` | `577.0` | **PASS** |
+| Chromium `143.0.7499.4` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `55.1` | `174.8` | `1272.1` | `122.1` | `577.0` | **PASS** |
+| Firefox `144.0.2` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `506.0` | `510.0` | `2152.2` | `127.1` | `577.0` | **PASS** |
+| WebKit `26.0` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `64.0` | `94.0` | `1299.7` | `119.5` | `1019.0` | **PASS** |
+| Chromium `143.0.7499.4` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `47.0` | `169.5` | `1310.1` | `113.6` | `577.0` | **PASS** |
+| Firefox `144.0.2` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `383.0` | `393.0` | `1799.5` | `162.2` | `577.0` | **PASS** |
+| WebKit `26.0` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `57.0` | `111.0` | `1250.9` | `141.1` | `1019.0` | **PASS** |
+
+### B. Interactive Functional & HTTP 503 Error-Recovery Matrix (3/3 PASSED)
+- **Chromium `143.0.7499.4`**, **Firefox `144.0.2`**, and **WebKit `26.0`** all passed:
+  - Live API scenario recalculation (`Normal` `8,000 L/day` → `Excess` `12,000 L/day` → `Normal`).
+  - Navigation across all 6 views (`Home`, `My Farm`, `Simulation`, `AI Assistant`, `Reports`, `Advanced Analytics`).
+  - Live grounded AI Assistant response (`6,353 L/day` verified).
+  - Transient HTTP `503` fault injection → visible error banner → **Retry** recovery (`0` unhandled errors).
+
+### C. Captured Cross-Browser Screenshots (`docs/screenshots/v08_qa_matrix/`)
+- `chromium_desktop_1440px_en.png`, `chromium_mobile_emulated_390px_en.png`, `chromium_desktop_1440px_ar.png`
+- `firefox_desktop_1440px_en.png`, `firefox_mobile_emulated_390px_en.png`, `firefox_desktop_1440px_ar.png`
+- `webkit_desktop_1440px_en.png`, `webkit_mobile_emulated_390px_en.png`, `webkit_desktop_1440px_ar.png`
+
+---
+
+## 4. Failed Tests
+
+- **Current Automated Failures**: **`0`** (`143/143` passing).
+
+---
+
+## 5. Defects Discovered & Fixed During TDD Red → Green Cycles
+
+1. **`pytest.ini` Root `app.py` Shadowing (`17` collection errors on initial run)**:
+   - *Root Cause*: Adding `pytest.ini` placed repo root ahead of `PYTHONPATH`, causing `import app` to load root Streamlit `app.py` instead of `backend/app`.
+   - *Fix*: Configured `pythonpath = backend src` in `pytest.ini`. Verified `128/128` collection and pass without manual `PYTHONPATH`.
+2. **Static Asset Payload Budget Violation (`2,082.4 KB` / WebKit AR `4,029.6 KB` > `1,500 KB` budget)**:
+   - *Root Cause*: Uncompressed 2K JPEGs (`liwa_palms_hero.jpg` `1,100.4 KB` + `palm_drip_cutaway.jpg` `853.6 KB`) plus missing `Cache-Control` headers on `/static/assets/*` causing WebKit to re-fetch images on language re-render.
+   - *Fix*: Optimized both images to progressive `1280×720` JPEGs (`261.1 KB` and `187.5 KB`, ~77% reduction), added `Cache-Control: public, max-age=86400` middleware in `backend/app/main.py`, and added a size/header regression assertion in `tests/test_v080_responsive_web.py`. Verified payload dropped to **`577.0 KB`** (`1,019.0 KB` on WebKit AR switch).
+3. **WebKit WinCairo Loopback Proxy & Service Worker Route Interception**:
+   - *Root Cause*: WebKit WinCairo routed `127.0.0.1` through the Windows system proxy (`HTTP 400`) and bypassed `page.route()` after Service Worker activation during HTTP 503 fault injection.
+   - *Fix*: Stripped local `HTTP(S)_PROXY` variables inside the local loopback test harness fixture and set `service_workers="block"` strictly on the HTTP 503 fault-injection context (while keeping Service Workers active in all 12 matrix tests). Verified all 15 cross-browser checks pass in Chromium, Firefox, and WebKit.
+
+---
+
+## 6. Pending Verification (Honest Tracking — Not Yet Executed)
+
+| Pending Item | Reason Not Completed | Required Action |
+| :--- | :--- | :--- |
+| **Physical Mobile Device Testing** | Only headless Playwright viewport emulation (`390×844`) is available in the local dev environment | Test deployed URL on physical iPhone (iOS Safari PWA install, RTL touch, Web Speech fallback) and physical Android phone (Chrome PWA install, RTL touch, voice dictation) |
+| **Field Sensor & Agronomic Validation** | No physical ESP32 probes or field soil-salinity logs connected (`iot_connected: false`, `field_calibrated: false`) | Validate against real Al Dhafra farm `ECw`/`ECe` laboratory samples and flow-meter logs in a future pilot |
+| **External Usability Testing (`v0.8` Responsive PWA)** | Milestone 3 testers (`U01`, `U02`) evaluated `v0.7.1`; `v0.8` responsive PWA has not yet undergone external sessions | Conduct usability sessions with real participants after `v0.8` review/deployment |
+
+---
+
+## 7. Prior Milestone History (`v0.7.1` & `v0.8` 9-Viewport Reference)
+
+- **Responsive Redesign 9-Viewport Chromium Check (`v0.8.0-dev`)**: Verified `320`, `375`, `390`, `430`, `768`, `1024`, `1366`, `1440`, `1920 px` in both EN LTR & AR RTL (`0` overflow, `0` errors; screenshots in `docs/screenshots/v08_redesign/`).
+- **Milestone 3 (`v0.7.1` on `main` @ `e7db926`)**: Verified `102/102` tests, Streamlit `v0.7.1` Farm Dashboard & Advanced Analytics, `/api/v1/forecast/status` `4.0ms`, and live Open-Meteo `ET0` fetch (`3.77 mm/day`).
