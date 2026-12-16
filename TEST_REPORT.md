@@ -1,14 +1,17 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.0` (Phase 7 — Mobile Application Readiness + Production Auth 3-Browser QA)
+## Release Record: `v0.8.0` (Phase 8 — Live Staging Validation, 35× Historical Optimization & UI Hardening)
 
 - **Date**: 2026-12-16
 - **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`)
+- **Isolated Staging URL**: `https://oasisguard-ai-staging.onrender.com` (Linux Docker Free-tier; production `oasisguard-ai-demo` untouched)
 - **Host Environment**: Windows (`win32`), Python `3.14.5`, Pytest `9.1.1`, Playwright `1.57.0`
 - **Browser Engines Audited**: Chromium `143.0.7499.4`, Firefox `144.0.2`, WebKit `26.0`
 - **Viewports Audited**: Desktop (`1440×900`), Tablet Emulated (`768×1024`), Mobile Emulated (`390×844` + Android/iOS touch emulation) — in both **English (LTR)** and **Arabic (RTL)**
 - **Execution Mode**: **Headless Browser Viewport Emulation (`physical_device_tested = false`)** — NOT physical smartphone/tablet hardware testing
 - **Workflow Standard**: [`docs/TDD_WORKFLOW.md`](docs/TDD_WORKFLOW.md)
+- **Staging Validation Report**: [`docs/STAGING_VALIDATION_REPORT.md`](docs/STAGING_VALIDATION_REPORT.md)
+- **Physical-Device Checklist**: [`docs/PHYSICAL_DEVICE_CHECKLIST.md`](docs/PHYSICAL_DEVICE_CHECKLIST.md)
 - **Mobile Installation Guide**: [`docs/MOBILE_INSTALL_GUIDE.md`](docs/MOBILE_INSTALL_GUIDE.md)
 - **Raw Measured JSON Output**: [`docs/qa_audit_latest.json`](docs/qa_audit_latest.json)
 
@@ -18,15 +21,16 @@
 
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
-| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **145 / 145** | `0` failed, `0` skipped guardrails (141 preserved + 4 new Phase 7 PWA asset, HTTPS/Cookie/Rate-limit, consecutive calendar-date full-year, and staging isolation tests) |
-| **Cross-Browser Playwright + Mobile PWA Readiness Suite (Production Auth Config)** | **PASSED** | **23 / 23** (`127.53s`) | Executed against production-mode `OASISGUARD_PUBLIC_DEMO_MODE=true` + `OASISGUARD_INTERNAL_API_TOKEN` + `OASISGUARD_SESSION_SECRET`; 18 cross-browser matrix cells + 3 interactive/503 recovery tests + 2 Android Chrome & iOS WebKit mobile PWA readiness tests (offline banner, slow-connection timeout + Retry, session recovery, mic-denied fallback, spoken reply, SW cache leak audit, Arabic RTL safe areas) |
-| **Total Automated Release Gate** | **PASSED** | **168 / 168** | Executed via `python scripts/run_qa_audit.py` (`3m11s`, exit code `0`); all 162 prior tests preserved |
-| **Failed Automated Tests** | **NONE** | **0** | All Phase 7 mobile PWA readiness & security checks verified via TDD |
-| **Pending Verification Items** | **PENDING** | **4** | Real Linux Docker container build/run (`render.staging.yaml` / `docker-compose.staging.yml`; `docker` CLI not installed on this Windows host), physical Android Chrome & iOS Safari device home-screen installation/microphone testing, Al Dhafra field/sensor validation, and external `v0.8` usability sessions |
+| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **148 / 148** | `0` failed, `0` skipped guardrails (145 preserved + 3 new Phase 8 fast-MC exact parity, cold speed `< 3s` + LRU cache isolation, async historical endpoint & hardening tests) |
+| **Cross-Browser Playwright + Mobile PWA + Phase 8 Resilience Suite (Production Auth Config)** | **PASSED** | **24 / 24** (`179.99s`) | 18 cross-browser matrix cells + 3 interactive/503 recovery tests + 2 Android Chrome & iOS WebKit mobile PWA readiness tests + 1 Phase 8 race-safety / zero mixed-language flicker / XSS-safe Copilot Markdown test |
+| **Total Automated Release Gate** | **PASSED** | **172 / 172** | Executed via `python scripts/run_qa_audit.py` (`3m38s`, exit code `0`); all 168 prior tests preserved |
+| **Live HTTPS Staging Smoke (`https://oasisguard-ai-staging.onrender.com`)** | **12/12 API PASS; Manual Redeploy Pending** | **12/12 HTTPS API** (live `2acdd3f`); **19/19 full** (verified locally on optimized build) | Live Linux Docker container verified over HTTPS (`Secure; HttpOnly` cookies, `no-store`, `401` guards, `403` isolation, SW `0` API cache, report download, offline banner); Render `Auto-Deploy = Off` requires 1-click Manual Deploy on `oasisguard-ai-staging` to activate the `35.6×` historical speedup, race-safe UI, and safe Markdown live |
+| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 172 automated tests |
+| **Pending Verification Items** | **PENDING** | **3** | 1-click Render Manual Deploy of latest `dev/v0.8-phase-a` commit on `oasisguard-ai-staging` + re-run of `smoke_staging.py` (19/19 live), physical Android Chrome & iOS Safari device checklist (`docs/PHYSICAL_DEVICE_CHECKLIST.md`), and Al Dhafra field/sensor + external `v0.8` usability validation |
 
 ---
 
-## 2. Passed Tests — Pytest Regression Breakdown (`145 passed`, `0 failed`)
+## 2. Passed Tests — Pytest Regression Breakdown (`148 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -51,6 +55,7 @@ python -m pytest -v tests backend/tests
 | `tests/test_v080_phase_d_historical.py` | Verified 365-day Liwa 2025 archive provenance & SHA-256 checksum, missing-data Hargreaves fallback/exclusion, seasonal/annual multi-policy accounting & Phase B exact equivalence, infeasible-day transparency (never `0 L/day` savings), guardrails, reproducibility, and FastAPI `/api/v1/historical/*` visual-farm contract | 5 | 0 |
 | `tests/test_v080_review_corrections.py` | Independent ChatGPT audit fixes: P0 #1 cloud PWA Dockerfile/start_cloud.sh/render.yaml, P0 #2 HttpOnly public-demo session cookie + CSRF + isolation + 429 rate limit, P0 #3 consistent advisory-only historical daily/frame status, P0 #4 zero fabricated `previous_ece_ds_m`, P1 #5 honest unbounded non-finite `ECe` quantiles (strict JSON), P1 #6 incomplete-period vs annual totals, P1 #7 isolated historical playback, P1 #8 identical shared-MC across all 3 policies + 5 benchmarks, P1 #9 UI historical comparison, P2 #10–12 `v0.8.0` sync + `os.pathsep` + mobile order + `"Low modeled risk"` | 8 | 0 |
 | `tests/test_v080_phase7_mobile_pwa.py` | Phase 7 Mobile PWA Readiness: PNG icons (`192`/`512`/`maskable`/`apple-touch-icon-180`) + iOS splash (`1170×2532`) + manifest & iOS meta tags, HTTPS `Secure` cookies + `Cache-Control: no-store` on `/api/*` + session-minting `429` rate limit, consecutive calendar-date full-year historical validation (gap, duplicate, shifted-year rejection + leap-year handling), isolated staging configs (`render.staging.yaml`, `docker-compose.staging.yml`) | 4 | 0 |
+| `tests/test_v080_phase8_staging_hardening.py` | Phase 8 Live Staging Hardening: exact parity between `evaluate_historical_day_mc_fast` and full Phase B `run_monte_carlo_uncertainty`, cold 365-day speed (`< 3s` local, `0.372s` measured) + all 5 independent benchmarks + LRU cache deep-copy isolation (`1.17ms`), async `/api/v1/historical/simulate` endpoint & Render proxy forwarding | 3 | 0 |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | 0 |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | 0 |
 | `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | 0 |
@@ -63,7 +68,7 @@ python -m pytest -v tests backend/tests
 
 ---
 
-## 3. Passed Tests — Cross-Browser Playwright, Accessibility, Performance & Mobile PWA Matrix (`23 passed`, `0 failed`)
+## 3. Passed Tests — Cross-Browser Playwright, Accessibility, Performance & Mobile PWA Matrix (`24 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -119,7 +124,7 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`168/168` passing).
+- **Current Automated Failures**: **`0`** (`172/172` passing).
 - **Documented Version-Sync Expectation Update**: `backend/tests/test_v071_cloud_security.py:85` updated from `version == "0.7.1"` to `version == "0.8.0"` per P2 #10 version synchronization across all health/meta/report/UI surfaces.
 
 ---

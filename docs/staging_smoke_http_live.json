@@ -1,0 +1,68 @@
+{
+  "target_url": "https://oasisguard-ai-staging.onrender.com",
+  "timestamp_utc": "2026-12-16T16:50:01.507031+00:00",
+  "passed": 12,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "https_health",
+      "passed": true,
+      "detail": "HTTP 200, version=0.8.0"
+    },
+    {
+      "check": "api_no_store_header",
+      "passed": true,
+      "detail": "Cache-Control=no-store, no-cache, must-revalidate, max-age=0"
+    },
+    {
+      "check": "https_meta_and_no_secret_leak",
+      "passed": true,
+      "detail": "version=0.8.0, public_demo=True, auth=True, secret_leak=False"
+    },
+    {
+      "check": "pwa_shell_icons_splash_assets",
+      "passed": true,
+      "detail": "All 10 PWA/static assets returned 200 OK"
+    },
+    {
+      "check": "unauthenticated_copilot_blocked",
+      "passed": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "check": "demo_session_httponly_secure_csrf",
+      "passed": true,
+      "detail": "HTTP 200, HttpOnly=True, Secure=True, csrf_len=64"
+    },
+    {
+      "check": "farm_crud_and_session_isolation",
+      "passed": true,
+      "detail": "create=201, cross_session_delete=None, owner_cleanup=200"
+    },
+    {
+      "check": "scientific_analysis_and_mc",
+      "passed": true,
+      "detail": "HTTP 200 (0.83s), gross_l=6352.941176470589, mc_enabled=True, formal_evpi=False"
+    },
+    {
+      "check": "historical_2025_archive_and_sim",
+      "passed": true,
+      "detail": "archive_days=365, complete_year=True, rob_m3=3744.373, run1=27.82s, run2=31.28s"
+    },
+    {
+      "check": "copilot_grounded_reply",
+      "passed": true,
+      "detail": "HTTP 200, source=None, reply_len=1021"
+    },
+    {
+      "check": "report_export_sha256",
+      "passed": true,
+      "detail": "HTTP 200, sha256_prefix=73829ffab45a"
+    },
+    {
+      "check": "feedback_admin_protected",
+      "passed": true,
+      "detail": "summary=401, export=401"
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "target_url": "https://oasisguard-ai-staging.onrender.com",
+  "timestamp_utc": "2026-12-16T16:47:50.143535+00:00",
+  "passed": 14,
+  "failed": 5,
+  "checks": [
+    {
+      "check": "https_health",
+      "passed": true,
+      "detail": "HTTP 200, version=0.8.0"
+    },
+    {
+      "check": "api_no_store_header",
+      "passed": true,
+      "detail": "Cache-Control=no-store, no-cache, must-revalidate, max-age=0"
+    },
+    {
+      "check": "https_meta_and_no_secret_leak",
+      "passed": true,
+      "detail": "version=0.8.0, public_demo=True, auth=True, secret_leak=False"
+    },
+    {
+      "check": "pwa_shell_icons_splash_assets",
+      "passed": true,
+      "detail": "All 10 PWA/static assets returned 200 OK"
+    },
+    {
+      "check": "unauthenticated_copilot_blocked",
+      "passed": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "check": "demo_session_httponly_secure_csrf",
+      "passed": true,
+      "detail": "HTTP 200, HttpOnly=True, Secure=True, csrf_len=64"
+    },
+    {
+      "check": "farm_crud_and_session_isolation",
+      "passed": false,
+      "detail": "create=422, cross_session_delete=None, owner_cleanup=None"
+    },
+    {
+      "check": "scientific_analysis_and_mc",
+      "passed": false,
+      "detail": "HTTP 200 (0.77s), gross_l=6352.941176470589, mc_enabled=None"
+    },
+    {
+      "check": "historical_2025_archive_and_sim",
+      "passed": true,
+      "detail": "archive_days=365, complete_year=True, rob_m3=3744.373, run1=29.49s, run2=28.11s"
+    },
+    {
+      "check": "copilot_grounded_reply",
+      "passed": true,
+      "detail": "HTTP 200, mode=None, reply_len=1021"
+    },
+    {
+      "check": "report_export_sha256",
+      "passed": true,
+      "detail": "HTTP 200, sha256_prefix=73829ffab45a"
+    },
+    {
+      "check": "feedback_admin_protected",
+      "passed": true,
+      "detail": "summary=401, export=401"
+    },
+    {
+      "check": "browser_service_worker_and_zero_api_cache",
+      "passed": true,
+      "detail": "sw_regs=1, cache_keys=['oasisguard-shell-v080'], api_leaked=0"
+    },
+    {
+      "check": "browser_historical_simulation_ui",
+      "passed": false,
+      "detail": "rendered_table=False in 35.10s"
+    },
+    {
+      "check": "browser_assistant_safe_markdown",
+      "passed": false,
+      "detail": "has_strong=False, raw_asterisks=True"
+    },
+    {
+      "check": "browser_report_download",
+      "passed": true,
+      "detail": "filename=oasisguard_farmer_en.html"
+    },
+    {
+      "check": "browser_scenario_update_and_arabic_rtl",
+      "passed": false,
+      "detail": "dir=rtl, title=\u0645\u0632\u0631\u0639\u062a\u064a"
+    },
+    {
+      "check": "browser_offline_banner_distinction",
+      "passed": true,
+      "detail": "offline_banner_visible=True"
+    },
+    {
+      "check": "browser_all_six_views_and_interactions",
+      "passed": true,
+      "detail": "visited=['home', 'my_farm', 'simulation', 'assistant', 'reports', 'analytics'], browser_errors=0"
+    }
+  ]
+}

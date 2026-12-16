@@ -152,15 +152,16 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
         headers={"X-OasisGuard-CSRF-Token": csrf_a},
         json={
             "name": "Staging Smoke Farm (Temp)",
-            "location": "Liwa Staging",
+            "notes": "Automated staging smoke isolation check",
             "area_m2": 1000,
             "tree_count": 50,
-            "soil_type": "sandy",
+            "origin": "synthetic_demonstration",
+            "ece_alert_ds_m": 5.0,
+            "ecw_alert_ds_m": 2.7,
             "irrigation_method": "drip",
-            "application_efficiency": 85.0,
-            "reported_irrigation_l_per_day": 8000.0,
-            "kc": 0.9,
-            "default_ecw_ds_m": 2.5,
+            "preferred_efficiency_percent": 85.0,
+            "baseline_daily_liters": 8000.0,
+            "preferred_kc": 0.9,
         },
         timeout=timeout,
     )
@@ -182,7 +183,7 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
         and cross_del.status_code == 403
         and clean_del is not None
         and clean_del.status_code in (200, 204),
-        f"create={create_r.status_code}, cross_session_delete={cross_del.status_code if cross_del else None}, owner_cleanup={clean_del.status_code if clean_del else None}",
+        f"create={create_r.status_code}, cross_session_delete={cross_del.status_code if cross_del is not None else None}, owner_cleanup={clean_del.status_code if clean_del is not None else None}",
         results,
     )
 
@@ -212,14 +213,17 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
     an_dt = time.perf_counter() - t_an0
     an = an_r.json() if an_r.status_code == 200 else {}
     crop_l = (an.get("crop") or {}).get("gross_volume_l_per_day")
+    v04 = an.get("v04_optimization") or {}
+    mc_block = v04.get("monte_carlo_uncertainty") or {}
+    mi_block = v04.get("measurement_intelligence") or {}
     _check(
         "scientific_analysis_and_mc",
         an_r.status_code == 200
         and crop_l is not None
         and abs(float(crop_l) - 6352.94) < 5.0
-        and an.get("monte_carlo_uncertainty", {}).get("enabled") is True
-        and an.get("measurement_intelligence", {}).get("formal_evpi_claimed") is False,
-        f"HTTP {an_r.status_code} ({an_dt:.2f}s), gross_l={crop_l}, mc_enabled={an.get('monte_carlo_uncertainty', {}).get('enabled')}",
+        and mc_block.get("enabled") is True
+        and mi_block.get("formal_evpi_claimed") is False,
+        f"HTTP {an_r.status_code} ({an_dt:.2f}s), gross_l={crop_l}, mc_enabled={mc_block.get('enabled')}, formal_evpi={mi_block.get('formal_evpi_claimed')}",
         results,
     )
 
@@ -304,7 +308,7 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
     _check(
         "copilot_grounded_reply",
         cop_r.status_code == 200 and "6,353" in (cop.get("reply") or ""),
-        f"HTTP {cop_r.status_code}, mode={cop.get('mode')}, reply_len={len(cop.get('reply') or '')}",
+        f"HTTP {cop_r.status_code}, source={cop.get('source') or cop.get('mode')}, reply_len={len(cop.get('reply') or '')}",
         results,
     )
 
@@ -412,7 +416,7 @@ def run_browser_smoke(base_url: str, shots_dir: Path | None = None) -> list[dict
                 t_ui0 = time.perf_counter()
                 page.click("#btn-run-hist-sim")
                 try:
-                    page.wait_for_selector("#hist-sim-results table", timeout=35000)
+                    page.wait_for_selector("#view-root table.og-table", timeout=35000)
                     hist_ui_ok = True
                 except Exception:
                     hist_ui_ok = False
