@@ -352,6 +352,10 @@
     histSim: null,
     histSimBusy: false,
     histSimError: null,
+    analysisSeq: 0,
+    analysisAbort: null,
+    histSimSeq: 0,
+    histSimAbort: null,
     demoCsrfToken: null,
     isOffline: typeof navigator !== "undefined" ? !navigator.onLine : false,
     voiceNotice: "",
@@ -379,7 +383,95 @@
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+  }
+
+  function renderSafeMarkdown(raw) {
+    // Strictly escape ALL HTML entities first so untrusted tags/scripts/handlers can never execute.
+    const safe = esc(String(raw ?? "").replace(/\r\n?/g, "\n"));
+    const applyInline = (line) =>
+      line
+        .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/(^|[\s(])\*([^*\n]+?)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
+
+    const lines = safe.split("\n");
+    const out = [];
+    let listTag = null;
+    let paraBuf = [];
+    let quoteBuf = [];
+
+    const flushPara = () => {
+      if (!paraBuf.length) return;
+      out.push(`<p>${paraBuf.map(applyInline).join("<br>")}</p>`);
+      paraBuf = [];
+    };
+    const flushQuote = () => {
+      if (!quoteBuf.length) return;
+      out.push(`<blockquote class="chat-quote">${quoteBuf.map(applyInline).join("<br>")}</blockquote>`);
+      quoteBuf = [];
+    };
+    const closeList = () => {
+      if (!listTag) return;
+      out.push(`</${listTag}>`);
+      listTag = null;
+    };
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        flushPara();
+        flushQuote();
+        closeList();
+        continue;
+      }
+      const hMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+      if (hMatch) {
+        flushPara();
+        flushQuote();
+        closeList();
+        out.push(`<h4 class="chat-md-h">${applyInline(hMatch[1])}</h4>`);
+        continue;
+      }
+      if (trimmed.startsWith("&gt;")) {
+        flushPara();
+        closeList();
+        quoteBuf.push(trimmed.replace(/^&gt;\s?/, ""));
+        continue;
+      }
+      const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+      if (ulMatch) {
+        flushPara();
+        flushQuote();
+        if (listTag !== "ul") {
+          closeList();
+          listTag = "ul";
+          out.push('<ul class="chat-list">');
+        }
+        out.push(`<li>${applyInline(ulMatch[1])}</li>`);
+        continue;
+      }
+      const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+      if (olMatch) {
+        flushPara();
+        flushQuote();
+        if (listTag !== "ol") {
+          closeList();
+          listTag = "ol";
+          out.push('<ol class="chat-list">');
+        }
+        out.push(`<li>${applyInline(olMatch[1])}</li>`);
+        continue;
+      }
+      flushQuote();
+      closeList();
+      paraBuf.push(trimmed);
+    }
+    flushPara();
+    flushQuote();
+    closeList();
+    return out.join("");
   }
 
   function fmtNum(v, maxFrac = 0) {
@@ -438,8 +530,25 @@
       headers["X-OasisGuard-Session-Id"] = SESSION_ID;
     }
     const timeoutMs = Number(options.timeoutMs || window.__OG_API_TIMEOUT_MS__ || state.apiTimeoutMs || 15000);
+    const externalSignal = options.signal || null;
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    let timedOut = false;
+    let onExtAbort = null;
+    if (controller && externalSignal) {
+      if (externalSignal.aborted) {
+        const superseded = new Error("superseded");
+        superseded.isSuperseded = true;
+        throw superseded;
+      }
+      onExtAbort = () => controller.abort();
+      externalSignal.addEventListener("abort", onExtAbort, { once: true });
+    }
+    const timer = controller
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
     const fetchOpts = {
       ...options,
       credentials: "same-origin",
@@ -451,6 +560,11 @@
     try {
       resp = await fetch("/api/v1" + path, fetchOpts);
     } catch (err) {
+      if (externalSignal && externalSignal.aborted && !timedOut) {
+        const superseded = new Error("superseded");
+        superseded.isSuperseded = true;
+        throw superseded;
+      }
       if (err && err.name === "AbortError") {
         throw new Error(tr("timeout_err_msg"));
       }
@@ -461,6 +575,7 @@
       throw err;
     } finally {
       if (timer) clearTimeout(timer);
+      if (externalSignal && onExtAbort) externalSignal.removeEventListener("abort", onExtAbort);
     }
     if (resp.status === 401 && !_retried && state.meta && state.meta.public_demo_mode) {
       await ensureDemoSession();
@@ -575,33 +690,46 @@
   }
 
   async function refreshAnalysis() {
+    if (state.analysisAbort) {
+      try {
+        state.analysisAbort.abort();
+      } catch (_) {}
+    }
+    const reqId = ++state.analysisSeq;
+    const abortCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    state.analysisAbort = abortCtrl;
+    const reqLang = state.lang;
     setLoading(true);
     setError(null);
     try {
       const payload = buildAnalysisPayload();
+      const reqOpts = {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: abortCtrl ? abortCtrl.signal : undefined,
+      };
       const [analysisRes, vfRes] = await Promise.all([
-        apiJson("/analyze", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }),
+        apiJson("/analyze", reqOpts),
         apiJson(
-          `/virtual-farm/state?alternative_mode=${encodeURIComponent(state.simAltMode)}&lang=${state.lang}&farm_name=${encodeURIComponent(activeFarmName())}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          }
+          `/virtual-farm/state?alternative_mode=${encodeURIComponent(state.simAltMode)}&lang=${reqLang}&farm_name=${encodeURIComponent(activeFarmName())}`,
+          reqOpts
         ),
       ]);
+      if (reqId !== state.analysisSeq || reqLang !== state.lang) return;
       state.analysis = analysisRes;
       state.vfState = vfRes;
       updateStatusStrip();
       renderActiveView();
     } catch (err) {
+      if (err && err.isSuperseded) return;
+      if (reqId !== state.analysisSeq) return;
       setError(`${tr("api_offline")}: ${err.message}`);
     } finally {
-      setLoading(false);
+      if (reqId === state.analysisSeq) {
+        state.analysisAbort = null;
+        setLoading(false);
+      }
     }
   }
 
@@ -637,7 +765,18 @@
     state.sourceId = sourceId;
     state.weatherMeta = null;
     state.simPlaybackOverride = null;
+    if (state.histSimAbort) {
+      try {
+        state.histSimAbort.abort();
+      } catch (_) {}
+      state.histSimAbort = null;
+    }
+    state.histSimSeq++;
     state.histSim = null;
+    state.histSimBusy = false;
+    state.histSimError = null;
+    state.analysis = null; // Prevent stale previous-scenario KPIs while recalculating
+    state.vfState = null;
     state.chatMessages = []; // Stale-context prevention
     if (PRESETS[sourceId]) {
       state.activeConfig = { ...PRESETS[sourceId] };
@@ -671,6 +810,8 @@
       }
     }
     populateSourceSelector();
+    updateStatusStrip();
+    renderActiveView();
     refreshAnalysis();
   }
 
@@ -748,7 +889,8 @@
     }
     state.page = page;
     updatePageTitle();
-    if (leavingPlayback) {
+    if (leavingPlayback || (page === "simulation" && !state.vfState)) {
+      renderActiveView();
       refreshAnalysis();
     } else {
       renderActiveView();
@@ -1640,6 +1782,14 @@
 
   async function runHistoricalComparison() {
     if (state.histSimBusy) return;
+    if (state.histSimAbort) {
+      try {
+        state.histSimAbort.abort();
+      } catch (_) {}
+    }
+    const hReqId = ++state.histSimSeq;
+    const hAbort = typeof AbortController !== "undefined" ? new AbortController() : null;
+    state.histSimAbort = hAbort;
     state.histSimBusy = true;
     state.histSimError = null;
     renderActiveView();
@@ -1648,6 +1798,8 @@
       const res = await apiJson("/historical/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        timeoutMs: 45000,
+        signal: hAbort ? hAbort.signal : undefined,
         body: JSON.stringify({
           area_m2: Math.max(1, Number(c.area_m2 || 1000)),
           tree_count: Math.max(1, Math.round(Number(c.tree_count || 50))),
@@ -1667,12 +1819,18 @@
           include_visual_farm_frames: false,
         }),
       });
+      if (hReqId !== state.histSimSeq) return;
       state.histSim = res;
     } catch (err) {
+      if (err && err.isSuperseded) return;
+      if (hReqId !== state.histSimSeq) return;
       state.histSimError = err.message;
     } finally {
-      state.histSimBusy = false;
-      renderActiveView();
+      if (hReqId === state.histSimSeq) {
+        state.histSimAbort = null;
+        state.histSimBusy = false;
+        renderActiveView();
+      }
     }
   }
 
@@ -1877,7 +2035,7 @@
                     .map(
                       (m, idx) =>
                         `<div class="chat-bubble ${esc(m.role)}">
-                          <div>${esc(m.content)}</div>
+                          <div class="${m.role === "assistant" ? "chat-md" : ""}">${m.role === "assistant" ? renderSafeMarkdown(m.content) : esc(m.content)}</div>
                           ${
                             m.role === "assistant"
                               ? `<div style="margin-top:8px;display:flex;gap:6px;">
@@ -2408,11 +2566,18 @@
     // Wire language buttons
     document.querySelectorAll("[data-lang-btn]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.lang = btn.getAttribute("data-lang-btn") === "ar" ? "ar" : "en";
+        const nextLang = btn.getAttribute("data-lang-btn") === "ar" ? "ar" : "en";
+        if (nextLang === state.lang) return;
+        state.lang = nextLang;
         state.chatMessages = [];
+        state.vfState = null; // Clear previous-language server payload so mixed-language UI never appears
         applyLanguage();
         updateNetworkBanner();
-        refreshAnalysis();
+        renderActiveView(); // Immediately translate active view on the same frame
+        // Only refetch backend payloads when Simulation needs localized vfState or analysis is absent
+        if (state.page === "simulation" || !state.analysis) {
+          refreshAnalysis();
+        }
       });
     });
 

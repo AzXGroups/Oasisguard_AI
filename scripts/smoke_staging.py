@@ -187,23 +187,29 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
     )
 
     # 6. Deterministic + Monte Carlo + Phase C analysis
+    t_an0 = time.perf_counter()
     an_r = sess_a.post(
         f"{base}/api/v1/analyze",
         json={
             "area_m2": 1000,
             "tree_count": 50,
             "et0_mm_per_day": 6.0,
+            "et0_origin": "synthetic_demonstration",
             "kc": 0.9,
+            "kc_origin": "synthetic_demonstration",
             "effective_rain_mm_per_day": 0.0,
+            "rain_origin": "synthetic_demonstration",
             "efficiency_percent": 85.0,
             "reported_irrigation_l_per_day": 8000.0,
+            "reported_irrigation_origin": "synthetic_demonstration",
             "irrigation_method": "drip",
             "scenario_origin": "synthetic_demonstration",
-            "salinity": {"ecw_ds_m": 2.5},
-            "uncertainty": {"enabled": True, "n_samples": 1000, "seed": 42, "satisfaction_target": 0.85},
+            "salinity": {"kind": "ecw", "value_ds_m": 2.5, "origin": "synthetic_demonstration"},
+            "uncertainty": {"enabled": True, "n_samples": 1000, "seed": 42, "min_satisfaction_fraction": 0.85},
         },
         timeout=timeout,
     )
+    an_dt = time.perf_counter() - t_an0
     an = an_r.json() if an_r.status_code == 200 else {}
     crop_l = (an.get("crop") or {}).get("gross_volume_l_per_day")
     _check(
@@ -213,42 +219,57 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
         and abs(float(crop_l) - 6352.94) < 5.0
         and an.get("monte_carlo_uncertainty", {}).get("enabled") is True
         and an.get("measurement_intelligence", {}).get("formal_evpi_claimed") is False,
-        f"HTTP {an_r.status_code}, gross_l={crop_l}, mc_enabled={an.get('monte_carlo_uncertainty', {}).get('enabled')}",
+        f"HTTP {an_r.status_code} ({an_dt:.2f}s), gross_l={crop_l}, mc_enabled={an.get('monte_carlo_uncertainty', {}).get('enabled')}",
         results,
     )
 
-    # 7. Historical 2025 Al Dhafra archive & multi-policy simulation
+    # 7. Historical 2025 Al Dhafra archive & multi-policy simulation (measure cold + cached times)
     hw_r = sess_a.get(f"{base}/api/v1/historical/weather", timeout=timeout)
     hw = hw_r.json() if hw_r.status_code == 200 else {}
+    hist_payload = {
+        "area_m2": 1000,
+        "tree_count": 50,
+        "kc": 0.9,
+        "efficiency_percent": 85.0,
+        "baseline_daily_liters": 12000.0,
+        "ecw_ds_m": 2.5,
+        "irrigation_method": "drip",
+        "mc_samples": 400,
+        "seed": 42,
+        "min_satisfaction_fraction": 0.85,
+        "include_daily_timeline": False,
+        "include_visual_farm_frames": False,
+    }
+    t_hs0 = time.perf_counter()
     hs_r = sess_a.post(
         f"{base}/api/v1/historical/simulate",
-        json={
-            "area_m2": 1000,
-            "tree_count": 50,
-            "kc": 0.9,
-            "efficiency_percent": 85.0,
-            "baseline_irrigation_l_per_day": 12000.0,
-            "ecw_ds_m": 2.5,
-            "irrigation_method": "drip",
-            "n_samples": 300,
-            "seed": 42,
-            "satisfaction_target": 0.85,
-            "include_daily_records": False,
-        },
+        json=hist_payload,
         timeout=max(timeout, 45.0),
     )
+    hs_dt1 = time.perf_counter() - t_hs0
+    t_hs1 = time.perf_counter()
+    hs_r2 = sess_a.post(
+        f"{base}/api/v1/historical/simulate",
+        json=hist_payload,
+        timeout=max(timeout, 45.0),
+    )
+    hs_dt2 = time.perf_counter() - t_hs1
     hs = hs_r.json() if hs_r.status_code == 200 else {}
     ws = hs.get("weather_summary") or {}
     gov = hs.get("governance") or {}
+    rob_m3 = ((hs.get("policies") or {}).get("uncertainty_aware") or {}).get("annual_volume_m3")
     _check(
         "historical_2025_archive_and_sim",
         hw_r.status_code == 200
         and len(hw.get("days") or []) == 365
         and hs_r.status_code == 200
+        and hs_r2.status_code == 200
         and ws.get("is_complete_year") is True
         and gov.get("actionable") is False
-        and gov.get("specialist_review_required") is True,
-        f"archive_days={len(hw.get('days') or [])}, complete_year={ws.get('is_complete_year')}, actionable={gov.get('actionable')}",
+        and gov.get("specialist_review_required") is True
+        and rob_m3 is not None
+        and abs(float(rob_m3) - 3744.373) < 0.05,
+        f"archive_days={len(hw.get('days') or [])}, complete_year={ws.get('is_complete_year')}, rob_m3={rob_m3}, run1={hs_dt1:.2f}s, run2={hs_dt2:.2f}s",
         results,
     )
 
@@ -264,13 +285,17 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
                 "area_m2": 1000,
                 "tree_count": 50,
                 "et0_mm_per_day": 6.0,
+                "et0_origin": "synthetic_demonstration",
                 "kc": 0.9,
+                "kc_origin": "synthetic_demonstration",
                 "effective_rain_mm_per_day": 0.0,
+                "rain_origin": "synthetic_demonstration",
                 "efficiency_percent": 85.0,
                 "reported_irrigation_l_per_day": 8000.0,
+                "reported_irrigation_origin": "synthetic_demonstration",
                 "irrigation_method": "drip",
                 "scenario_origin": "synthetic_demonstration",
-                "salinity": {"ecw_ds_m": 2.5},
+                "salinity": {"kind": "ecw", "value_ds_m": 2.5, "origin": "synthetic_demonstration"},
             },
         },
         timeout=timeout,
@@ -295,13 +320,17 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
                 "area_m2": 1000,
                 "tree_count": 50,
                 "et0_mm_per_day": 6.0,
+                "et0_origin": "synthetic_demonstration",
                 "kc": 0.9,
+                "kc_origin": "synthetic_demonstration",
                 "effective_rain_mm_per_day": 0.0,
+                "rain_origin": "synthetic_demonstration",
                 "efficiency_percent": 85.0,
                 "reported_irrigation_l_per_day": 8000.0,
+                "reported_irrigation_origin": "synthetic_demonstration",
                 "irrigation_method": "drip",
                 "scenario_origin": "synthetic_demonstration",
-                "salinity": {"ecw_ds_m": 2.5},
+                "salinity": {"kind": "ecw", "value_ds_m": 2.5, "origin": "synthetic_demonstration"},
             },
         },
         timeout=timeout,
@@ -369,26 +398,91 @@ def run_browser_smoke(base_url: str, shots_dir: Path | None = None) -> list[dict
             results,
         )
 
-        # Navigate all 6 views
+        # Navigate all 6 views, verify scenario updates, historical sim, safe Markdown, report download, Arabic RTL & offline banner
         visited = []
+        md_ok = False
+        report_dl_ok = False
+        hist_ui_ok = False
         for tab in ("home", "my_farm", "simulation", "assistant", "reports", "analytics"):
             page.locator(f"#desktop-nav button[data-page='{tab}']").click()
             time.sleep(0.4)
             visited.append(tab)
             if tab == "simulation":
                 page.wait_for_selector("#btn-run-hist-sim", timeout=15000)
+                t_ui0 = time.perf_counter()
                 page.click("#btn-run-hist-sim")
-                page.wait_for_selector("#hist-sim-results table", timeout=30000)
+                try:
+                    page.wait_for_selector("#hist-sim-results table", timeout=35000)
+                    hist_ui_ok = True
+                except Exception:
+                    hist_ui_ok = False
+                hist_ui_dt = time.perf_counter() - t_ui0
+                _check(
+                    "browser_historical_simulation_ui",
+                    hist_ui_ok,
+                    f"rendered_table={hist_ui_ok} in {hist_ui_dt:.2f}s",
+                    results,
+                )
                 if shots_dir:
                     page.screenshot(path=str(shots_dir / "staging_desktop_simulation_en.png"))
             elif tab == "assistant":
                 page.fill("#chat-input", "How much water do my date palms need today?")
                 page.click("#chat-form button[type='submit']")
                 page.wait_for_selector(".chat-bubble.assistant", timeout=25000)
+                bubble_html = page.inner_html(".chat-bubble.assistant")
+                bubble_txt = page.inner_text(".chat-bubble.assistant")
+                md_ok = ("<strong>" in bubble_html) and ("**" not in bubble_txt) and ("<script" not in bubble_html.lower())
+                _check(
+                    "browser_assistant_safe_markdown",
+                    md_ok,
+                    f"has_strong={'<strong>' in bubble_html}, raw_asterisks={'**' in bubble_txt}",
+                    results,
+                )
                 if shots_dir:
                     page.screenshot(path=str(shots_dir / "staging_desktop_assistant_en.png"))
             elif tab == "reports":
                 page.wait_for_selector("[data-dl='farmer:html']", timeout=10000)
+                with page.expect_download(timeout=20000) as dl_info:
+                    page.click("[data-dl='farmer:html']")
+                dl = dl_info.value
+                report_dl_ok = bool(dl.suggested_filename and dl.suggested_filename.endswith(".html"))
+                _check(
+                    "browser_report_download",
+                    report_dl_ok,
+                    f"filename={dl.suggested_filename}",
+                    results,
+                )
+
+        # Scenario switch & Arabic RTL + zero mixed-language check
+        page.locator("#desktop-nav button[data-page='home']").click()
+        page.select_option("#global-source-select", "demo:excess")
+        page.wait_for_function("() => document.body.innerText.includes('12,000')", timeout=15000)
+        page.click(".topbar-controls button[data-lang-btn='ar']")
+        page.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=10000)
+        rtl_txt = page.inner_text("#view-root")
+        ar_ok = ("مزرعتي" in page.inner_text("#page-title")) and ("الاحتياج المائي" in rtl_txt or "جارٍ حساب" in rtl_txt)
+        _check(
+            "browser_scenario_update_and_arabic_rtl",
+            ar_ok,
+            f"dir={page.evaluate('() => document.documentElement.dir')}, title={page.inner_text('#page-title')}",
+            results,
+        )
+        if shots_dir:
+            page.screenshot(path=str(shots_dir / "staging_desktop_home_ar.png"))
+
+        # Offline banner distinction check
+        ctx.set_offline(True)
+        page.evaluate("() => window.dispatchEvent(new Event('offline'))")
+        page.wait_for_selector("#offline-banner:not([hidden])", timeout=5000)
+        offline_ok = page.is_visible("#offline-banner")
+        ctx.set_offline(False)
+        page.evaluate("() => window.dispatchEvent(new Event('online'))")
+        _check(
+            "browser_offline_banner_distinction",
+            offline_ok,
+            f"offline_banner_visible={offline_ok}",
+            results,
+        )
 
         _check(
             "browser_all_six_views_and_interactions",

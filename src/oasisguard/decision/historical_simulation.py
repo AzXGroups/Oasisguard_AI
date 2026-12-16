@@ -20,30 +20,27 @@ Scientific safeguards:
 
 from __future__ import annotations
 
+import copy
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import numpy as np
+
 from ..agronomy.et0_fallback import hargreaves_et0
-from ..agronomy.leaching import steady_state_ece
+from ..agronomy.leaching import invert_steady_state_ece, leaching_requirement, steady_state_ece
 from ..config import load_thresholds
 from ..models import IrrigationMethod
 from ..virtual_farm import compute_root_zone_layer_profile
-from .frontier import evaluate_tradeoff_frontier
-from .scenarios import (
-    assess_baseline_schedule,
-    build_candidates,
-    compare_scenarios,
-    select_recommendations,
-)
 from .uncertainty import (
     ASSUMED_PROBABILITY_DISCLAIMER,
     GUARDRAIL_PRESERVATION_NOTE,
     UncertaintyConfig,
-    run_monte_carlo_uncertainty,
+    evaluate_historical_day_mc_fast,
 )
 
 DEFAULT_ARCHIVE_PATH = (
@@ -210,9 +207,28 @@ def run_historical_simulation(
     if cfg.baseline_daily_liters < 0 or cfg.ecw_ds_m < 0:
         raise ValueError("Baseline irrigation volume and ECw must be non-negative.")
 
-    archive = load_historical_weather_archive(archive_path)
+    target = Path(archive_path).resolve() if archive_path is not None else DEFAULT_ARCHIVE_PATH.resolve()
+    if not target.exists():
+        raise FileNotFoundError(f"Historical weather archive not found: {target}")
+    stat = target.stat()
+    cached = _run_historical_simulation_cached(cfg, str(target), stat.st_mtime_ns, stat.st_size)
+    return copy.deepcopy(cached)
+
+
+@lru_cache(maxsize=64)
+def _run_historical_simulation_cached(
+    cfg: HistoricalSimulationConfig,
+    archive_path_str: str,
+    _mtime_ns: int,
+    _size_bytes: int,
+) -> Dict[str, Any]:
+    """Bounded deterministic cache for historical multi-policy simulation."""
+    archive = load_historical_weather_archive(Path(archive_path_str))
     thresholds = load_thresholds()
     ece_t = float(thresholds["ece_t"].value)
+    ece_max = float(thresholds["ece_max"].value)
+    min_lf = float(thresholds["min_operational_lf"].value) if "min_operational_lf" in thresholds else 0.01
+    max_lf = float(thresholds["max_operational_lf"].value) if "max_operational_lf" in thresholds else 0.45
     method = (
         cfg.irrigation_method
         if isinstance(cfg.irrigation_method, IrrigationMethod)
@@ -230,6 +246,28 @@ def run_historical_simulation(
         min_satisfaction_fraction=cfg.min_satisfaction_fraction,
         max_water_failure_fraction=cfg.max_water_failure_fraction,
     )
+
+    # Precompute ECw-only constants ONCE across the year (exact match to build_candidates & evaluate_tradeoff_frontier)
+    try:
+        method_lr: Optional[float] = float(leaching_requirement(cfg.ecw_ds_m, method, thresholds))
+    except ValueError:
+        method_lr = None
+
+    target_lf: Optional[float] = None
+    if method_lr is not None:
+        inv = invert_steady_state_ece(
+            ecw=cfg.ecw_ds_m,
+            target_ece=ece_t,
+            min_lf=min_lf,
+            max_lf=max_lf,
+            min_required_lr=method_lr,
+            strict_below=True,
+        )
+        if inv.get("feasible") and inv.get("lf_required") is not None:
+            target_lf = float(inv["lf_required"])
+
+    frontier_lfs = [float(x) for x in np.linspace(0.05, max_lf, 20)]
+    frontier_specs = [(f"Frontier (LF={lf * 100:.0f}%)", 1.0 - lf) for lf in frontier_lfs]
 
     days = archive["days"]
     evaluated_days = 0
@@ -352,68 +390,31 @@ def run_historical_simulation(
         if s1_sal_fail:
             b1["salinity_exceedance_days"] += 1
 
-        # --- Policy 3: Uncertainty-Aware Robust Alternative (Phase B exact model) ---
-        fp = {
-            "area_m2": cfg.area_m2,
-            "tree_count": cfg.tree_count,
-            "net_demand_l": net_demand_l,
-            "irrigation_efficiency": cfg.efficiency_percent,
-            "efficiency_percent": cfg.efficiency_percent,
-            "baseline_daily_liters": s0_vol,
-            "irrigation_method": method,
-        }
-        cands = build_candidates(
-            fp,
-            et0_mm,
-            cfg.kc,
-            cfg.effective_rain_mm_per_day,
-            cfg.efficiency_percent,
-            cfg.ecw_ds_m,
-            thresholds,
-        )
-        s0_cand = next(c for c in cands if c.schedule_id == "S0")
-        base_a = assess_baseline_schedule(s0_cand, fp, [], cfg.ecw_ds_m, thresholds)
-        comps = [compare_scenarios(s0_cand, c, fp, [], cfg.ecw_ds_m, thresholds) for c in cands if c.schedule_id != "S0"]
-        frontier = (
-            evaluate_tradeoff_frontier(
-                cfg.ecw_ds_m,
-                net_demand_l,
-                cfg.efficiency_percent,
-                cfg.area_m2,
-                fp,
-                [],
-                thresholds,
-                baseline_liters=s0_vol,
-                baseline_ece_ss=base_a["risk"].get("ece_projected_ds_m"),
-            )
-            if net_demand_l > 0.0
-            else []
-        )
-        sel = select_recommendations(
-            comps,
-            frontier,
-            base_a,
-            net_demand_l,
-            cfg.efficiency_percent,
-            cfg.ecw_ds_m,
-            scenario_origin=cfg.farm_parameters_origin,
-            has_recent_ece=cfg.has_recent_lab_ece,
-            drainage_evidence_confirmed=cfg.drainage_evidence_confirmed,
-        )
-        fixed_mc = [
-            {"option_id": c.schedule_id, "source": "candidate", "daily_liters": c.daily_liters}
-            for c in cands
-            if c.daily_liters > 0
-        ]
-        for pt in frontier:
-            fixed_mc.append(
-                {
-                    "option_id": pt["option_id"],
-                    "source": "frontier",
-                    "daily_liters": pt["daily_liters"],
-                }
-            )
-        mc_res = run_monte_carlo_uncertainty(
+        # --- Policy 3: Uncertainty-Aware Robust Alternative (exact Phase B vectorized model) ---
+        fixed_mc: List[Dict[str, Any]] = []
+        if s0_vol > 0.0:
+            fixed_mc.append({"option_id": "S0", "source": "candidate", "daily_liters": s0_vol})
+        if s1_vol > 0.0:
+            fixed_mc.append({"option_id": "S1", "source": "candidate", "daily_liters": s1_vol})
+        if net_demand_l > 0.0:
+            if method_lr is not None:
+                vol_s2 = float((net_mm / (eff_frac * (1.0 - method_lr))) * cfg.area_m2)
+                if vol_s2 > 0.0:
+                    fixed_mc.append({"option_id": "S2", "source": "candidate", "daily_liters": vol_s2})
+            if target_lf is not None:
+                vol_target = float(net_demand_l / (eff_frac * (1.0 - target_lf)))
+                if vol_target > 0.0:
+                    fixed_mc.append({"option_id": "S2_target", "source": "candidate", "daily_liters": vol_target})
+            for opt_id, one_minus_lf in frontier_specs:
+                fixed_mc.append(
+                    {
+                        "option_id": opt_id,
+                        "source": "frontier",
+                        "daily_liters": float(net_demand_l / (eff_frac * one_minus_lf)),
+                    }
+                )
+
+        mc_fast = evaluate_historical_day_mc_fast(
             ecw=cfg.ecw_ds_m,
             et0_mm=et0_mm,
             kc=cfg.kc,
@@ -421,18 +422,15 @@ def run_historical_simulation(
             efficiency=cfg.efficiency_percent,
             area_m2=cfg.area_m2,
             method=method,
-            thresholds=thresholds,
+            ece_t=ece_t,
+            ece_max=ece_max,
             fixed_candidates=fixed_mc,
-            deterministic_selection=sel,
-            baseline_assessment=base_a,
-            tree_count=cfg.tree_count,
-            baseline_liters=s0_vol,
             config=mc_cfg,
+            need_rob_quantiles=cfg.include_daily_timeline,
         )
-        rob = mc_res.get("min_water_robust_alternative")
-        mc_by_id = {c["option_id"]: c for c in (mc_res.get("candidates") or [])}
-        s0_mc = mc_by_id.get("S0")
-        s1_mc = mc_by_id.get("S1")
+        rob = mc_fast["min_water_robust"]
+        s0_mc = mc_fast["s0"]
+        s1_mc = mc_fast["s1"]
 
         if s0_mc is not None:
             s0_mc_sat.append(float(s0_mc["constraint_satisfaction_fraction"]))

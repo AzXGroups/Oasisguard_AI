@@ -1,6 +1,7 @@
 """OasisGuard HTTP API."""
 
 from collections import deque
+from functools import partial
 import hashlib
 import hmac
 import re
@@ -8,6 +9,7 @@ import secrets
 import time
 from typing import Literal
 from urllib.parse import urlparse
+import anyio
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse, Response
@@ -778,7 +780,7 @@ def create_app() -> FastAPI:
         }
 
     @app.post("/api/v1/historical/simulate", tags=["historical"])
-    def historical_simulate(payload: HistoricalSimulationRequest) -> dict:
+    async def historical_simulate(payload: HistoricalSimulationRequest) -> dict:
         """Compare fixed baseline, crop-only, and uncertainty-aware policies across verified Al Dhafra historical weather."""
         cfg = HistoricalSimulationConfig(
             area_m2=payload.area_m2,
@@ -800,7 +802,7 @@ def create_app() -> FastAPI:
             include_visual_farm_frames=payload.include_visual_farm_frames,
         )
         try:
-            return run_historical_simulation(config=cfg)
+            return await anyio.to_thread.run_sync(partial(run_historical_simulation, config=cfg))
         except (FileNotFoundError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 

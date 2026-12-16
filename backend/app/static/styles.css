@@ -1078,6 +1078,40 @@ table.og-table th {
   padding: 7px 11px;
 }
 
+.chat-md p {
+  margin: 0 0 8px;
+}
+.chat-md p:last-child {
+  margin-bottom: 0;
+}
+.chat-md-h {
+  margin: 8px 0 4px;
+  font-size: 0.94rem;
+  color: var(--forest);
+}
+.chat-list {
+  margin: 4px 0 8px;
+  padding-inline-start: 20px;
+}
+.chat-list li {
+  margin-bottom: 3px;
+}
+.chat-quote {
+  margin: 8px 0 4px;
+  padding: 6px 10px;
+  border-inline-start: 3px solid var(--forest);
+  background: #f1f6f0;
+  border-radius: 6px;
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+.chat-md code {
+  background: #edf3eb;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.85em;
+}
+
 @media (display-mode: standalone) {
   body {
     overscroll-behavior-y: contain;

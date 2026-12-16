@@ -152,11 +152,16 @@ def _vectorized_steady_state_ece(ecw: np.ndarray, lf: np.ndarray) -> np.ndarray:
       - lf <= 1e-9 and ecw > 0 -> +inf (zero drainage with saline water)
       - lf <= 1e-9 and ecw == 0 -> 0.0
     """
-    u = np.array([0.0, 0.4, 0.7, 0.9, 1.0], dtype=np.float64).reshape(1, 1, 5)
     valid_lf = lf > 1e-9
-    lf_safe = np.where(valid_lf, lf, 1.0)[..., np.newaxis]
-    ratios = 1.0 / (1.0 - u * (1.0 - lf_safe))
-    x_factor = np.mean(ratios, axis=-1) / 2.0
+    lf_safe = np.where(valid_lf, lf, 1.0)
+    one_m = 1.0 - lf_safe
+    x_factor = (
+        1.0
+        + 1.0 / (1.0 - 0.4 * one_m)
+        + 1.0 / (1.0 - 0.7 * one_m)
+        + 1.0 / (1.0 - 0.9 * one_m)
+        + 1.0 / lf_safe
+    ) * 0.1
     return np.where(
         valid_lf,
         ecw * x_factor,
@@ -340,17 +345,24 @@ def run_monte_carlo_uncertainty(
 
     satisfies_all = (~water_fail) & (~sal_exceed_target) & (~lr_shortfall)
 
+    sat_fracs = np.mean(satisfies_all, axis=1)
+    wf_fracs = np.mean(water_fail, axis=1)
+    sal_fracs = np.mean(sal_exceed_target, axis=1)
+    sal90_fracs = np.mean(sal_exceed_90, axis=1)
+    lr_fail_fracs = np.mean(lr_shortfall, axis=1)
+    finite_ece_fracs = np.mean(np.isfinite(ece_ss), axis=1)
+
     evaluated_rows: List[Dict[str, Any]] = []
     baseline_p50_ece: Optional[float] = None
 
     for idx, cand in enumerate(fixed_candidates):
         vol = float(vols[idx, 0])
-        sat_frac = float(np.mean(satisfies_all[idx]))
-        wf_frac = float(np.mean(water_fail[idx]))
-        sal_frac = float(np.mean(sal_exceed_target[idx]))
-        sal90_frac = float(np.mean(sal_exceed_90[idx]))
-        lr_fail_frac = float(np.mean(lr_shortfall[idx]))
-        finite_ece_frac = float(np.mean(np.isfinite(ece_ss[idx])))
+        sat_frac = float(sat_fracs[idx])
+        wf_frac = float(wf_fracs[idx])
+        sal_frac = float(sal_fracs[idx])
+        sal90_frac = float(sal90_fracs[idx])
+        lr_fail_frac = float(lr_fail_fracs[idx])
+        finite_ece_frac = float(finite_ece_fracs[idx])
 
         ece_q = _full_sample_ece_quantiles(ece_ss[idx])
         ece_p05, ece_p50, ece_p95 = ece_q["p05"], ece_q["p50"], ece_q["p95"]
@@ -471,3 +483,120 @@ def run_monte_carlo_uncertainty(
         "probability_disclaimer": ASSUMED_PROBABILITY_DISCLAIMER,
         "guardrail_note": GUARDRAIL_PRESERVATION_NOTE,
     }
+
+
+def evaluate_historical_day_mc_fast(
+    *,
+    ecw: float,
+    et0_mm: float,
+    kc: float,
+    effective_rain_mm: float,
+    efficiency: float,
+    area_m2: float,
+    method: IrrigationMethod,
+    ece_t: float,
+    ece_max: float,
+    fixed_candidates: Sequence[Dict[str, Any]],
+    config: UncertaintyConfig,
+    need_rob_quantiles: bool = False,
+) -> Dict[str, Any]:
+    """
+    Exact vectorized Monte Carlo evaluation for a single historical day.
+
+    Uses the EXACT same `sample_uncertainty_conditions`, vectorized FAO-29 formulas,
+    rounding, and tie-breaking rules as `run_monte_carlo_uncertainty`, while avoiding
+    unused per-candidate quantile sorts (23/24 candidates) and dictionary allocations.
+    """
+    if ecw is None or area_m2 <= 0 or (et0_mm * kc - effective_rain_mm) <= 0 or not fixed_candidates:
+        return {"s0": None, "s1": None, "min_water_robust": None}
+
+    samples = sample_uncertainty_conditions(ecw, et0_mm, kc, efficiency, config)
+    ecw_s = samples["ecw"][np.newaxis, :]
+    et0_s = samples["et0"][np.newaxis, :]
+    kc_s = samples["kc"][np.newaxis, :]
+    eff_s = samples["efficiency"][np.newaxis, :]
+
+    net_demand_l = np.maximum(0.0, et0_s * kc_s - max(0.0, float(effective_rain_mm))) * float(area_m2)
+    lr_s = _vectorized_leaching_requirement(ecw_s, method, ece_t, ece_max)
+
+    vols = np.array([max(0.0, float(c["daily_liters"])) for c in fixed_candidates], dtype=np.float64)[:, np.newaxis]
+    infiltrated_l = vols * (eff_s / 100.0)
+
+    pos_demand = net_demand_l > 0.0
+    water_fail = pos_demand & ((infiltrated_l + 1e-9) < net_demand_l)
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        raw_lf = np.where((infiltrated_l > 0.0) & pos_demand, (infiltrated_l - net_demand_l) / infiltrated_l, 0.0)
+    lf = np.where(raw_lf > 1e-9, raw_lf, 0.0)
+
+    ece_ss = _vectorized_steady_state_ece(ecw_s, lf)
+
+    target_ece = float(config.target_ece_ds_m if config.target_ece_ds_m is not None else ece_t)
+    sal_exceed_target = pos_demand & ((~np.isfinite(ece_ss)) | (ece_ss >= target_ece))
+    lr_shortfall = pos_demand & ((~np.isfinite(lr_s)) | ((lf + 1e-9) < lr_s))
+    satisfies_all = (~water_fail) & (~sal_exceed_target) & (~lr_shortfall)
+
+    sat_fracs = np.mean(satisfies_all, axis=1)
+    wf_fracs = np.mean(water_fail, axis=1)
+    sal_fracs = np.mean(sal_exceed_target, axis=1)
+
+    s0_out = None
+    s1_out = None
+    best_rob_idx: Optional[int] = None
+    best_rob_key: Optional[tuple[float, int]] = None
+
+    min_sat = config.min_satisfaction_fraction - 1e-12
+    max_wf = config.max_water_failure_fraction + 1e-12
+
+    for idx, cand in enumerate(fixed_candidates):
+        opt_id = str(cand["option_id"])
+        vol = float(vols[idx, 0])
+        sat_f = float(sat_fracs[idx])
+        wf_f = float(wf_fracs[idx])
+        sal_f = float(sal_fracs[idx])
+        meets = (vol > 0.0) and (sat_f >= min_sat) and (wf_f <= max_wf)
+
+        if opt_id == "S0":
+            s0_out = {
+                "constraint_satisfaction_fraction": round(sat_f, 4),
+                "water_demand_failure_fraction": round(wf_f, 4),
+                "salinity_exceedance_fraction": round(sal_f, 4),
+                "meets_modeled_constraints": meets,
+            }
+        elif opt_id == "S1":
+            s1_out = {
+                "constraint_satisfaction_fraction": round(sat_f, 4),
+                "water_demand_failure_fraction": round(wf_f, 4),
+                "salinity_exceedance_fraction": round(sal_f, 4),
+                "meets_modeled_constraints": meets,
+            }
+
+        if meets and opt_id != "S0":
+            src_rank = 0 if str(cand.get("source", "candidate")) == "candidate" else 1
+            key = (round(vol, 4), src_rank)
+            if best_rob_key is None or key < best_rob_key:
+                best_rob_key = key
+                best_rob_idx = idx
+
+    rob_out = None
+    if best_rob_idx is not None:
+        cand = fixed_candidates[best_rob_idx]
+        ece_p50 = None
+        ece_p95 = None
+        if need_rob_quantiles:
+            ece_q = _full_sample_ece_quantiles(ece_ss[best_rob_idx])
+            ece_p50 = round(ece_q["p50"], 3) if ece_q["p50"] is not None else None
+            ece_p95 = round(ece_q["p95"], 3) if ece_q["p95"] is not None else None
+        rob_out = {
+            "option_id": str(cand["option_id"]),
+            "source": str(cand.get("source", "candidate")),
+            "daily_liters": float(vols[best_rob_idx, 0]),
+            "constraint_satisfaction_fraction": round(float(sat_fracs[best_rob_idx]), 4),
+            "water_demand_failure_fraction": round(float(wf_fracs[best_rob_idx]), 4),
+            "salinity_exceedance_fraction": round(float(sal_fracs[best_rob_idx]), 4),
+            "ece_ss_p50_ds_m": ece_p50,
+            "ece_ss_p95_ds_m": ece_p95,
+            "meets_modeled_constraints": True,
+        }
+
+    return {"s0": s0_out, "s1": s1_out, "min_water_robust": rob_out}
