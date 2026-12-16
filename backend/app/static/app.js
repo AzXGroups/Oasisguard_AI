@@ -709,16 +709,19 @@
         body: JSON.stringify(payload),
         signal: abortCtrl ? abortCtrl.signal : undefined,
       };
+      const needVf = state.page === "simulation";
       const [analysisRes, vfRes] = await Promise.all([
         apiJson("/analyze", reqOpts),
-        apiJson(
-          `/virtual-farm/state?alternative_mode=${encodeURIComponent(state.simAltMode)}&lang=${reqLang}&farm_name=${encodeURIComponent(activeFarmName())}`,
-          reqOpts
-        ),
+        needVf
+          ? apiJson(
+              `/virtual-farm/state?alternative_mode=${encodeURIComponent(state.simAltMode)}&lang=${reqLang}&farm_name=${encodeURIComponent(activeFarmName())}`,
+              reqOpts
+            )
+          : Promise.resolve(null),
       ]);
       if (reqId !== state.analysisSeq || reqLang !== state.lang) return;
       state.analysis = analysisRes;
-      state.vfState = vfRes;
+      if (needVf) state.vfState = vfRes;
       updateStatusStrip();
       renderActiveView();
     } catch (err) {
@@ -2626,17 +2629,19 @@
       state.copilotStatus = cpStatus;
       state.forecastStatus = fcStatus;
       state.iotContract = iotContract;
-      // P0 #2: Establish server-signed HttpOnly public-demo session cookie + CSRF token (never exposes internal secrets)
-      if (meta && meta.public_demo_mode) {
-        await ensureDemoSession();
-      }
+      // P0 #2: Establish server-signed HttpOnly public-demo session cookie + CSRF token in parallel with initial read-only analysis
+      const sessionAndFarms = (async () => {
+        if (meta && meta.public_demo_mode) {
+          await ensureDemoSession();
+        }
+        await loadFarms();
+      })();
       state.apiConnectedVersion = health.version;
       state.apiOffline = false;
       updateApiStatusDot();
       const fMeta = document.getElementById("footer-meta");
       if (fMeta) fMeta.textContent = `FastAPI v${health.version} · SQLite`;
-      await loadFarms();
-      await refreshAnalysis();
+      await Promise.all([refreshAnalysis(), sessionAndFarms]);
     } catch (err) {
       state.apiConnectedVersion = null;
       state.apiOffline = true;

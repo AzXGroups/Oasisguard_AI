@@ -7,7 +7,7 @@
 - **Isolated Staging URL**: `https://oasisguard-ai-staging.onrender.com` (Linux Docker Free-tier; production `oasisguard-ai-demo` untouched)
 - **Host Environment**: Windows (`win32`), Python `3.14.5`, Pytest `9.1.1`, Playwright `1.57.0`
 - **Browser Engines Audited**: Chromium `143.0.7499.4`, Firefox `144.0.2`, WebKit `26.0`
-- **Resolutions Audited**: Mobile (`390×844`), Tablet (`768×1024`), Laptop (`1366×768`), Desktop (`1440×900`), Full HD (`1920×1080`), QHD (`2560×1440`), Ultrawide (`3440×1440`), 4K (`3840×2160`), and 5K (`5120×2880`), plus `100%`, `125%`, `150%`, and `200%` display scaling / browser zoom — in both **English (LTR)** and **Arabic (RTL)**
+- **Resolutions Audited**: Mobile (`390×844`), Tablet (`768×1024`), High-Res Android Tablet (`2560×1600 @ 2x → 1280×800 / 800×1280` + split-screen), iPad Air (`2360×1640 @ 2x → 1180×820 / 820×1180` + split/Slide Over), 11-inch iPad Pro (`2420×1668 @ 2x → 1210×834 / 834×1210` + split/Slide Over), 13-inch iPad Pro (`2752×2064 @ 2x → 1376×1032 / 1032×1376` + 2/3, 50/50, 1/3 split), Laptop (`1366×768`), Desktop (`1440×900`), Full HD (`1920×1080`), QHD (`2560×1440`), Ultrawide (`3440×1440`), 4K (`3840×2160`), and 5K (`5120×2880`), plus `100%`, `125%`, `150%`, and `200%` display scaling / browser zoom — in both **English (LTR)** and **Arabic (RTL)**
 - **Execution Mode**: **Headless Browser Viewport Emulation (`physical_device_tested = false`)** — NOT physical smartphone/tablet/5K-display hardware testing
 - **Workflow Standard**: [`docs/TDD_WORKFLOW.md`](docs/TDD_WORKFLOW.md)
 - **Staging Validation Report**: [`docs/STAGING_VALIDATION_REPORT.md`](docs/STAGING_VALIDATION_REPORT.md)
@@ -22,9 +22,9 @@
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
 | **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **148 / 148** | `0` failed, `0` skipped guardrails (all scientific, Monte Carlo, historical, security, Copilot, and Phase 7/8 checks preserved) |
-| **Cross-Browser Playwright + Mobile PWA + High-Resolution (4K/5K) Suite** | **PASSED** | **28 / 28** (`258.87s`) | 18 WCAG 2.1 AA / performance matrix cells + 3 interactive/503 recovery tests + 2 Android Chrome & iOS WebKit mobile PWA tests + 1 Phase 8 race-safety/Markdown/XSS test + 4 Phase 8.1 high-resolution (`390px..5120px`), zoom/DPR (`100%–200%`), and 3-engine EN/AR 6-page tests |
-| **Total Automated Release Gate** | **PASSED** | **176 / 176** | Executed via `python scripts/run_qa_audit.py` (`4m58s`, exit code `0`); all 172 prior tests preserved |
-| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 176 automated tests |
+| **Cross-Browser Playwright + Mobile PWA + High-Resolution (4K/5K + Tablets) Suite** | **PASSED** | **29 / 29** (`322.78s`) | 18 WCAG 2.1 AA / performance matrix cells + 3 interactive/503 recovery tests + 2 Android Chrome & iOS WebKit mobile PWA tests + 1 Phase 8 race-safety/Markdown/XSS test + 4 Phase 8.1 desktop/5K/zoom tests + 1 Phase 8.1 17-cell high-resolution tablet matrix (Android `2560×1600`, iPad Air, 11-inch & 13-inch iPad Pro across portrait, landscape, split-screen, touch `.tap()`, DPR `2.0`, safe areas & Arabic RTL) |
+| **Total Automated Release Gate** | **PASSED** | **177 / 177** | Executed via `python scripts/run_qa_audit.py` (`6m07s`, exit code `0`); all 176 prior tests preserved |
+| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 177 automated tests |
 | **Pending Verification Items** | **PENDING** | **3** | 1-click Render Manual Deploy of latest `dev/v0.8-phase-a` commit on `oasisguard-ai-staging` + live `smoke_staging.py`, physical handset & physical 5K display verification, and Al Dhafra field/sensor + external `v0.8` usability validation |
 
 ---
@@ -46,6 +46,19 @@ Measured via [`scripts/capture_hires_matrix.py`](scripts/capture_hires_matrix.py
 
 - **Zoom & Display Scaling (`100%`, `125%`, `150%`, `200%`)**: Verified on both `5120×2880` (`dpr = 1.0, 1.25, 1.5, 2.0`) and `1920×1080` (`dpr = 1.0, 1.25, 1.5, 2.0`) with `0px` horizontal overflow and zero clipped headers.
 - **Before & After Screenshots**: Saved under [`docs/screenshots/v08_hires_scaling/before/`](docs/screenshots/v08_hires_scaling/before/) (8 PNGs) and [`docs/screenshots/v08_hires_scaling/after/`](docs/screenshots/v08_hires_scaling/after/) (11 PNGs, including 5K EN Home, 5K AR RTL Home, 5K Simulation, and 5K Advanced Analytics).
+
+### High-Resolution Tablet Orientation, Split-Screen, Touch & DPR Matrix (17/17 Cells PASSED)
+
+Verified via [`tests/e2e/test_phase81_tablet_matrix.py`](tests/e2e/test_phase81_tablet_matrix.py) using actual OS CSS logical viewports (`device_scale_factor = 2.0`, `has_touch = True`, real `.tap()` navigation, `2x` Retina canvas buffer check, `env(safe-area-inset-*)` rules, and Arabic RTL):
+
+| Tablet Device (Physical @ DPR) | Engine | Modes & Actual CSS Viewports Tested | Nav Mode / Min Touch Height | Overflow / Overlap / Clip |
+| :--- | :---: | :--- | :---: | :---: |
+| **Android Tablet** (`2560×1600` @ `2x`) | Chromium | Landscape `1280×800` (EN + AR), Portrait `800×1280`, 50/50 Split `640×800`, 1/3 Split `427×800` | Sidebar `48px` / Bottom `54px` | `0px` / None / None |
+| **iPad Air** (`2360×1640` @ `2x`) | WebKit | Landscape `1180×820`, Portrait `820×1180`, 50/50 Split `590×820`, Slide Over `375×820` | Sidebar `48px` / Bottom `54px` | `0px` / None / None |
+| **11-inch iPad Pro** (`2420×1668` @ `2x`) | WebKit | Landscape `1210×834`, Portrait `834×1210`, 50/50 Split `605×834`, Slide Over `375×834` | Sidebar `48px` / Bottom `54px` | `0px` / None / None |
+| **13-inch iPad Pro** (`2752×2064` @ `2x`) | WebKit | Landscape `1376×1032` (EN + AR), Portrait `1032×1376`, 2/3 Split `917×1032`, 50/50 Split `688×1032`, 1/3 Split `458×1032` | Sidebar `48px` / Bottom `54px` | `0px` / None / None |
+
+Tablet screenshots & measured metrics: [`docs/screenshots/v08_hires_scaling/tablets/`](docs/screenshots/v08_hires_scaling/tablets/).
 
 ---
 
@@ -87,7 +100,7 @@ python -m pytest -v tests backend/tests
 
 ---
 
-## 3. Passed Tests — Cross-Browser Playwright, Accessibility, Performance, Mobile PWA & High-Res Matrix (`28 passed`, `0 failed`)
+## 3. Passed Tests — Cross-Browser Playwright, Accessibility, Performance, Mobile PWA & High-Res Matrix (`29 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -143,7 +156,7 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`176/176` passing).
+- **Current Automated Failures**: **`0`** (`177/177` passing).
 - **Documented Version-Sync Expectation Update**: `backend/tests/test_v071_cloud_security.py:85` updated from `version == "0.7.1"` to `version == "0.8.0"` per P2 #10 version synchronization across all health/meta/report/UI surfaces.
 
 ---
