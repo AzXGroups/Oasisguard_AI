@@ -154,7 +154,16 @@
       next_check_title: "Most helpful next check",
       voice_listen: "Listen to today's summary",
       voice_stop: "Stop audio",
-      voice_unavail: "Voice playback unavailable in this browser.",
+      voice_unavail: "Voice playback unavailable in this browser — read or type normally.",
+      voice_mic_denied: "Microphone permission denied — you can type your question directly below.",
+      voice_mic_unavail: "Voice input is unavailable in this browser — type your question directly below.",
+      voice_mic_nospeech: "No speech detected — try again or type your question below.",
+      voice_mic_network: "Voice recognition requires an internet connection — type your question below.",
+      offline_banner_msg:
+        "Offline mode: showing cached app interface and last loaded screening snapshot. Live weather, new farm saves, and AI Assistant require connectivity.",
+      badge_offline_cached: "CACHED SNAPSHOT (OFFLINE)",
+      timeout_err_msg: "Request timed out on a slow connection — please tap Retry.",
+      pwa_installed_badge: "Running as Installed App (Standalone Mode)",
       why_diff_title: "Why do the daily water numbers differ?",
       why_review_low_title: "Why check with a specialist when salt risk looks low?",
       glossary_title: "Simple terms guide",
@@ -263,7 +272,16 @@
       next_check_title: "أهم فحص ميداني مقترح تالياً",
       voice_listen: "استمع لملخص اليوم",
       voice_stop: "إيقاف الصوت",
-      voice_unavail: "القراءة الصوتية غير مدعومة في هذا المتصفح.",
+      voice_unavail: "القراءة الصوتية غير مدعومة في هذا المتصفح — يمكنك القراءة أو الكتابة مباشرة.",
+      voice_mic_denied: "تم رفض إذن الميكروفون — يمكنك كتابة سؤالك مباشرة في الحقل أدناه.",
+      voice_mic_unavail: "الإدخال الصوتي غير مدعوم في هذا المتصفح — يمكنك الكتابة مباشرة أدناه.",
+      voice_mic_nospeech: "لم يتم التقاط صوت — حاول مجدداً أو اكتب سؤالك أدناه.",
+      voice_mic_network: "يتطلب التعرف الصوتي اتصالاً بالإنترنت — يمكنك الكتابة مباشرة أدناه.",
+      offline_banner_msg:
+        "وضع عدم الاتصال: يتم عرض واجهة التطبيق المخزنة مؤقتاً وآخر نتيجة فحص محمّلة؛ الطقس المباشر وحفظ المزارع والمساعد الذكي تتطلب اتصالاً بالإنترنت.",
+      badge_offline_cached: "لقطة مخزنة مؤقتاً (دون إنترنت)",
+      timeout_err_msg: "انتهت مهلة الاتصال بسبب بطء الشبكة — يرجى الضغط على إعادة المحاولة.",
+      pwa_installed_badge: "يعمل كتطبيق مثبّت (وضع مستقل)",
       why_diff_title: "ما الفرق بين أرقام احتياج المياه اليومية؟",
       why_review_low_title: "لماذا يُطلب رأي المختص حتى عندما تبدو الملوحة منخفضة؟",
       glossary_title: "دليل المصطلحات المبسّط",
@@ -335,6 +353,9 @@
     histSimBusy: false,
     histSimError: null,
     demoCsrfToken: null,
+    isOffline: typeof navigator !== "undefined" ? !navigator.onLine : false,
+    voiceNotice: "",
+    apiTimeoutMs: 15000,
     mcTargetPct: 85,
     mcSamples: 1000,
     chatAudience: "farmer",
@@ -382,18 +403,65 @@
     }
   }
 
+  function isStandaloneMode() {
+    return Boolean(
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+        window.navigator.standalone === true
+    );
+  }
+
+  function updateNetworkBanner() {
+    const el = document.getElementById("offline-banner");
+    const txt = document.getElementById("offline-text");
+    if (!el || !txt) return;
+    const offline = Boolean(state.isOffline || (typeof navigator !== "undefined" && navigator.onLine === false));
+    state.isOffline = offline;
+    if (offline) {
+      txt.textContent = tr("offline_banner_msg");
+      el.hidden = false;
+    } else {
+      el.hidden = true;
+    }
+    updateStatusStrip();
+  }
+
   async function apiFetch(path, options = {}, _retried = false) {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      state.isOffline = true;
+      updateNetworkBanner();
+      throw new Error(tr("offline_banner_msg"));
+    }
     const headers = Object.assign({}, options.headers || {});
     if (state.demoCsrfToken) {
       headers["X-OasisGuard-CSRF-Token"] = state.demoCsrfToken;
     } else if (!state.meta || !state.meta.public_demo_mode) {
       headers["X-OasisGuard-Session-Id"] = SESSION_ID;
     }
-    const resp = await fetch("/api/v1" + path, {
+    const timeoutMs = Number(options.timeoutMs || window.__OG_API_TIMEOUT_MS__ || state.apiTimeoutMs || 15000);
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const fetchOpts = {
       ...options,
       credentials: "same-origin",
       headers,
-    });
+      signal: controller ? controller.signal : undefined,
+    };
+    delete fetchOpts.timeoutMs;
+    let resp;
+    try {
+      resp = await fetch("/api/v1" + path, fetchOpts);
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error(tr("timeout_err_msg"));
+      }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        state.isOffline = true;
+        updateNetworkBanner();
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     if (resp.status === 401 && !_retried && state.meta && state.meta.public_demo_mode) {
       await ensureDemoSession();
       if (state.demoCsrfToken) {
@@ -407,6 +475,10 @@
         detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body.error || body);
       } catch (_) {}
       throw new Error(detail);
+    }
+    if (state.isOffline) {
+      state.isOffline = false;
+      updateNetworkBanner();
     }
     return resp;
   }
@@ -608,7 +680,9 @@
     const opt = state.analysis?.v04_optimization || {};
     const prov = state.weatherMeta?.provenance;
     let freshPill = `<span class="pill pill-sim">${esc(tr("badge_sim"))}</span>`;
-    if (prov === "open_meteo_api") {
+    if (state.isOffline) {
+      freshPill = `<span class="pill pill-cached">● ${esc(tr("badge_offline_cached"))}</span>`;
+    } else if (prov === "open_meteo_api") {
       freshPill = `<span class="pill pill-live">● ${esc(tr("badge_live"))}</span>`;
     } else if (prov === "open_meteo_cache") {
       freshPill = `<span class="pill pill-cached">● ${esc(tr("badge_cached"))}</span>`;
@@ -679,7 +753,7 @@
     } else {
       renderActiveView();
     }
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "auto" });
   }
 
   /* ===================== VIEW 1: HOME (Matches Uploaded Reference) ===================== */
@@ -1801,8 +1875,17 @@
               state.chatMessages.length
                 ? state.chatMessages
                     .map(
-                      (m) =>
-                        `<div class="chat-bubble ${esc(m.role)}">${esc(m.content)}</div>`
+                      (m, idx) =>
+                        `<div class="chat-bubble ${esc(m.role)}">
+                          <div>${esc(m.content)}</div>
+                          ${
+                            m.role === "assistant"
+                              ? `<div style="margin-top:8px;display:flex;gap:6px;">
+                                   <button type="button" class="btn btn-soft" data-speak-msg="${idx}" style="min-height:36px;padding:4px 10px;font-size:0.78rem;">🔊 ${isAr ? "استمع" : "Listen"}</button>
+                                 </div>`
+                              : ""
+                          }
+                        </div>`
                     )
                     .join("")
                 : `<p class="muted">${isAr ? "ابدأ بطرح سؤال عن ري النخيل أو الملوحة أو بدائل الترشيد لمزرعتك النشطة." : "Ask a question about today's palm water demand, salt risk, or irrigation options for your active farm."}</p>`
@@ -1816,6 +1899,7 @@
             </button>
             <button type="submit" class="btn btn-primary" style="min-height:42px;padding:6px 16px;" ${state.chatBusy ? "disabled" : ""}>${state.chatBusy ? "…" : esc(tr("ai_send"))}</button>
           </form>
+          <p class="voice-status-note" id="chat-voice-status" ${state.voiceNotice ? "" : "hidden"} role="status" aria-live="polite">${esc(state.voiceNotice)}</p>
         </div>
       </div>
     `;
@@ -1825,12 +1909,33 @@
     };
     document.getElementById("btn-ai-clear").onclick = () => {
       state.chatMessages = [];
+      state.voiceNotice = "";
       renderActiveView();
     };
     root.querySelectorAll("[data-quick-q]").forEach((btn) => {
       btn.onclick = () => sendChatQuestion(btn.getAttribute("data-quick-q"));
     });
-    wireVoiceDictation(document.getElementById("chat-mic-btn"), document.getElementById("chat-input"));
+    const voiceStatusEl = document.getElementById("chat-voice-status");
+    root.querySelectorAll("[data-speak-msg]").forEach((btn) => {
+      btn.onclick = () => {
+        const msg = state.chatMessages[Number(btn.getAttribute("data-speak-msg"))];
+        if (!msg) return;
+        if (!("speechSynthesis" in window)) {
+          state.voiceNotice = tr("voice_unavail");
+          if (voiceStatusEl) {
+            voiceStatusEl.textContent = state.voiceNotice;
+            voiceStatusEl.hidden = false;
+          }
+          return;
+        }
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(msg.content);
+        u.lang = state.lang === "ar" ? "ar-AE" : "en-US";
+        u.rate = 0.96;
+        window.speechSynthesis.speak(u);
+      };
+    });
+    wireVoiceDictation(document.getElementById("chat-mic-btn"), document.getElementById("chat-input"), voiceStatusEl);
     document.getElementById("chat-form").onsubmit = (e) => {
       e.preventDefault();
       const q = document.getElementById("chat-input").value.trim();
@@ -1885,29 +1990,60 @@
     }
   }
 
-  function wireVoiceDictation(btn, inputEl) {
+  function wireVoiceDictation(btn, inputEl, statusEl) {
     if (!btn || !inputEl) return;
+    const showVoiceNote = (msg) => {
+      state.voiceNotice = msg;
+      if (statusEl) {
+        statusEl.textContent = msg;
+        statusEl.hidden = !msg;
+      }
+    };
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      btn.style.opacity = "0.45";
-      btn.title = tr("voice_unavail");
+      btn.style.opacity = "0.55";
+      btn.title = tr("voice_mic_unavail");
       btn.onclick = () => {
+        showVoiceNote(tr("voice_mic_unavail"));
         inputEl.focus();
       };
       return;
     }
     btn.onclick = () => {
-      const rec = new SR();
-      rec.lang = state.lang === "ar" ? "ar-AE" : "en-US";
-      rec.interimResults = false;
-      btn.classList.add("listening");
-      rec.onresult = (ev) => {
-        const transcript = ev.results?.[0]?.[0]?.transcript || "";
-        if (transcript) inputEl.value = transcript;
-      };
-      rec.onend = () => btn.classList.remove("listening");
-      rec.onerror = () => btn.classList.remove("listening");
-      rec.start();
+      showVoiceNote("");
+      try {
+        const rec = new SR();
+        rec.lang = state.lang === "ar" ? "ar-AE" : "en-US";
+        rec.interimResults = false;
+        btn.classList.add("listening");
+        rec.onresult = (ev) => {
+          const transcript = ev.results?.[0]?.[0]?.transcript || "";
+          if (transcript) {
+            inputEl.value = transcript;
+            inputEl.focus();
+          }
+        };
+        rec.onend = () => btn.classList.remove("listening");
+        rec.onerror = (ev) => {
+          btn.classList.remove("listening");
+          const code = (ev && ev.error) || "";
+          if (code === "not-allowed" || code === "service-not-allowed") {
+            showVoiceNote(tr("voice_mic_denied"));
+          } else if (code === "no-speech") {
+            showVoiceNote(tr("voice_mic_nospeech"));
+          } else if (code === "network") {
+            showVoiceNote(tr("voice_mic_network"));
+          } else {
+            showVoiceNote(tr("voice_mic_unavail"));
+          }
+          inputEl.focus();
+        };
+        rec.start();
+      } catch (_) {
+        btn.classList.remove("listening");
+        showVoiceNote(tr("voice_mic_unavail"));
+        inputEl.focus();
+      }
     };
   }
 
@@ -1930,11 +2066,51 @@
         </div>
 
         <div class="card">
-          <h3 class="section-title">📱 ${esc(tr("pwa_guide_title"))}</h3>
-          <p class="muted">${esc(tr("pwa_guide_body"))}</p>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <h3 class="section-title" style="margin:0;">📱 ${esc(tr("pwa_guide_title"))}</h3>
+            ${isStandaloneMode() ? `<span class="pill pill-live">✓ ${esc(tr("pwa_installed_badge"))}</span>` : ""}
+          </div>
+          <div class="form-grid" style="margin-top:10px;">
+            <div class="mini-metric">
+              <span>${isAr ? "أندرويد (Google Chrome)" : "Android (Google Chrome)"}</span>
+              <p class="muted" style="margin-top:6px;">${
+                isAr
+                  ? "1) افتح التطبيق عبر Chrome. 2) اضغط قائمة (⋮) ثم «تثبيت التطبيق / الإضافة إلى الشاشة الرئيسية». 3) أكّد التثبيت لفتحه بملء الشاشة."
+                  : "1) Open OasisGuard AI in Chrome over HTTPS. 2) Tap Menu (⋮) → Install app / Add to Home screen. 3) Confirm Install for standalone full-screen mode."
+              }</p>
+            </div>
+            <div class="mini-metric">
+              <span>${isAr ? "آيفون / آيباد (iOS Safari)" : "iPhone / iPad (iOS Safari)"}</span>
+              <p class="muted" style="margin-top:6px;">${
+                isAr
+                  ? "1) افتح التطبيق عبر Safari. 2) اضغط زر المشاركة (↑) أسفل الشاشة. 3) اختر «الإضافة إلى الشاشة الرئيسية» ثم «إضافة»."
+                  : "1) Open OasisGuard AI in Safari over HTTPS. 2) Tap Share (↑) at the bottom. 3) Tap Add to Home Screen → Add."
+              }</p>
+            </div>
+          </div>
+          ${
+            state.deferredInstallPrompt
+              ? `<div style="margin-top:12px;"><button type="button" class="btn btn-primary" id="btn-reports-install-pwa">📲 ${esc(tr("install_pwa_btn"))}</button></div>`
+              : ""
+          }
+          <p class="muted" style="margin-top:10px;">${
+            isAr
+              ? "ملاحظة العمل دون إنترنت: يتم تخزين واجهة التطبيق والأيقونات فقط مؤقتاً؛ لا تُخزن أي مفاتيح API أو بيانات سرية، وتتطلب الحسابات المباشرة اتصالاً بالخادم."
+              : "Offline note: only the static app shell and icons are cached locally; no API keys or credentials are ever cached, and live calculations require server connectivity."
+          }</p>
         </div>
       </div>
     `;
+
+    const repInstBtn = document.getElementById("btn-reports-install-pwa");
+    if (repInstBtn && state.deferredInstallPrompt) {
+      repInstBtn.onclick = async () => {
+        state.deferredInstallPrompt.prompt();
+        await state.deferredInstallPrompt.userChoice;
+        state.deferredInstallPrompt = null;
+        renderActiveView();
+      };
+    }
 
     root.querySelectorAll("[data-dl]").forEach((btn) => {
       btn.onclick = async () => {
@@ -2201,7 +2377,28 @@
   }
 
   async function bootstrap() {
+    // Honor PWA home-screen shortcut query param (?page=my_farm|simulation|assistant)
+    const initPage = new URLSearchParams(window.location.search).get("page");
+    if (initPage && ["home", "my_farm", "simulation", "assistant", "reports", "analytics"].includes(initPage)) {
+      state.page = initPage;
+    }
+
     applyLanguage();
+    updateNetworkBanner();
+
+    window.addEventListener("offline", () => {
+      state.isOffline = true;
+      updateNetworkBanner();
+    });
+    window.addEventListener("online", async () => {
+      state.isOffline = false;
+      updateNetworkBanner();
+      setError(null);
+      if (state.meta && state.meta.public_demo_mode) {
+        await ensureDemoSession();
+      }
+      refreshAnalysis();
+    });
 
     // Wire navigation
     document.querySelectorAll("[data-page]").forEach((btn) => {
@@ -2214,6 +2411,7 @@
         state.lang = btn.getAttribute("data-lang-btn") === "ar" ? "ar" : "en";
         state.chatMessages = [];
         applyLanguage();
+        updateNetworkBanner();
         refreshAnalysis();
       });
     });

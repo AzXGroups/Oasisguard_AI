@@ -229,7 +229,7 @@ span.ltr-num {
   display: none;
   background: var(--forest);
   color: #fff;
-  padding: 10px 14px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 10px calc(14px + env(safe-area-inset-left, 0px));
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -1049,9 +1049,40 @@ table.og-table th {
   color: #ffffff;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
   z-index: 60;
-  padding: 4px 4px env(safe-area-inset-bottom, 6px);
+  padding: 4px calc(4px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(4px + env(safe-area-inset-left, 0px));
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 2px;
+}
+
+.offline-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #78350f;
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.voice-status-note {
+  margin: 8px 0 0;
+  font-size: 0.83rem;
+  color: var(--amber-ink);
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+  border-radius: 10px;
+  padding: 7px 11px;
+}
+
+@media (display-mode: standalone) {
+  body {
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 .bnav-btn {
@@ -1124,7 +1155,7 @@ table.og-table th {
     display: grid;
   }
   .main-area {
-    padding: 14px 14px 86px;
+    padding: 14px 14px calc(88px + env(safe-area-inset-bottom, 0px));
   }
   .topbar {
     margin-bottom: 12px;
@@ -1153,7 +1184,7 @@ table.og-table th {
 
 @media (max-width: 480px) {
   .main-area {
-    padding: 12px 10px 84px;
+    padding: 12px 10px calc(84px + env(safe-area-inset-bottom, 0px));
   }
   .kpi-pair {
     grid-template-columns: 1fr;

@@ -1,0 +1,43 @@
+# OasisGuard AI v0.8.0 — Isolated Staging Deployment Blueprint (Render)
+# Tests the real Linux Docker container from branch `dev/v0.8-phase-a` WITHOUT replacing
+# or modifying the existing Milestone 3 production service (`oasisguard-ai-demo` on `main`).
+# `autoDeploy: false` ensures staging deployments happen only on explicit manual trigger.
+
+services:
+  - type: web
+    name: oasisguard-ai-staging
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    branch: dev/v0.8-phase-a
+    plan: free
+    healthCheckPath: /api/v1/health
+    autoDeploy: false
+    envVars:
+      - key: OASISGUARD_UI_MODE
+        value: "pwa"
+      - key: OASISGUARD_PUBLIC_DEMO_MODE
+        value: "true"
+      - key: OASISGUARD_DEMO_READ_ONLY_FARMS
+        value: "false"
+      - key: OASISGUARD_PUBLIC_DEMO_WRITE_RATE_LIMIT_RPM
+        value: "30"
+      - key: OASISGUARD_PUBLIC_DEMO_SESSION_MINT_RPM
+        value: "20"
+      - key: OASISGUARD_DATABASE_PATH
+        value: "/tmp/oasisguard_staging.db"
+      - key: OASISGUARD_LLM_PROVIDER
+        value: "gemini"
+      - key: OASISGUARD_GEMINI_MODEL
+        value: "gemini-2.5-flash"
+      - key: OASISGUARD_LLM_RATE_LIMIT_RPM
+        value: "15"
+      - key: OASISGUARD_LLM_TIMEOUT_SECONDS
+        value: "15.0"
+      - key: OASISGUARD_INTERNAL_API_TOKEN
+        generateValue: true
+      - key: OASISGUARD_SESSION_SECRET
+        generateValue: true
+      - key: OASISGUARD_FEEDBACK_ADMIN_TOKEN
+        generateValue: true
+      - key: OASISGUARD_GEMINI_API_KEY
+        sync: false # Optional in Render Staging Dashboard; leave blank for deterministic offline Copilot

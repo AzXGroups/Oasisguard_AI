@@ -21,7 +21,7 @@ Scientific safeguards:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, timedelta
 import hashlib
 import json
 from pathlib import Path
@@ -168,6 +168,36 @@ def _finalize_seasonal(
     return out
 
 
+def _validate_consecutive_full_year(
+    evaluated_dates: List[str],
+    missing_weather_days: int,
+) -> tuple[bool, str]:
+    """Validate complete-year coverage using actual consecutive calendar dates, not record count alone."""
+    if missing_weather_days > 0:
+        return False, "missing_weather_days"
+    if len(evaluated_dates) < 365:
+        return False, "insufficient_calendar_span"
+    try:
+        parsed = [date.fromisoformat(d) for d in evaluated_dates]
+    except ValueError:
+        return False, "invalid_iso_date"
+    if len(set(parsed)) != len(parsed):
+        return False, "duplicate_dates_detected"
+    parsed.sort()
+    for i in range(1, len(parsed)):
+        if (parsed[i] - parsed[i - 1]) != timedelta(days=1):
+            return False, "non_consecutive_date_gap"
+    if len({d.month for d in parsed}) != 12:
+        return False, "missing_calendar_months"
+    # If Jan 1..Dec 31 of a leap year, require all 366 days; otherwise >= 365 consecutive days spanning 12 months
+    first_d, last_d = parsed[0], parsed[-1]
+    if first_d.month == 1 and first_d.day == 1 and last_d.month == 12 and last_d.day == 31 and first_d.year == last_d.year:
+        expected_len = (date(first_d.year, 12, 31) - date(first_d.year, 1, 1)).days + 1
+        if len(parsed) != expected_len:
+            return False, "incomplete_leap_year"
+    return True, "complete_consecutive_year"
+
+
 def run_historical_simulation(
     *,
     config: Optional[HistoricalSimulationConfig] = None,
@@ -203,6 +233,7 @@ def run_historical_simulation(
 
     days = archive["days"]
     evaluated_days = 0
+    evaluated_dates: List[str] = []
     hargreaves_fallback_days = 0
     missing_weather_days = 0
 
@@ -275,6 +306,7 @@ def run_historical_simulation(
             continue
 
         evaluated_days += 1
+        evaluated_dates.append(dt_str)
         all_et0.append(et0_mm)
         weather_season_et0[season].append(et0_mm)
         if tmax is not None:
@@ -553,8 +585,10 @@ def run_historical_simulation(
                 }
             )
 
-    # P1 #6: Strictly distinguish complete-year annual totals from incomplete-period totals
-    is_complete_year = (evaluated_days >= 365) and (missing_weather_days == 0)
+    # P1 #6 + Phase 7: Strictly validate complete-year coverage using actual consecutive calendar dates
+    is_complete_year, date_coverage_reason = _validate_consecutive_full_year(
+        evaluated_dates, missing_weather_days
+    )
     period_completeness = "complete_annual" if is_complete_year else "incomplete_period"
 
     def _mean_or_none(vals: List[float]) -> Optional[float]:
@@ -663,6 +697,7 @@ def run_historical_simulation(
             "hargreaves_fallback_days": hargreaves_fallback_days,
             "missing_weather_days": missing_weather_days,
             "is_complete_year": is_complete_year,
+            "date_coverage_reason": date_coverage_reason,
             "period_completeness": period_completeness,
             "period_et0_mm": round(sum(all_et0), 1),
             "annual_et0_mm": round(sum(all_et0), 1) if is_complete_year else None,

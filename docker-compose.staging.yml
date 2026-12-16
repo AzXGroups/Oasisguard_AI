@@ -1,0 +1,35 @@
+# OasisGuard AI v0.8.0 — Local Linux Docker Staging Verification
+# Builds and runs the exact production Dockerfile on http://127.0.0.1:8080 without
+# modifying or replacing any production cloud service or production database.
+# Usage: docker compose -f docker-compose.staging.yml up --build
+
+services:
+  oasisguard-staging:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: oasisguard-ai-v08-staging
+    ports:
+      - "127.0.0.1:8080:8000"
+    environment:
+      - PORT=8000
+      - OASISGUARD_UI_MODE=pwa
+      - OASISGUARD_PUBLIC_DEMO_MODE=true
+      - OASISGUARD_DEMO_READ_ONLY_FARMS=false
+      - OASISGUARD_PUBLIC_DEMO_WRITE_RATE_LIMIT_RPM=30
+      - OASISGUARD_PUBLIC_DEMO_SESSION_MINT_RPM=20
+      - OASISGUARD_DATABASE_PATH=/tmp/oasisguard_staging.db
+      - OASISGUARD_LLM_PROVIDER=gemini
+      - OASISGUARD_GEMINI_MODEL=gemini-2.5-flash
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import requests; s=requests.Session(); s.trust_env=False; r1=s.get('http://127.0.0.1:8000/api/v1/health', timeout=3); r2=s.get('http://127.0.0.1:8000/', timeout=3); exit(0 if r1.status_code==200 and r2.status_code==200 else 1)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

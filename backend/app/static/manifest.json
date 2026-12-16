@@ -1,21 +1,62 @@
 {
+  "id": "/",
   "name": "OasisGuard AI — Date Palm Irrigation & Salinity Advisor",
   "short_name": "OasisGuard AI",
   "description": "Mobile-first, bilingual (English & Arabic RTL) date palm irrigation and salinity decision-support assistant for Al Dhafra.",
-  "start_url": "/",
+  "start_url": "/?source=pwa",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
-  "background_color": "#F4F7F4",
-  "theme_color": "#1B4332",
+  "background_color": "#12372A",
+  "theme_color": "#12372A",
   "lang": "en",
   "dir": "auto",
   "categories": ["agriculture", "utilities", "productivity"],
   "icons": [
     {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "My Farm",
+      "short_name": "Farm",
+      "url": "/?page=my_farm",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Farm Simulation",
+      "short_name": "Simulation",
+      "url": "/?page=simulation",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "AI Assistant",
+      "short_name": "Assistant",
+      "url": "/?page=assistant",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

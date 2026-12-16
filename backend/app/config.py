@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     public_demo_mode: bool = False
     demo_read_only_farms: bool = False
     public_demo_write_rate_limit_rpm: int = 30
+    public_demo_session_mint_rpm: int = 20
 
     # Anonymous Milestone 3 feedback (durable external sink + admin-protected export)
     feedback_webhook_url: str | None = None

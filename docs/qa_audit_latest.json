@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-16T07:02:06.415996+00:00",
+  "generated_at_utc": "2026-12-16T07:29:49.495963+00:00",
   "execution_environment": "headless_browser_emulation",
   "physical_device_tested": false,
   "matrix_results": [
@@ -37,15 +37,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 216.1,
-          "load_event_ms": 328.4,
-          "time_to_kpi_ms": 1730.2,
-          "api_health_ms": 5.8,
-          "api_analyze_ms": 182.5,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 181.4,
+          "load_event_ms": 191.6,
+          "time_to_kpi_ms": 1183.3,
+          "api_health_ms": 20.9,
+          "api_analyze_ms": 96.9,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 2956,
+      "fcp_ms": 188,
       "screenshot": "chromium_desktop_1440px_en.png"
     },
     {
@@ -82,15 +82,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 672.0,
-          "load_event_ms": 677.0,
-          "time_to_kpi_ms": 2582.8,
-          "api_health_ms": 6.2,
-          "api_analyze_ms": 182.7,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 465.0,
+          "load_event_ms": 468.0,
+          "time_to_kpi_ms": 2245.2,
+          "api_health_ms": 25.9,
+          "api_analyze_ms": 88.5,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 590,
+      "fcp_ms": 469,
       "screenshot": "firefox_desktop_1440px_en.png"
     },
     {
@@ -127,15 +127,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 75.0,
-          "load_event_ms": 99.0,
-          "time_to_kpi_ms": 1263.0,
-          "api_health_ms": 5.6,
-          "api_analyze_ms": 169.3,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 55.0,
+          "load_event_ms": 78.0,
+          "time_to_kpi_ms": 1101.9,
+          "api_health_ms": 19.7,
+          "api_analyze_ms": 86.4,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 129,
+      "fcp_ms": 104,
       "screenshot": "webkit_desktop_1440px_en.png"
     },
     {
@@ -172,15 +172,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 47.6,
-          "load_event_ms": 157.3,
-          "time_to_kpi_ms": 1370.9,
-          "api_health_ms": 6.3,
-          "api_analyze_ms": 168.2,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 41.9,
+          "load_event_ms": 135.1,
+          "time_to_kpi_ms": 1045.5,
+          "api_health_ms": 4.9,
+          "api_analyze_ms": 93.0,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 2340,
+      "fcp_ms": 156,
       "screenshot": "chromium_tablet_emulated_768px_en.png"
     },
     {
@@ -217,15 +217,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 426.0,
-          "load_event_ms": 429.0,
-          "time_to_kpi_ms": 1912.6,
-          "api_health_ms": 26.6,
-          "api_analyze_ms": 160.2,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 422.0,
+          "load_event_ms": 424.0,
+          "time_to_kpi_ms": 3176.2,
+          "api_health_ms": 21.7,
+          "api_analyze_ms": 74.5,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 405,
+      "fcp_ms": 427,
       "screenshot": "firefox_tablet_emulated_768px_en.png"
     },
     {
@@ -262,15 +262,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 59.0,
-          "load_event_ms": 113.0,
-          "time_to_kpi_ms": 1287.1,
-          "api_health_ms": 5.7,
-          "api_analyze_ms": 154.8,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 54.0,
+          "load_event_ms": 97.0,
+          "time_to_kpi_ms": 1143.5,
+          "api_health_ms": 20.3,
+          "api_analyze_ms": 93.1,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 105,
+      "fcp_ms": 90,
       "screenshot": "webkit_tablet_emulated_768px_en.png"
     },
     {
@@ -307,15 +307,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 46.2,
-          "load_event_ms": 148.3,
-          "time_to_kpi_ms": 1252.9,
-          "api_health_ms": 5.6,
-          "api_analyze_ms": 150.9,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 44.3,
+          "load_event_ms": 185.4,
+          "time_to_kpi_ms": 1152.9,
+          "api_health_ms": 17.8,
+          "api_analyze_ms": 92.9,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 2252,
+      "fcp_ms": 212,
       "screenshot": "chromium_mobile_emulated_390px_en.png"
     },
     {
@@ -352,15 +352,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 461.0,
-          "load_event_ms": 471.0,
-          "time_to_kpi_ms": 1980.9,
-          "api_health_ms": 16.0,
-          "api_analyze_ms": 110.5,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 462.0,
+          "load_event_ms": 465.0,
+          "time_to_kpi_ms": 2216.9,
+          "api_health_ms": 5.8,
+          "api_analyze_ms": 80.8,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 458,
+      "fcp_ms": 456,
       "screenshot": "firefox_mobile_emulated_390px_en.png"
     },
     {
@@ -397,15 +397,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 54.0,
-          "load_event_ms": 103.0,
-          "time_to_kpi_ms": 1335.8,
-          "api_health_ms": 6.7,
-          "api_analyze_ms": 121.5,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 47.0,
+          "load_event_ms": 85.0,
+          "time_to_kpi_ms": 1056.6,
+          "api_health_ms": 5.0,
+          "api_analyze_ms": 77.2,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 95,
+      "fcp_ms": 79,
       "screenshot": "webkit_mobile_emulated_390px_en.png"
     },
     {
@@ -442,15 +442,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 55.3,
-          "load_event_ms": 159.7,
-          "time_to_kpi_ms": 1519.9,
-          "api_health_ms": 8.6,
-          "api_analyze_ms": 195.2,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 43.2,
+          "load_event_ms": 128.2,
+          "time_to_kpi_ms": 1069.3,
+          "api_health_ms": 16.0,
+          "api_analyze_ms": 89.9,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 2240,
+      "fcp_ms": 152,
       "screenshot": "chromium_desktop_1440px_ar.png"
     },
     {
@@ -487,15 +487,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 492.0,
-          "load_event_ms": 495.0,
-          "time_to_kpi_ms": 2222.9,
-          "api_health_ms": 29.4,
-          "api_analyze_ms": 198.0,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 478.0,
+          "load_event_ms": 481.0,
+          "time_to_kpi_ms": 2033.1,
+          "api_health_ms": 20.7,
+          "api_analyze_ms": 80.1,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 444,
+      "fcp_ms": 460,
       "screenshot": "firefox_desktop_1440px_ar.png"
     },
     {
@@ -532,15 +532,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 52.0,
-          "load_event_ms": 110.0,
-          "time_to_kpi_ms": 1392.0,
-          "api_health_ms": 6.3,
-          "api_analyze_ms": 99.3,
-          "total_asset_kb": 1033.7
+          "dom_content_loaded_ms": 51.0,
+          "load_event_ms": 75.0,
+          "time_to_kpi_ms": 1126.0,
+          "api_health_ms": 21.7,
+          "api_analyze_ms": 91.6,
+          "total_asset_kb": 1046.1
         }
       },
-      "fcp_ms": 102,
+      "fcp_ms": 93,
       "screenshot": "webkit_desktop_1440px_ar.png"
     },
     {
@@ -577,15 +577,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 63.8,
-          "load_event_ms": 213.9,
-          "time_to_kpi_ms": 1454.9,
-          "api_health_ms": 16.1,
-          "api_analyze_ms": 221.9,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 38.9,
+          "load_event_ms": 133.2,
+          "time_to_kpi_ms": 1047.8,
+          "api_health_ms": 5.9,
+          "api_analyze_ms": 89.1,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 2468,
+      "fcp_ms": 164,
       "screenshot": "chromium_tablet_emulated_768px_ar.png"
     },
     {
@@ -622,15 +622,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 667.0,
-          "load_event_ms": 677.0,
-          "time_to_kpi_ms": 2441.5,
-          "api_health_ms": 6.2,
-          "api_analyze_ms": 159.7,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 434.0,
+          "load_event_ms": 473.0,
+          "time_to_kpi_ms": 1824.7,
+          "api_health_ms": 4.4,
+          "api_analyze_ms": 91.3,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 568,
+      "fcp_ms": 429,
       "screenshot": "firefox_tablet_emulated_768px_ar.png"
     },
     {
@@ -667,15 +667,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 72.0,
-          "load_event_ms": 134.0,
-          "time_to_kpi_ms": 1404.6,
-          "api_health_ms": 6.0,
-          "api_analyze_ms": 195.4,
-          "total_asset_kb": 1033.7
+          "dom_content_loaded_ms": 47.0,
+          "load_event_ms": 89.0,
+          "time_to_kpi_ms": 1082.6,
+          "api_health_ms": 4.1,
+          "api_analyze_ms": 82.5,
+          "total_asset_kb": 1046.1
         }
       },
-      "fcp_ms": 124,
+      "fcp_ms": 82,
       "screenshot": "webkit_tablet_emulated_768px_ar.png"
     },
     {
@@ -712,15 +712,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 46.6,
-          "load_event_ms": 140.6,
-          "time_to_kpi_ms": 1266.9,
-          "api_health_ms": 7.6,
-          "api_analyze_ms": 207.5,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 42.2,
+          "load_event_ms": 130.0,
+          "time_to_kpi_ms": 1098.4,
+          "api_health_ms": 5.3,
+          "api_analyze_ms": 83.9,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 2272,
+      "fcp_ms": 160,
       "screenshot": "chromium_mobile_emulated_390px_ar.png"
     },
     {
@@ -757,15 +757,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 543.0,
-          "load_event_ms": 567.0,
-          "time_to_kpi_ms": 2132.9,
-          "api_health_ms": 7.5,
-          "api_analyze_ms": 128.2,
-          "total_asset_kb": 591.8
+          "dom_content_loaded_ms": 383.0,
+          "load_event_ms": 385.0,
+          "time_to_kpi_ms": 1759.0,
+          "api_health_ms": 19.2,
+          "api_analyze_ms": 80.4,
+          "total_asset_kb": 603.1
         }
       },
-      "fcp_ms": 572,
+      "fcp_ms": 392,
       "screenshot": "firefox_mobile_emulated_390px_ar.png"
     },
     {
@@ -802,15 +802,15 @@
           "max_total_asset_kb": 1500.0
         },
         "measured": {
-          "dom_content_loaded_ms": 69.0,
-          "load_event_ms": 89.0,
-          "time_to_kpi_ms": 1327.6,
-          "api_health_ms": 4.6,
-          "api_analyze_ms": 153.0,
-          "total_asset_kb": 1033.7
+          "dom_content_loaded_ms": 51.0,
+          "load_event_ms": 95.0,
+          "time_to_kpi_ms": 1300.5,
+          "api_health_ms": 21.5,
+          "api_analyze_ms": 91.8,
+          "total_asset_kb": 1046.1
         }
       },
-      "fcp_ms": 115,
+      "fcp_ms": 88,
       "screenshot": "webkit_mobile_emulated_390px_ar.png"
     }
   ],

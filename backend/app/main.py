@@ -98,7 +98,11 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def static_asset_cache_headers(request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith("/static/assets/") and response.status_code == 200:
+        if request.url.path.startswith("/api/"):
+            # Never allow browsers, reverse proxies, or Service Workers to cache API or session responses
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+        elif request.url.path.startswith("/static/assets/") and response.status_code == 200:
             response.headers.setdefault("Cache-Control", "public, max-age=86400")
         return response
 
@@ -112,6 +116,7 @@ def create_app() -> FastAPI:
     app.state.feedback_repository = feedback_repo
     app.state.session_signing_key = settings.session_secret or secrets.token_urlsafe(32)
     app.state.demo_write_windows: dict[str, deque[float]] = {}
+    app.state.demo_mint_windows: dict[str, deque[float]] = {}
 
     def _sign_demo_session(session_id: str) -> str:
         sig = hmac.new(
@@ -239,6 +244,19 @@ def create_app() -> FastAPI:
                 return raw
         return ""
 
+    def _enforce_demo_mint_rate_limit(client_key: str, active: Settings) -> None:
+        limit = max(1, int(active.public_demo_session_mint_rpm))
+        now = time.monotonic()
+        win = app.state.demo_mint_windows.setdefault(client_key, deque())
+        while win and (now - win[0]) >= 60.0:
+            win.popleft()
+        if len(win) >= limit:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Public demo session rate limit exceeded ({limit} sessions/min). Please wait briefly.",
+            )
+        win.append(now)
+
     @app.post("/api/v1/session/demo", tags=["health"])
     def create_demo_session(
         request: Request,
@@ -258,7 +276,14 @@ def create_app() -> FastAPI:
             if origin_host and origin_host != host:
                 raise HTTPException(status_code=403, detail="Cross-origin demo session initialization rejected.")
 
-        sid = _verify_demo_cookie(request) or f"demo_{secrets.token_hex(12)}"
+        existing_sid = _verify_demo_cookie(request)
+        if not existing_sid:
+            client_ip = (
+                (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+                or (request.client.host if request.client else "local")
+            )
+            _enforce_demo_mint_rate_limit(client_ip, active)
+        sid = existing_sid or f"demo_{secrets.token_hex(12)}"
         csrf = _derive_csrf_token(sid)
         resp = JSONResponse(
             content={

@@ -1,14 +1,15 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.0` (Independent Review Corrections — P0/P1/P2 + Production Auth 3-Browser QA)
+## Release Record: `v0.8.0` (Phase 7 — Mobile Application Readiness + Production Auth 3-Browser QA)
 
 - **Date**: 2026-12-16
 - **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`)
 - **Host Environment**: Windows (`win32`), Python `3.14.5`, Pytest `9.1.1`, Playwright `1.57.0`
 - **Browser Engines Audited**: Chromium `143.0.7499.4`, Firefox `144.0.2`, WebKit `26.0`
-- **Viewports Audited**: Desktop (`1440×900`), Tablet Emulated (`768×1024`), Mobile Emulated (`390×844`) — in both **English (LTR)** and **Arabic (RTL)**
+- **Viewports Audited**: Desktop (`1440×900`), Tablet Emulated (`768×1024`), Mobile Emulated (`390×844` + Android/iOS touch emulation) — in both **English (LTR)** and **Arabic (RTL)**
 - **Execution Mode**: **Headless Browser Viewport Emulation (`physical_device_tested = false`)** — NOT physical smartphone/tablet hardware testing
 - **Workflow Standard**: [`docs/TDD_WORKFLOW.md`](docs/TDD_WORKFLOW.md)
+- **Mobile Installation Guide**: [`docs/MOBILE_INSTALL_GUIDE.md`](docs/MOBILE_INSTALL_GUIDE.md)
 - **Raw Measured JSON Output**: [`docs/qa_audit_latest.json`](docs/qa_audit_latest.json)
 
 ---
@@ -17,15 +18,15 @@
 
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
-| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **141 / 141** | `0` failed, `0` skipped guardrails (133 preserved + 8 new P0/P1/P2 independent review correction regression tests) |
-| **Cross-Browser Playwright + WCAG 2.1 AA + Performance Suite (Production Auth Config)** | **PASSED** | **21 / 21** (`186.52s`) | Executed against production-mode `OASISGUARD_PUBLIC_DEMO_MODE=true` + `OASISGUARD_INTERNAL_API_TOKEN` + `OASISGUARD_SESSION_SECRET`; 18 matrix cells (Chromium, Firefox, WebKit × Desktop/Tablet/Mobile × EN/AR) + 3 interactive E2E (incl. live 2025 historical simulation & HTTP `503` recovery) |
-| **Total Automated Release Gate** | **PASSED** | **162 / 162** | Executed via `python scripts/run_qa_audit.py` (exit code `0`) |
-| **Failed Automated Tests** | **NONE** | **0** | All 12 independent review findings (`P0 #1–4`, `P1 #5–9`, `P2 #10–12`) fixed and verified via TDD |
-| **Pending Verification Items** | **PENDING** | **4** | Linux Docker image build (`docker` CLI not installed on this Windows host), physical iOS/Android hardware testing, Al Dhafra field/sensor validation, and external `v0.8` usability sessions |
+| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **145 / 145** | `0` failed, `0` skipped guardrails (141 preserved + 4 new Phase 7 PWA asset, HTTPS/Cookie/Rate-limit, consecutive calendar-date full-year, and staging isolation tests) |
+| **Cross-Browser Playwright + Mobile PWA Readiness Suite (Production Auth Config)** | **PASSED** | **23 / 23** (`127.53s`) | Executed against production-mode `OASISGUARD_PUBLIC_DEMO_MODE=true` + `OASISGUARD_INTERNAL_API_TOKEN` + `OASISGUARD_SESSION_SECRET`; 18 cross-browser matrix cells + 3 interactive/503 recovery tests + 2 Android Chrome & iOS WebKit mobile PWA readiness tests (offline banner, slow-connection timeout + Retry, session recovery, mic-denied fallback, spoken reply, SW cache leak audit, Arabic RTL safe areas) |
+| **Total Automated Release Gate** | **PASSED** | **168 / 168** | Executed via `python scripts/run_qa_audit.py` (`3m11s`, exit code `0`); all 162 prior tests preserved |
+| **Failed Automated Tests** | **NONE** | **0** | All Phase 7 mobile PWA readiness & security checks verified via TDD |
+| **Pending Verification Items** | **PENDING** | **4** | Real Linux Docker container build/run (`render.staging.yaml` / `docker-compose.staging.yml`; `docker` CLI not installed on this Windows host), physical Android Chrome & iOS Safari device home-screen installation/microphone testing, Al Dhafra field/sensor validation, and external `v0.8` usability sessions |
 
 ---
 
-## 2. Passed Tests — Pytest Regression Breakdown (`141 passed`, `0 failed`)
+## 2. Passed Tests — Pytest Regression Breakdown (`145 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -49,6 +50,7 @@ python -m pytest -v tests backend/tests
 | `tests/test_v080_tdd_harness.py` | W3C WCAG 2.1 contrast math, accessibility defect detector, performance budget evaluator, emulation-vs-physical-device provenance guardrail | 4 | 0 |
 | `tests/test_v080_phase_d_historical.py` | Verified 365-day Liwa 2025 archive provenance & SHA-256 checksum, missing-data Hargreaves fallback/exclusion, seasonal/annual multi-policy accounting & Phase B exact equivalence, infeasible-day transparency (never `0 L/day` savings), guardrails, reproducibility, and FastAPI `/api/v1/historical/*` visual-farm contract | 5 | 0 |
 | `tests/test_v080_review_corrections.py` | Independent ChatGPT audit fixes: P0 #1 cloud PWA Dockerfile/start_cloud.sh/render.yaml, P0 #2 HttpOnly public-demo session cookie + CSRF + isolation + 429 rate limit, P0 #3 consistent advisory-only historical daily/frame status, P0 #4 zero fabricated `previous_ece_ds_m`, P1 #5 honest unbounded non-finite `ECe` quantiles (strict JSON), P1 #6 incomplete-period vs annual totals, P1 #7 isolated historical playback, P1 #8 identical shared-MC across all 3 policies + 5 benchmarks, P1 #9 UI historical comparison, P2 #10–12 `v0.8.0` sync + `os.pathsep` + mobile order + `"Low modeled risk"` | 8 | 0 |
+| `tests/test_v080_phase7_mobile_pwa.py` | Phase 7 Mobile PWA Readiness: PNG icons (`192`/`512`/`maskable`/`apple-touch-icon-180`) + iOS splash (`1170×2532`) + manifest & iOS meta tags, HTTPS `Secure` cookies + `Cache-Control: no-store` on `/api/*` + session-minting `429` rate limit, consecutive calendar-date full-year historical validation (gap, duplicate, shifted-year rejection + leap-year handling), isolated staging configs (`render.staging.yaml`, `docker-compose.staging.yml`) | 4 | 0 |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | 0 |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | 0 |
 | `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | 0 |
@@ -61,56 +63,63 @@ python -m pytest -v tests backend/tests
 
 ---
 
-## 3. Passed Tests — Cross-Browser Playwright, Accessibility & Performance Matrix (`21 passed`, `0 failed`)
+## 3. Passed Tests — Cross-Browser Playwright, Accessibility, Performance & Mobile PWA Matrix (`23 passed`, `0 failed`)
 
 Command:
 ```powershell
 python -m pytest -v -m e2e tests/e2e
 ```
 
-> **Emulation Disclosure**: Every tablet (`768×1024`) and mobile (`390×844`) row below was executed in **headless browser viewport emulation** on Windows (`physical_device_tested = false`). It validates responsive layout, WCAG 2.1 AA DOM rules, API integration, and 3-engine rendering parity, and does **not** replace physical iOS Safari or Android Chrome device testing.
+> **Emulation Disclosure**: Every tablet (`768×1024`) and mobile (`390×844`) row below was executed in **headless browser viewport emulation** on Windows (`physical_device_tested = false`). It validates responsive layout, WCAG 2.1 AA DOM rules, API integration, PWA shell/SW isolation, offline/timeout/session recovery, and 3-engine rendering parity, and does **not** replace physical iOS Safari or Android Chrome device testing.
 
 ### A. Measured Accessibility & Performance Matrix (18/18 PASSED)
 Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI <= 3500ms`, `/api/v1/health <= 250ms`, `/api/v1/analyze <= 1200ms`, `Assets <= 1500 KB`, `Overflow <= 1px`, `WCAG 2.1 AA Violations == 0`, `Browser Errors == 0`.
 
 | Browser Engine | Viewport (Emulated) | Lang | Overflow | WCAG A11y (10 Contrast Checks) | DCL (ms) | Load (ms) | Time to KPI (ms) | `/analyze` API (ms) | Assets (KB) | Result |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Chromium `143.0.7499.4` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `201.5` | `318.7` | `1392.1` | `98.4` | `577.0` | **PASS** |
-| Firefox `144.0.2` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `415.0` | `417.0` | `1771.7` | `71.5` | `577.0` | **PASS** |
-| WebKit `26.0` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `49.0` | `96.0` | `1090.7` | `81.0` | `577.0` | **PASS** |
-| Chromium `143.0.7499.4` | Tablet `768×1024` (emul.) | EN | `0px` | PASS (`0` violations) | `50.2` | `140.2` | `1049.1` | `102.5` | `577.0` | **PASS** |
-| Firefox `144.0.2` | Tablet `768×1024` (emul.) | EN | `0px` | PASS (`0` violations) | `454.0` | `456.0` | `1759.7` | `64.9` | `577.0` | **PASS** |
-| WebKit `26.0` | Tablet `768×1024` (emul.) | EN | `0px` | PASS (`0` violations) | `42.0` | `80.0` | `1010.6` | `66.6` | `577.0` | **PASS** |
-| Chromium `143.0.7499.4` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `35.2` | `105.9` | `964.7` | `67.8` | `577.0` | **PASS** |
-| Firefox `144.0.2` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `349.0` | `361.0` | `1568.8` | `74.5` | `577.0` | **PASS** |
-| WebKit `26.0` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `54.0` | `91.0` | `997.1` | `87.6` | `577.0` | **PASS** |
-| Chromium `143.0.7499.4` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `33.9` | `114.3` | `966.1` | `67.2` | `577.0` | **PASS** |
-| Firefox `144.0.2` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `379.0` | `388.0` | `1654.7` | `76.6` | `577.0` | **PASS** |
-| WebKit `26.0` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `81.0` | `103.0` | `1044.6` | `80.0` | `1019.0` | **PASS** |
-| Chromium `143.0.7499.4` | Tablet `768×1024` (emul.) | AR | `0px` | PASS (`0` violations) | `35.8` | `104.3` | `1102.5` | `74.2` | `577.0` | **PASS** |
-| Firefox `144.0.2` | Tablet `768×1024` (emul.) | AR | `0px` | PASS (`0` violations) | `416.0` | `435.0` | `1760.4` | `77.1` | `577.0` | **PASS** |
-| WebKit `26.0` | Tablet `768×1024` (emul.) | AR | `0px` | PASS (`0` violations) | `44.0` | `82.0` | `984.2` | `72.1` | `1019.0` | **PASS** |
-| Chromium `143.0.7499.4` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `37.0` | `126.8` | `1011.4` | `70.8` | `577.0` | **PASS** |
-| Firefox `144.0.2` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `403.0` | `405.0` | `1756.2` | `73.4` | `577.0` | **PASS** |
-| WebKit `26.0` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `41.0` | `58.0` | `990.0` | `66.9` | `1019.0` | **PASS** |
+| Chromium `143.0.7499.4` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `181.4` | `191.6` | `1183.3` | `96.9` | `603.1` | **PASS** |
+| Firefox `144.0.2` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `465.0` | `468.0` | `2245.2` | `88.5` | `603.1` | **PASS** |
+| WebKit `26.0` | Desktop `1440×900` | EN | `0px` | PASS (`0` violations) | `55.0` | `78.0` | `1101.9` | `86.4` | `603.1` | **PASS** |
+| Chromium `143.0.7499.4` | Tablet `768×1024` (emul.) | EN | `0px` | PASS (`0` violations) | `41.9` | `135.1` | `1045.5` | `93.0` | `603.1` | **PASS** |
+| Firefox `144.0.2` | Tablet `768×1024` (emul.) | EN | `0px` | PASS (`0` violations) | `422.0` | `424.0` | `3176.2` | `74.5` | `603.1` | **PASS** |
+| WebKit `26.0` | Tablet `768×1024` (emul.) | EN | `0px` | PASS (`0` violations) | `54.0` | `97.0` | `1143.5` | `93.1` | `603.1` | **PASS** |
+| Chromium `143.0.7499.4` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `44.3` | `185.4` | `1152.9` | `92.9` | `603.1` | **PASS** |
+| Firefox `144.0.2` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `462.0` | `465.0` | `2216.9` | `80.8` | `603.1` | **PASS** |
+| WebKit `26.0` | Mobile `390×844` (emul.) | EN | `0px` | PASS (`0` violations) | `47.0` | `85.0` | `1056.6` | `77.2` | `603.1` | **PASS** |
+| Chromium `143.0.7499.4` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `43.2` | `128.2` | `1069.3` | `89.9` | `603.1` | **PASS** |
+| Firefox `144.0.2` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `478.0` | `481.0` | `2033.1` | `80.1` | `603.1` | **PASS** |
+| WebKit `26.0` | Desktop `1440×900` | AR | `0px` | PASS (`0` violations) | `51.0` | `75.0` | `1126.0` | `91.6` | `1046.1` | **PASS** |
+| Chromium `143.0.7499.4` | Tablet `768×1024` (emul.) | AR | `0px` | PASS (`0` violations) | `38.9` | `133.2` | `1047.8` | `89.1` | `603.1` | **PASS** |
+| Firefox `144.0.2` | Tablet `768×1024` (emul.) | AR | `0px` | PASS (`0` violations) | `434.0` | `473.0` | `1824.7` | `91.3` | `603.1` | **PASS** |
+| WebKit `26.0` | Tablet `768×1024` (emul.) | AR | `0px` | PASS (`0` violations) | `47.0` | `89.0` | `1082.6` | `82.5` | `1046.1` | **PASS** |
+| Chromium `143.0.7499.4` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `42.2` | `130.0` | `1098.4` | `83.9` | `603.1` | **PASS** |
+| Firefox `144.0.2` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `383.0` | `385.0` | `1759.0` | `80.4` | `603.1` | **PASS** |
+| WebKit `26.0` | Mobile `390×844` (emul.) | AR | `0px` | PASS (`0` violations) | `51.0` | `95.0` | `1300.5` | `91.8` | `1046.1` | **PASS** |
 
-### B. Interactive Functional & HTTP 503 Error-Recovery Matrix (3/3 PASSED)
-- **Chromium `143.0.7499.4`**, **Firefox `144.0.2`**, and **WebKit `26.0`** all passed:
-  - Live API scenario recalculation (`Normal` `8,000 L/day` → `Excess` `12,000 L/day` → `Normal`).
-  - Navigation across all 6 views (`Home`, `My Farm`, `Simulation`, `AI Assistant`, `Reports`, `Advanced Analytics`).
-  - Live grounded AI Assistant response (`6,353 L/day` verified).
-  - Transient HTTP `503` fault injection → visible error banner → **Retry** recovery (`0` unhandled errors).
+### B. Interactive Functional, HTTP 503 Recovery & Mobile PWA Readiness Suite (5/5 PASSED)
+- **Chromium `143.0.7499.4`**, **Firefox `144.0.2`**, and **WebKit `26.0`** (`test_cross_browser_interactive_flows_and_error_recovery` — 3/3 PASSED):
+  - Live API scenario recalculation (`Normal` `8,000 L/day` → `Excess` `12,000 L/day` → `Normal`), all 6 views, live 2025 historical simulation, grounded AI Assistant (`6,353 L/day`), and HTTP `503` fault injection → Retry recovery (`0` unhandled errors).
+- **Android Chrome Mobile Emulation (`390×844`, `is_mobile=True`, `has_touch=True`, `physical_device_tested=False`)** (`test_mobile_pwa_readiness.py` — PASSED):
+  - Verified Service Worker Cache Storage contains ONLY static shell/icon assets (**zero** `/api/*` or credential entries).
+  - Verified bilingual Android Chrome & iOS Safari installation instructions in Reports.
+  - Verified microphone permission-denied graceful text fallback (`#chat-voice-status`) and spoken AI response trigger (`SpeechSynthesis`).
+  - Verified HttpOnly cookie expiry (`401`) → automatic session re-handshake → successful Copilot reply.
+  - Verified offline banner (`Offline mode` + `CACHED SNAPSHOT (OFFLINE)` pill) and automatic online recovery.
+  - Verified poor connection / `AbortController` API timeout (`350ms` simulated stall) → timeout banner → **Retry** recovery.
+- **iOS WebKit Safari Mobile Emulation (`390×844`, `is_mobile=True`, `has_touch=True`, `physical_device_tested=False`)** (`test_mobile_pwa_readiness.py` — PASSED):
+  - Verified iOS `apple-touch-icon-180.png`, `apple-touch-startup-image` splash link, `apple-mobile-web-app-capable`, `env(safe-area-inset-*)` styling, Arabic RTL layout mirroring (`dir="rtl"`), Arabic installation guide, and `0px` horizontal overflow.
 
-### C. Captured Desktop, Tablet & Mobile Screenshots (`docs/screenshots/v08_qa_matrix/` — 18 PNGs)
-- **Chromium** (EN & AR): `chromium_desktop_1440px_{en,ar}.png`, `chromium_tablet_emulated_768px_{en,ar}.png`, `chromium_mobile_emulated_390px_{en,ar}.png`
-- **Firefox** (EN & AR): `firefox_desktop_1440px_{en,ar}.png`, `firefox_tablet_emulated_768px_{en,ar}.png`, `firefox_mobile_emulated_390px_{en,ar}.png`
-- **WebKit** (EN & AR): `webkit_desktop_1440px_{en,ar}.png`, `webkit_tablet_emulated_768px_{en,ar}.png`, `webkit_mobile_emulated_390px_{en,ar}.png`
+### C. Captured Desktop, Tablet & Mobile Screenshots (`docs/screenshots/`)
+- **Cross-Browser Matrix (`docs/screenshots/v08_qa_matrix/` — 18 PNGs)**:
+  - **Chromium**, **Firefox**, and **WebKit** (EN & AR): `*_desktop_1440px_{en,ar}.png`, `*_tablet_emulated_768px_{en,ar}.png`, `*_mobile_emulated_390px_{en,ar}.png`
+- **Phase 7 Mobile PWA Readiness (`docs/screenshots/v08_mobile_pwa/` — 5 PNGs, automated mobile emulation)**:
+  - `android_emul_home_en.png`, `android_emul_install_guide_en.png`, `android_emul_voice_fallback_en.png`, `android_emul_offline_banner_en.png`, `ios_webkit_emul_home_ar.png`
 
 ---
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`162/162` passing).
+- **Current Automated Failures**: **`0`** (`168/168` passing).
 - **Documented Version-Sync Expectation Update**: `backend/tests/test_v071_cloud_security.py:85` updated from `version == "0.7.1"` to `version == "0.8.0"` per P2 #10 version synchronization across all health/meta/report/UI surfaces.
 
 ---

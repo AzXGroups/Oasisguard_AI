@@ -1,14 +1,18 @@
-/* OasisGuard AI — Lightweight Offline-Shell Service Worker (PWA)
- * Caches static UI shell assets only; API responses always hit the network so
- * farm records and live weather are never served stale or fabricated.
+/* OasisGuard AI v0.8.0 — Hardened Offline-Shell Service Worker (PWA)
+ * Caches static UI shell and icons ONLY.
+ * NEVER caches /api/* endpoints, non-GET requests, authenticated responses, Set-Cookie,
+ * or responses carrying Cache-Control: no-store / private.
  */
-const CACHE_NAME = "oasisguard-shell-v08";
+const CACHE_NAME = "oasisguard-shell-v080";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",
   "/icon.svg",
   "/static/styles.css",
   "/static/app.js",
+  "/static/icons/icon-192.png",
+  "/static/icons/icon-512.png",
+  "/static/icons/apple-touch-icon-180.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -28,14 +32,26 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") {
+    return;
+  }
   const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || url.pathname.startsWith("/api/")) {
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
     return;
   }
   event.respondWith(
     fetch(event.request)
       .then((resp) => {
-        if (resp && resp.status === 200 && url.origin === self.location.origin) {
+        const cc = (resp.headers.get("Cache-Control") || "").toLowerCase();
+        const hasSetCookie = resp.headers.has("Set-Cookie");
+        const cacheable =
+          resp &&
+          resp.status === 200 &&
+          resp.type === "basic" &&
+          !hasSetCookie &&
+          !cc.includes("no-store") &&
+          !cc.includes("private");
+        if (cacheable) {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
         }
