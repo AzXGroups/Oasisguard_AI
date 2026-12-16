@@ -1,5 +1,10 @@
 # Changelog - OasisGuard AI
 
+## [v0.8.0-phase-8.1 (dev)] - 2026-12-16 — High-Resolution Responsive Scaling (Up to 5K UHD)
+### Improved & Added
+- **Fluid High-Resolution Scaling (`backend/app/static/styles.css`, `app.js`)**: Eliminated the rigid `max-width: 1440px` bottleneck, fixed `232px` sidebar, and fixed `16px` root typography on high-resolution monitors (`>= 1600px`). Implemented fluid root scaling (`16px` → `27.6px` at 5K), adaptive sidebar rail (`248px` → `500px`), adaptive workspace width (`min(94%, 4320px)` lifting 5K horizontal utilization from `32.7%` to `94.1%` and QHD/Ultrawide/4K to `100.0%`), `78ch` readable prose measure, responsive SVG chart bounds, and dynamic HiDPI (`devicePixelRatio`) height/width backing buffers on the dual root-zone simulation canvases while preserving mobile, tablet, laptop, and Arabic RTL layouts.
+- **Automated 8-Resolution, Zoom/DPR & 3-Engine QA Suite (`tests/e2e/test_phase81_hires_responsive.py`, `scripts/capture_hires_matrix.py`)**: Verified all 8 target resolutions (`390×844` .. `5120×2880`), `100%/125%/150%/200%` display scaling & browser zoom, and Chromium/Firefox/WebKit across EN & AR RTL and all 6 pages (`176 / 176` automated tests passing), with before-and-after screenshots captured under `docs/screenshots/v08_hires_scaling/`.
+
 ## [v0.8.0-phase-8 (dev)] - 2026-12-16 — Live Staging Validation, 35× Historical Speedup & UI Hardening
 ### Fixed & Added
 - **35.6× Faster Exact 365-Day Historical Simulation (`uncertainty.py`, `historical_simulation.py`, `backend/app/main.py`)**: Diagnosed live Render Free-tier (`0.1 vCPU`) historical simulation timeout (`27.68s–31.28s` vs `15s` client timeout). Added exact vectorized `evaluate_historical_day_mc_fast()`, annual precomputation of constant `ECw`/LR/frontier factors, bounded `@lru_cache(maxsize=64)` with deep-copy isolation, and `anyio.to_thread.run_sync` non-blocking offload on `POST /api/v1/historical/simulate`. Reduced local cold 365-day (`mc_samples=400`) runtime from `13.268s` to `0.372s` (`1.17 ms` cached) with bit-for-bit identical scientific benchmarks (`4,380`, `2,690.036`, `3,744.373 m³/year`, `14.51%`).

@@ -1,0 +1,90 @@
+[
+  {
+    "vw": 390,
+    "vh": 844,
+    "sidebar_px": 0,
+    "main_px": 390,
+    "used_pct": 100,
+    "root_font_px": 16,
+    "kpi_font_px": 17.9,
+    "overflow_px": 0,
+    "name": "mobile_390x844"
+  },
+  {
+    "vw": 768,
+    "vh": 1024,
+    "sidebar_px": 0,
+    "main_px": 768,
+    "used_pct": 100,
+    "root_font_px": 16,
+    "kpi_font_px": 17.9,
+    "overflow_px": 0,
+    "name": "tablet_768x1024"
+  },
+  {
+    "vw": 1366,
+    "vh": 768,
+    "sidebar_px": 232,
+    "main_px": 1134,
+    "used_pct": 100,
+    "root_font_px": 16,
+    "kpi_font_px": 21.2,
+    "overflow_px": 0,
+    "name": "laptop_1366x768"
+  },
+  {
+    "vw": 1920,
+    "vh": 1080,
+    "sidebar_px": 248,
+    "main_px": 1672,
+    "used_pct": 100,
+    "root_font_px": 18,
+    "kpi_font_px": 29.6,
+    "overflow_px": 0,
+    "name": "fhd_1920x1080"
+  },
+  {
+    "vw": 2560,
+    "vh": 1440,
+    "sidebar_px": 320,
+    "main_px": 2240,
+    "used_pct": 100,
+    "root_font_px": 19.9,
+    "kpi_font_px": 32.8,
+    "overflow_px": 0,
+    "name": "qhd_2560x1440"
+  },
+  {
+    "vw": 3440,
+    "vh": 1440,
+    "sidebar_px": 430,
+    "main_px": 3010,
+    "used_pct": 100,
+    "root_font_px": 22.5,
+    "kpi_font_px": 37.2,
+    "overflow_px": 0,
+    "name": "ultrawide_3440x1440"
+  },
+  {
+    "vw": 3840,
+    "vh": 2160,
+    "sidebar_px": 480,
+    "main_px": 3360,
+    "used_pct": 100,
+    "root_font_px": 23.7,
+    "kpi_font_px": 39.1,
+    "overflow_px": 0,
+    "name": "uhd4k_3840x2160"
+  },
+  {
+    "vw": 5120,
+    "vh": 2880,
+    "sidebar_px": 500,
+    "main_px": 4320,
+    "used_pct": 94.1,
+    "root_font_px": 27.6,
+    "kpi_font_px": 45.5,
+    "overflow_px": 0,
+    "name": "uhd5k_5120x2880"
+  }
+]

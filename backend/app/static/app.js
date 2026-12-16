@@ -1536,7 +1536,7 @@
                 <strong>${esc(p.title)}</strong>
                 <span class="pill pill-${esc(p.risk_level)}">${esc(tr("risk_" + p.risk_level))}</span>
               </div>
-              <canvas id="sim-canvas-${i}" class="sim-canvas" height="290"></canvas>
+              <canvas id="sim-canvas-${i}" class="sim-canvas"></canvas>
               <div class="chip-row">
                 <span class="chip">💧 <span class="ltr-num">${fmtNum(p.daily_liters)} L/d</span></span>
                 <span class="chip">🌴 <span class="ltr-num">${fmtNum(p.per_palm_liters)} L/palm</span></span>
@@ -1868,10 +1868,13 @@
     }
 
     function drawOne(canvas, panel) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
       const w = Math.max(240, canvas.clientWidth || 360);
-      const h = canvas.height;
-      if (canvas.width !== Math.round(w * dpr)) canvas.width = Math.round(w * dpr);
+      const h = Math.max(260, canvas.clientHeight || 290);
+      const targetW = Math.round(w * dpr);
+      const targetH = Math.round(h * dpr);
+      if (canvas.width !== targetW) canvas.width = targetW;
+      if (canvas.height !== targetH) canvas.height = targetH;
       const ctx = canvas.getContext("2d");
       ctx.save();
       ctx.scale(dpr, dpr);
