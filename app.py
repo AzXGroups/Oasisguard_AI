@@ -1,4 +1,4 @@
-"""OasisGuard AI v0.7.1 — Bilingual Streamlit client backed by the FastAPI service."""
+"""OasisGuard AI v0.8.0 — Legacy Streamlit client backed by the FastAPI service."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ from oasisguard.voice_accessibility import (
     render_voice_accessibility_html,
 )
 
-st.set_page_config(page_title="OasisGuard AI v0.7.1", page_icon="🌴", layout="wide")
+st.set_page_config(page_title="OasisGuard AI v0.8.0", page_icon="🌴", layout="wide")
 
 def _read_server_config(key: str, default: str = "") -> str:
     val = os.getenv(key)

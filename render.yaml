@@ -1,6 +1,7 @@
-# OasisGuard AI v0.7.1 — Render Blueprint (Free / Low-Cost Single-Container Demo)
-# FastAPI binds privately to 127.0.0.1:8000 inside the container (never publicly exposed).
-# Streamlit binds to $PORT and forwards server-to-server requests over loopback with an internal token.
+# OasisGuard AI v0.8.0 — Render Blueprint (Free / Low-Cost Single-Container Demo)
+# Serves the responsive bilingual FastAPI PWA directly on $PORT (OASISGUARD_UI_MODE=pwa).
+# Browser demo testers authenticate via HttpOnly HMAC-signed session cookies + CSRF token (never receiving internal secrets).
+# Set OASISGUARD_UI_MODE=streamlit only if rolling back to the legacy Streamlit dashboard.
 
 services:
   - type: web
@@ -8,13 +9,17 @@ services:
     runtime: docker
     dockerfilePath: ./Dockerfile
     plan: free
-    healthCheckPath: /_stcore/health
+    healthCheckPath: /api/v1/health
     autoDeploy: true
     envVars:
+      - key: OASISGUARD_UI_MODE
+        value: "pwa"
       - key: OASISGUARD_PUBLIC_DEMO_MODE
         value: "true"
       - key: OASISGUARD_DEMO_READ_ONLY_FARMS
         value: "false"
+      - key: OASISGUARD_PUBLIC_DEMO_WRITE_RATE_LIMIT_RPM
+        value: "30"
       - key: OASISGUARD_DATABASE_PATH
         value: "/tmp/oasisguard_demo.db"
       - key: OASISGUARD_LLM_PROVIDER
@@ -27,6 +32,8 @@ services:
         value: "15.0"
       - key: OASISGUARD_INTERNAL_API_TOKEN
         generateValue: true
+      - key: OASISGUARD_SESSION_SECRET
+        generateValue: true # Server-side HMAC signing key for HttpOnly public-demo session cookies (never exposed to browser)
       - key: OASISGUARD_GEMINI_API_KEY
         sync: false # Set securely in Render Dashboard, or leave blank for deterministic offline Copilot
       - key: OASISGUARD_FEEDBACK_WEBHOOK_URL

@@ -217,7 +217,18 @@ def run_historical_simulation(
 
     rob_feasible_baseline_sum = 0.0
     rob_feasible_modeled_sum = 0.0
+    s0_mc_sat: List[float] = []
+    s0_mc_wf: List[float] = []
+    s0_mc_sal: List[float] = []
+    s0_mc_target_days = 0
+    s1_mc_sat: List[float] = []
+    s1_mc_wf: List[float] = []
+    s1_mc_sal: List[float] = []
+    s1_mc_target_days = 0
     rob_sat_rates: List[float] = []
+    rob_mc_wf: List[float] = []
+    rob_mc_sal: List[float] = []
+    rob_mc_target_days = 0
 
     daily_timeline: List[Dict[str, Any]] = []
     visual_farm_frames: List[Dict[str, Any]] = []
@@ -387,6 +398,22 @@ def run_historical_simulation(
             config=mc_cfg,
         )
         rob = mc_res.get("min_water_robust_alternative")
+        mc_by_id = {c["option_id"]: c for c in (mc_res.get("candidates") or [])}
+        s0_mc = mc_by_id.get("S0")
+        s1_mc = mc_by_id.get("S1")
+
+        if s0_mc is not None:
+            s0_mc_sat.append(float(s0_mc["constraint_satisfaction_fraction"]))
+            s0_mc_wf.append(float(s0_mc["water_demand_failure_fraction"]))
+            s0_mc_sal.append(float(s0_mc["salinity_exceedance_fraction"]))
+            if s0_mc.get("meets_modeled_constraints"):
+                s0_mc_target_days += 1
+        if s1_mc is not None:
+            s1_mc_sat.append(float(s1_mc["constraint_satisfaction_fraction"]))
+            s1_mc_wf.append(float(s1_mc["water_demand_failure_fraction"]))
+            s1_mc_sal.append(float(s1_mc["salinity_exceedance_fraction"]))
+            if s1_mc.get("meets_modeled_constraints"):
+                s1_mc_target_days += 1
 
         br = rob_seasons[season]
         br["day_count"] += 1
@@ -410,7 +437,11 @@ def run_historical_simulation(
             rob_feasible_baseline_sum += s0_vol
             rob_feasible_modeled_sum += rob_vol
             rob_sat_rates.append(float(rob["constraint_satisfaction_fraction"]))
+            rob_mc_wf.append(float(rob["water_demand_failure_fraction"]))
+            rob_mc_sal.append(float(rob["salinity_exceedance_fraction"]))
+            rob_mc_target_days += 1
 
+            # P0 #3: Enforce advisory-only historical screening consistently on EVERY daily record
             rob_day_obj = {
                 "status": "modeled_robust_feasible",
                 "option_id": rob["option_id"],
@@ -420,10 +451,14 @@ def run_historical_simulation(
                 "ece_ss_p50_ds_m": rob.get("ece_ss_p50_ds_m"),
                 "ece_ss_p95_ds_m": rob.get("ece_ss_p95_ds_m"),
                 "constraint_satisfaction_fraction": rob["constraint_satisfaction_fraction"],
+                "mc_assumed_water_failure_fraction": rob["water_demand_failure_fraction"],
+                "mc_assumed_salinity_exceedance_fraction": rob["salinity_exceedance_fraction"],
                 "water_demand_failure": rob_wf,
                 "salinity_exceedance": rob_sal_fail,
-                "specialist_review_required": bool(mc_res.get("specialist_review_required", True)),
-                "actionable": bool(mc_res.get("actionable", False)),
+                "day_deterministic_feasible": True,
+                "advisory_only": True,
+                "specialist_review_required": True,
+                "actionable": False,
             }
         else:
             # CRITICAL GUARDRAIL: Infeasible days are NEVER treated as 0 L/day savings!
@@ -440,8 +475,12 @@ def run_historical_simulation(
                 "ece_ss_p50_ds_m": None,
                 "ece_ss_p95_ds_m": None,
                 "constraint_satisfaction_fraction": None,
+                "mc_assumed_water_failure_fraction": None,
+                "mc_assumed_salinity_exceedance_fraction": None,
                 "water_demand_failure": False,
                 "salinity_exceedance": True,
+                "day_deterministic_feasible": False,
+                "advisory_only": True,
                 "specialist_review_required": True,
                 "actionable": False,
             }
@@ -465,6 +504,12 @@ def run_historical_simulation(
                             "modeled_ece_ss_ds_m": round(s0_ece, 3) if s0_ece is not None else None,
                             "water_demand_failure": s0_wf,
                             "salinity_exceedance": s0_sal_fail,
+                            "constraint_satisfaction_fraction": s0_mc["constraint_satisfaction_fraction"] if s0_mc else None,
+                            "mc_assumed_water_failure_fraction": s0_mc["water_demand_failure_fraction"] if s0_mc else None,
+                            "mc_assumed_salinity_exceedance_fraction": s0_mc["salinity_exceedance_fraction"] if s0_mc else None,
+                            "advisory_only": True,
+                            "specialist_review_required": True,
+                            "actionable": False,
                         },
                         "crop_only": {
                             "status": "evaluated",
@@ -473,6 +518,12 @@ def run_historical_simulation(
                             "modeled_ece_ss_ds_m": round(s1_ece, 3) if s1_ece is not None else None,
                             "water_demand_failure": s1_wf,
                             "salinity_exceedance": s1_sal_fail,
+                            "constraint_satisfaction_fraction": s1_mc["constraint_satisfaction_fraction"] if s1_mc else None,
+                            "mc_assumed_water_failure_fraction": s1_mc["water_demand_failure_fraction"] if s1_mc else None,
+                            "mc_assumed_salinity_exceedance_fraction": s1_mc["salinity_exceedance_fraction"] if s1_mc else None,
+                            "advisory_only": True,
+                            "specialist_review_required": True,
+                            "actionable": False,
                         },
                         "uncertainty_aware": rob_day_obj,
                     },
@@ -490,6 +541,9 @@ def run_historical_simulation(
                     "conceptual_illustration": True,
                     "dynamic_soil_simulation": False,
                     "steady_state_not_transient_trajectory": True,
+                    "advisory_only": True,
+                    "specialist_review_required": True,
+                    "actionable": False,
                     "baseline_daily_liters": round(s0_vol, 2),
                     "crop_only_daily_liters": round(s1_vol, 2),
                     "uncertainty_aware_status": rob_day_obj["status"],
@@ -499,28 +553,47 @@ def run_historical_simulation(
                 }
             )
 
-    # Aggregate annual totals
-    s0_annual_l = round(sum(b["volume_l"] for b in s0_seasons.values()), 2)
-    s1_annual_l = round(sum(b["volume_l"] for b in s1_seasons.values()), 2)
+    # P1 #6: Strictly distinguish complete-year annual totals from incomplete-period totals
+    is_complete_year = (evaluated_days >= 365) and (missing_weather_days == 0)
+    period_completeness = "complete_annual" if is_complete_year else "incomplete_period"
+
+    def _mean_or_none(vals: List[float]) -> Optional[float]:
+        return round(sum(vals) / len(vals), 4) if vals else None
+
+    s0_period_l = round(sum(b["volume_l"] for b in s0_seasons.values()), 2)
+    s1_period_l = round(sum(b["volume_l"] for b in s1_seasons.values()), 2)
     rob_feasible_days = sum(b["feasible_days"] for b in rob_seasons.values())
     rob_infeasible_days = sum(b["infeasible_days"] for b in rob_seasons.values())
-    rob_fallback_annual_l = round(sum(b["volume_with_baseline_fallback_l"] for b in rob_seasons.values()), 2)
+    rob_fallback_period_l = round(sum(b["volume_with_baseline_fallback_l"] for b in rob_seasons.values()), 2)
 
-    rob_annual_l = round(rob_feasible_modeled_sum, 2) if rob_infeasible_days == 0 and evaluated_days > 0 else None
-    rob_diff_vs_base_l = (
-        round(rob_annual_l - s0_annual_l, 2) if rob_annual_l is not None else None
-    )
-    rob_diff_vs_base_pct = (
-        round(((s0_annual_l - rob_annual_l) / s0_annual_l) * 100.0, 2)
-        if (rob_annual_l is not None and s0_annual_l > 0)
+    s0_annual_l = s0_period_l if is_complete_year else None
+    s1_annual_l = s1_period_l if is_complete_year else None
+    rob_period_l = round(rob_feasible_modeled_sum, 2) if (rob_infeasible_days == 0 and evaluated_days > 0) else None
+    rob_annual_l = rob_period_l if is_complete_year else None
+
+    rob_period_diff_l = round(rob_period_l - s0_period_l, 2) if rob_period_l is not None else None
+    rob_period_diff_pct = (
+        round(((s0_period_l - rob_period_l) / s0_period_l) * 100.0, 2)
+        if (rob_period_l is not None and s0_period_l > 0)
         else None
     )
+    rob_diff_vs_base_l = rob_period_diff_l if is_complete_year else None
+    rob_diff_vs_base_pct = rob_period_diff_pct if is_complete_year else None
     rob_feasible_diff_l = (
         round(rob_feasible_modeled_sum - rob_feasible_baseline_sum, 2) if rob_feasible_days > 0 else None
     )
 
-    s1_diff_vs_base_l = round(s1_annual_l - s0_annual_l, 2)
-    s1_diff_vs_base_pct = round(((s0_annual_l - s1_annual_l) / s0_annual_l) * 100.0, 2) if s0_annual_l > 0 else None
+    s1_period_diff_l = round(s1_period_l - s0_period_l, 2)
+    s1_period_diff_pct = round(((s0_period_l - s1_period_l) / s0_period_l) * 100.0, 2) if s0_period_l > 0 else None
+    s1_diff_vs_base_l = s1_period_diff_l if is_complete_year else None
+    s1_diff_vs_base_pct = s1_period_diff_pct if is_complete_year else None
+
+    s0_wf_days = sum(b["water_demand_failure_days"] for b in s0_seasons.values())
+    s0_sal_days = sum(b["salinity_exceedance_days"] for b in s0_seasons.values())
+    s1_wf_days = sum(b["water_demand_failure_days"] for b in s1_seasons.values())
+    s1_sal_days = sum(b["salinity_exceedance_days"] for b in s1_seasons.values())
+    rob_wf_days = sum(b["water_demand_failure_days"] for b in rob_seasons.values())
+    rob_sal_days = sum(b["salinity_exceedance_days"] for b in rob_seasons.values())
 
     # Governance & Specialist Review Preservation
     blocking_reasons: List[str] = []
@@ -531,6 +604,8 @@ def run_historical_simulation(
             blocking_reasons.append("missing_drainage_evidence")
     if rob_infeasible_days > 0:
         blocking_reasons.append(f"infeasible_days_present:{rob_infeasible_days}")
+    if not is_complete_year:
+        blocking_reasons.append("incomplete_annual_weather_coverage")
     blocking_reasons.append("steady_state_historical_screening_only")
     specialist_review_required = True
     actionable = False
@@ -587,7 +662,10 @@ def run_historical_simulation(
             "evaluated_days": evaluated_days,
             "hargreaves_fallback_days": hargreaves_fallback_days,
             "missing_weather_days": missing_weather_days,
-            "annual_et0_mm": round(sum(all_et0), 1),
+            "is_complete_year": is_complete_year,
+            "period_completeness": period_completeness,
+            "period_et0_mm": round(sum(all_et0), 1),
+            "annual_et0_mm": round(sum(all_et0), 1) if is_complete_year else None,
             "mean_et0_mm": round(sum(all_et0) / len(all_et0), 2) if all_et0 else None,
             "min_et0_mm": round(min(all_et0), 2) if all_et0 else None,
             "max_et0_mm": round(max(all_et0), 2) if all_et0 else None,
@@ -598,52 +676,84 @@ def run_historical_simulation(
                 "policy_id": "S0",
                 "label": "Fixed Baseline Irrigation (S0)",
                 "evaluated_days": evaluated_days,
+                "evaluated_on_identical_mc_samples": True,
+                "period_volume_l": s0_period_l,
+                "period_volume_m3": round(s0_period_l / 1000.0, 3),
                 "annual_volume_l": s0_annual_l,
-                "annual_volume_m3": round(s0_annual_l / 1000.0, 3),
-                "per_palm_annual_m3": round((s0_annual_l / 1000.0) / cfg.tree_count, 3),
-                "mean_daily_liters": round(s0_annual_l / evaluated_days, 1) if evaluated_days else None,
-                "water_demand_failure_days": sum(b["water_demand_failure_days"] for b in s0_seasons.values()),
-                "salinity_exceedance_days": sum(b["salinity_exceedance_days"] for b in s0_seasons.values()),
+                "annual_volume_m3": round(s0_annual_l / 1000.0, 3) if s0_annual_l is not None else None,
+                "per_palm_annual_m3": round((s0_annual_l / 1000.0) / cfg.tree_count, 3) if s0_annual_l is not None else None,
+                "mean_daily_liters": round(s0_period_l / evaluated_days, 1) if evaluated_days else None,
+                "nominal_water_demand_failure_days": s0_wf_days,
+                "nominal_salinity_exceedance_days": s0_sal_days,
+                "water_demand_failure_days": s0_wf_days,
+                "salinity_exceedance_days": s0_sal_days,
+                "mean_assumed_satisfaction_fraction": _mean_or_none(s0_mc_sat),
+                "mean_assumed_water_failure_fraction": _mean_or_none(s0_mc_wf),
+                "mean_assumed_salinity_exceedance_fraction": _mean_or_none(s0_mc_sal),
+                "days_meeting_assumed_mc_target": s0_mc_target_days,
                 "seasonal": _finalize_seasonal(s0_seasons),
             },
             "crop_only": {
                 "policy_id": "S1",
                 "label": "Crop-Only Irrigation (S1, Zero Leaching)",
                 "evaluated_days": evaluated_days,
+                "evaluated_on_identical_mc_samples": True,
+                "period_volume_l": s1_period_l,
+                "period_volume_m3": round(s1_period_l / 1000.0, 3),
+                "period_water_difference_vs_baseline_l": s1_period_diff_l,
+                "period_water_difference_vs_baseline_pct": s1_period_diff_pct,
                 "annual_volume_l": s1_annual_l,
-                "annual_volume_m3": round(s1_annual_l / 1000.0, 3),
-                "per_palm_annual_m3": round((s1_annual_l / 1000.0) / cfg.tree_count, 3),
-                "mean_daily_liters": round(s1_annual_l / evaluated_days, 1) if evaluated_days else None,
+                "annual_volume_m3": round(s1_annual_l / 1000.0, 3) if s1_annual_l is not None else None,
+                "per_palm_annual_m3": round((s1_annual_l / 1000.0) / cfg.tree_count, 3) if s1_annual_l is not None else None,
+                "mean_daily_liters": round(s1_period_l / evaluated_days, 1) if evaluated_days else None,
                 "water_difference_vs_baseline_l": s1_diff_vs_base_l,
                 "water_difference_vs_baseline_pct": s1_diff_vs_base_pct,
-                "water_demand_failure_days": sum(b["water_demand_failure_days"] for b in s1_seasons.values()),
-                "salinity_exceedance_days": sum(b["salinity_exceedance_days"] for b in s1_seasons.values()),
+                "nominal_water_demand_failure_days": s1_wf_days,
+                "nominal_salinity_exceedance_days": s1_sal_days,
+                "water_demand_failure_days": s1_wf_days,
+                "salinity_exceedance_days": s1_sal_days,
+                "mean_assumed_satisfaction_fraction": _mean_or_none(s1_mc_sat),
+                "mean_assumed_water_failure_fraction": _mean_or_none(s1_mc_wf),
+                "mean_assumed_salinity_exceedance_fraction": _mean_or_none(s1_mc_sal),
+                "days_meeting_assumed_mc_target": s1_mc_target_days,
                 "seasonal": _finalize_seasonal(s1_seasons),
             },
             "uncertainty_aware": {
                 "policy_id": "robust_mc",
                 "label": f"Uncertainty-Aware Robust Screening (Phase B, >= {cfg.min_satisfaction_fraction * 100:.0f}% assumed satisfaction)",
                 "evaluated_days": evaluated_days,
+                "evaluated_on_identical_mc_samples": True,
                 "feasible_days": rob_feasible_days,
                 "infeasible_days": rob_infeasible_days,
                 "infeasible_days_never_counted_as_zero_savings": True,
+                "period_volume_l": rob_period_l,
+                "period_volume_m3": round(rob_period_l / 1000.0, 3) if rob_period_l is not None else None,
+                "period_water_difference_vs_baseline_l": rob_period_diff_l,
+                "period_water_difference_vs_baseline_pct": rob_period_diff_pct,
                 "annual_volume_l": rob_annual_l,
                 "annual_volume_m3": round(rob_annual_l / 1000.0, 3) if rob_annual_l is not None else None,
                 "per_palm_annual_m3": round((rob_annual_l / 1000.0) / cfg.tree_count, 3) if rob_annual_l is not None else None,
                 "feasible_days_modeled_volume_l": round(rob_feasible_modeled_sum, 2),
-                "annual_volume_with_baseline_fallback_l": rob_fallback_annual_l,
-                "annual_volume_with_baseline_fallback_m3": round(rob_fallback_annual_l / 1000.0, 3),
+                "period_volume_with_baseline_fallback_l": rob_fallback_period_l,
+                "annual_volume_with_baseline_fallback_l": rob_fallback_period_l if is_complete_year else None,
+                "annual_volume_with_baseline_fallback_m3": round(rob_fallback_period_l / 1000.0, 3) if is_complete_year else None,
                 "mean_daily_liters_on_feasible_days": round(rob_feasible_modeled_sum / rob_feasible_days, 1) if rob_feasible_days else None,
-                "mean_assumed_satisfaction_fraction": round(sum(rob_sat_rates) / len(rob_sat_rates), 4) if rob_sat_rates else None,
+                "mean_assumed_satisfaction_fraction": _mean_or_none(rob_sat_rates),
+                "mean_assumed_water_failure_fraction": _mean_or_none(rob_mc_wf),
+                "mean_assumed_salinity_exceedance_fraction": _mean_or_none(rob_mc_sal),
+                "days_meeting_assumed_mc_target": rob_mc_target_days,
                 "water_difference_vs_baseline_l": rob_diff_vs_base_l,
                 "water_difference_vs_baseline_pct": rob_diff_vs_base_pct,
                 "feasible_days_difference_vs_baseline_l": rob_feasible_diff_l,
-                "water_demand_failure_days": sum(b["water_demand_failure_days"] for b in rob_seasons.values()),
-                "salinity_exceedance_days": sum(b["salinity_exceedance_days"] for b in rob_seasons.values()),
+                "nominal_water_demand_failure_days": rob_wf_days,
+                "nominal_salinity_exceedance_days": rob_sal_days,
+                "water_demand_failure_days": rob_wf_days,
+                "salinity_exceedance_days": rob_sal_days,
                 "seasonal": _finalize_seasonal(rob_seasons, allow_null_on_infeasible=True),
             },
         },
         "governance": {
+            "advisory_only": True,
             "specialist_review_required": specialist_review_required,
             "actionable": actionable,
             "blocking_reasons": blocking_reasons,

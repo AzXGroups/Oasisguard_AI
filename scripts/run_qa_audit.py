@@ -23,7 +23,7 @@ AUDIT_JSON = REPO_ROOT / "docs" / "qa_audit_latest.json"
 def _run_step(title: str, args: list[str]) -> int:
     print(f"\n=== {title} ===")
     env = os.environ.copy()
-    env["PYTHONPATH"] = f"{REPO_ROOT / 'src'};{REPO_ROOT / 'backend'}"
+    env["PYTHONPATH"] = os.pathsep.join([str(REPO_ROOT / "src"), str(REPO_ROOT / "backend")])
     env["NO_PROXY"] = "127.0.0.1,localhost"
     proc = subprocess.run(args, cwd=str(REPO_ROOT), env=env)
     return proc.returncode

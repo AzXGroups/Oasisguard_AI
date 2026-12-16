@@ -1132,6 +1132,23 @@ table.og-table th {
   .topbar-controls .lang-toggle {
     display: none;
   }
+  /* P2 #11: On mobile/tablet, show water figures and safety guidance BEFORE decorative imagery */
+  .home-col .kpi-pair {
+    order: 1;
+  }
+  .home-col .caution-banner {
+    order: 2;
+  }
+  .home-col .next-check-card {
+    order: 3;
+  }
+  .home-col .hero-photo-card {
+    order: 4;
+    aspect-ratio: 16 / 9;
+  }
+  .home-col > :not(.kpi-pair):not(.caution-banner):not(.next-check-card):not(.hero-photo-card) {
+    order: 5;
+  }
 }
 
 @media (max-width: 480px) {

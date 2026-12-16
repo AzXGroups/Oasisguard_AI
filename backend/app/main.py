@@ -1,8 +1,13 @@
 """OasisGuard HTTP API."""
 
+from collections import deque
+import hashlib
 import hmac
 import re
+import secrets
+import time
 from typing import Literal
+from urllib.parse import urlparse
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse, Response
@@ -45,6 +50,9 @@ from oasisguard.decision.report import build_report, render_farmer_summary_repor
 from oasisguard.ui_helpers import build_farmer_summary
 from oasisguard.virtual_farm import build_virtual_farm_state, load_verified_historical_weather
 
+APP_VERSION = "0.8.0"
+DEMO_SESSION_COOKIE = "oasisguard_demo_session"
+
 OPENAPI_TAGS = [
     {"name": "health", "description": "Process status. Does not report agronomic performance."},
     {"name": "farms", "description": "Farm records and configurable salinity alerts."},
@@ -68,7 +76,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="OasisGuard AI",
-        version="0.7.1",
+        version=APP_VERSION,
         summary="Water demand and salinity screening for date-palm irrigation decisions.",
         description=(
             "Planning calculations for the Tatweer Environment Track. "
@@ -102,6 +110,59 @@ def create_app() -> FastAPI:
     app.state.settings = settings
     app.state.repository = repository
     app.state.feedback_repository = feedback_repo
+    app.state.session_signing_key = settings.session_secret or secrets.token_urlsafe(32)
+    app.state.demo_write_windows: dict[str, deque[float]] = {}
+
+    def _sign_demo_session(session_id: str) -> str:
+        sig = hmac.new(
+            app.state.session_signing_key.encode("utf-8"),
+            f"sess:{session_id}".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        return f"{session_id}.{sig}"
+
+    def _derive_csrf_token(session_id: str) -> str:
+        return hmac.new(
+            app.state.session_signing_key.encode("utf-8"),
+            f"csrf:{session_id}".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+
+    def _verify_demo_cookie(request: Request) -> str:
+        raw = (request.cookies.get(DEMO_SESSION_COOKIE) or "").strip()
+        if not raw or "." not in raw:
+            return ""
+        sid, sig = raw.split(".", 1)
+        if not sid or len(sid) > 96 or not re.fullmatch(r"[A-Za-z0-9_-]+", sid):
+            return ""
+        expected = _sign_demo_session(sid).split(".", 1)[1]
+        if not hmac.compare_digest(sig, expected):
+            return ""
+        return sid
+
+    def _has_valid_internal_token(request: Request, active: Settings) -> bool:
+        expected = active.internal_api_token
+        if not expected:
+            return True
+        provided = (request.headers.get("X-OasisGuard-Internal-Token") or "").strip()
+        if not provided:
+            auth_header = (request.headers.get("Authorization") or "").strip()
+            if auth_header.lower().startswith("bearer "):
+                provided = auth_header[7:].strip()
+        return bool(provided and hmac.compare_digest(provided, expected))
+
+    def _enforce_demo_write_rate_limit(session_id: str, active: Settings) -> None:
+        limit = max(1, int(active.public_demo_write_rate_limit_rpm))
+        now = time.monotonic()
+        win = app.state.demo_write_windows.setdefault(session_id, deque())
+        while win and (now - win[0]) >= 60.0:
+            win.popleft()
+        if len(win) >= limit:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Public demo rate limit exceeded ({limit} write requests per minute). Please wait briefly and try again.",
+            )
+        win.append(now)
 
     @app.exception_handler(IrrigationError)
     @app.exception_handler(SalinityError)
@@ -141,35 +202,95 @@ def create_app() -> FastAPI:
         request: Request,
         active: Settings = Depends(current_settings),
     ) -> None:
-        """Protect data-changing and Copilot endpoints when OASISGUARD_INTERNAL_API_TOKEN is set."""
-        expected = active.internal_api_token
-        if not expected:
-            return
-        provided = (request.headers.get("X-OasisGuard-Internal-Token") or "").strip()
-        if not provided:
-            auth_header = (request.headers.get("Authorization") or "").strip()
-            if auth_header.lower().startswith("bearer "):
-                provided = auth_header[7:].strip()
-        if not provided or not hmac.compare_digest(provided, expected):
+        """Protect server-to-server & admin endpoints strictly with OASISGUARD_INTERNAL_API_TOKEN."""
+        if not _has_valid_internal_token(request, active):
             raise HTTPException(
                 status_code=401,
                 detail="Unauthorized: valid server-to-server API token required.",
             )
 
+    def require_write_or_demo_session_auth(
+        request: Request,
+        active: Settings = Depends(current_settings),
+    ) -> None:
+        """Authorize server-to-server token OR verified public-demo HttpOnly cookie + CSRF + rate limit."""
+        if _has_valid_internal_token(request, active):
+            return
+        if active.public_demo_mode:
+            sid = _verify_demo_cookie(request)
+            csrf = (request.headers.get("X-OasisGuard-CSRF-Token") or "").strip()
+            if sid and csrf and hmac.compare_digest(csrf, _derive_csrf_token(sid)):
+                _enforce_demo_write_rate_limit(sid, active)
+                return
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized: valid API token or verified public-demo session required.",
+        )
+
     def resolve_session_id(request: Request) -> str:
-        raw = (request.headers.get("X-OasisGuard-Session-Id") or "").strip()
-        if not raw or len(raw) > 128 or not re.fullmatch(r"[A-Za-z0-9_-]+", raw):
-            return ""
-        return raw
+        # Prefer server-verified HttpOnly demo cookie so browser clients cannot spoof another session
+        cookie_sid = _verify_demo_cookie(request)
+        if cookie_sid:
+            return cookie_sid
+        # Allow X-OasisGuard-Session-Id header only for authenticated server-to-server / local dev requests
+        if _has_valid_internal_token(request, app.state.settings):
+            raw = (request.headers.get("X-OasisGuard-Session-Id") or "").strip()
+            if raw and len(raw) <= 128 and re.fullmatch(r"[A-Za-z0-9_-]+", raw):
+                return raw
+        return ""
+
+    @app.post("/api/v1/session/demo", tags=["health"])
+    def create_demo_session(
+        request: Request,
+        active: Settings = Depends(current_settings),
+    ) -> JSONResponse:
+        """Issue an HttpOnly HMAC-signed public-demo session cookie and bound CSRF token (no secrets exposed)."""
+        if not active.public_demo_mode:
+            raise HTTPException(
+                status_code=403,
+                detail="Public demo sessions are disabled when OASISGUARD_PUBLIC_DEMO_MODE is false.",
+            )
+        origin = (request.headers.get("Origin") or "").strip()
+        host = (request.headers.get("Host") or "").strip().lower()
+        if origin and host:
+            parsed = urlparse(origin)
+            origin_host = (parsed.netloc or "").lower()
+            if origin_host and origin_host != host:
+                raise HTTPException(status_code=403, detail="Cross-origin demo session initialization rejected.")
+
+        sid = _verify_demo_cookie(request) or f"demo_{secrets.token_hex(12)}"
+        csrf = _derive_csrf_token(sid)
+        resp = JSONResponse(
+            content={
+                "session_active": True,
+                "public_demo_mode": True,
+                "csrf_token": csrf,
+                "rate_limit_rpm": active.public_demo_write_rate_limit_rpm,
+            }
+        )
+        is_https = (
+            request.url.scheme == "https"
+            or (request.headers.get("X-Forwarded-Proto") or "").lower() == "https"
+        )
+        resp.set_cookie(
+            key=DEMO_SESSION_COOKIE,
+            value=_sign_demo_session(sid),
+            httponly=True,
+            samesite="lax",
+            secure=is_https,
+            path="/",
+            max_age=86400,
+        )
+        return resp
 
     @app.get("/api/v1/health", tags=["health"])
     def health() -> dict:
-        return {"status": "ok", "service": "oasisguard", "version": "0.7.1"}
+        return {"status": "ok", "service": "oasisguard", "version": APP_VERSION}
 
     @app.get("/api/v1/meta", tags=["health"])
     def meta(active: Settings = Depends(current_settings)) -> dict:
         return {
-            "version": "0.7.1",
+            "version": APP_VERSION,
             "database": "sqlite",
             "supabase_configured": False,
             "supabase_migration": (
@@ -222,7 +343,7 @@ def create_app() -> FastAPI:
         "/api/v1/farms",
         tags=["farms"],
         status_code=201,
-        dependencies=[Depends(require_internal_auth)],
+        dependencies=[Depends(require_write_or_demo_session_auth)],
     )
     def create_farm(
         payload: FarmCreate,
@@ -248,7 +369,7 @@ def create_app() -> FastAPI:
     @app.patch(
         "/api/v1/farms/{farm_id}",
         tags=["farms"],
-        dependencies=[Depends(require_internal_auth)],
+        dependencies=[Depends(require_write_or_demo_session_auth)],
     )
     def update_farm(
         farm_id: str,
@@ -288,7 +409,7 @@ def create_app() -> FastAPI:
     @app.delete(
         "/api/v1/farms/{farm_id}",
         tags=["farms"],
-        dependencies=[Depends(require_internal_auth)],
+        dependencies=[Depends(require_write_or_demo_session_auth)],
     )
     def delete_farm(
         farm_id: str,
@@ -471,7 +592,7 @@ def create_app() -> FastAPI:
     @app.post(
         "/api/v1/copilot/chat",
         tags=["copilot"],
-        dependencies=[Depends(require_internal_auth)],
+        dependencies=[Depends(require_write_or_demo_session_auth)],
     )
     def copilot_chat(
         payload: CopilotChatRequest,
@@ -516,7 +637,7 @@ def create_app() -> FastAPI:
         "/api/v1/feedback",
         tags=["feedback"],
         status_code=201,
-        dependencies=[Depends(require_internal_auth)],
+        dependencies=[Depends(require_write_or_demo_session_auth)],
     )
     def submit_feedback(
         payload: AnonymousFeedbackCreate,
@@ -533,13 +654,13 @@ def create_app() -> FastAPI:
                 active.feedback_supabase_key,
                 payload,
                 table=active.feedback_supabase_table,
-                app_version="0.7.1",
+                app_version=APP_VERSION,
             )
         webhook_saved = forward_feedback_to_webhook(
-            active.feedback_webhook_url, payload, app_version="0.7.1"
+            active.feedback_webhook_url, payload, app_version=APP_VERSION
         )
         durable = supa_saved or webhook_saved
-        record = store.create_submission(payload, app_version="0.7.1", forwarded_to_external=durable)
+        record = store.create_submission(payload, app_version=APP_VERSION, forwarded_to_external=durable)
 
         # Never report durable success when Supabase is configured and failed without an external fallback
         if supa_configured and not durable:

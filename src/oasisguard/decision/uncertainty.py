@@ -181,11 +181,73 @@ def _vectorized_leaching_requirement(
 
 
 def _safe_quantiles(arr: np.ndarray) -> tuple[Optional[float], Optional[float], Optional[float]]:
+    """Conditional finite-sample quantiles (used for bounded LF and explicit finite-only disclosure)."""
     finite = arr[np.isfinite(arr)]
     if finite.size == 0:
         return None, None, None
     p05, p50, p95 = np.quantile(finite, [0.05, 0.50, 0.95])
     return float(p05), float(p50), float(p95)
+
+
+def _full_sample_ece_quantiles(arr: np.ndarray) -> Dict[str, Any]:
+    """
+    Compute full-sample order-statistic quantiles retaining +inf (zero-drainage with ECw > 0)
+    at the upper tail so unbounded tail risk is never hidden, while keeping outputs strictly
+    valid RFC 8259 JSON (None + explicit *_unbounded boolean flags instead of Infinity).
+    """
+    n = int(arr.size)
+    if n == 0:
+        return {
+            "p05": None, "p50": None, "p95": None,
+            "p05_unbounded": False, "p50_unbounded": False, "p95_unbounded": False,
+            "finite_only_p05": None, "finite_only_p50": None, "finite_only_p95": None,
+            "non_finite_fraction": 1.0,
+            "note": "No Monte Carlo samples evaluated.",
+        }
+
+    # Replace NaN (should not occur) defensively; preserve +inf in sorted order
+    sorted_vals = np.sort(arr)
+    finite_mask = np.isfinite(sorted_vals)
+    finite_count = int(np.sum(finite_mask))
+    non_finite_frac = 1.0 - (finite_count / n)
+
+    def _q_at(prob: float) -> tuple[Optional[float], bool]:
+        idx = min(n - 1, max(0, int(np.ceil(prob * n)) - 1))
+        val = float(sorted_vals[idx])
+        if np.isfinite(val):
+            # When the upper bracket is also finite, match linear interpolation closely
+            hi_idx = min(n - 1, idx + 1)
+            if np.isfinite(float(sorted_vals[hi_idx])):
+                pos = prob * (n - 1)
+                lo = int(np.floor(pos))
+                hi = int(np.ceil(pos))
+                if np.isfinite(float(sorted_vals[lo])) and np.isfinite(float(sorted_vals[hi])):
+                    interp = float(sorted_vals[lo]) * (1.0 - (pos - lo)) + float(sorted_vals[hi]) * (pos - lo)
+                    return interp, False
+            return val, False
+        return None, True
+
+    p05, p05_unb = _q_at(0.05)
+    p50, p50_unb = _q_at(0.50)
+    p95, p95_unb = _q_at(0.95)
+    f05, f50, f95 = _safe_quantiles(sorted_vals)
+
+    if non_finite_frac <= 0.0:
+        note = "All Monte Carlo samples produced finite steady-state ECe_ss values."
+    else:
+        note = (
+            f"{non_finite_frac * 100:.1f}% of Monte Carlo samples had zero modeled drainage (LF=0 with ECw>0), "
+            "yielding unbounded steady-state ECe_ss (+inf). Unbounded full-sample percentiles are returned as null "
+            "with *_unbounded=true; finite_only_* values are strictly conditional on the remaining finite subset."
+        )
+
+    return {
+        "p05": p05, "p50": p50, "p95": p95,
+        "p05_unbounded": p05_unb, "p50_unbounded": p50_unb, "p95_unbounded": p95_unb,
+        "finite_only_p05": f05, "finite_only_p50": f50, "finite_only_p95": f95,
+        "non_finite_fraction": non_finite_frac,
+        "note": note,
+    }
 
 
 def run_monte_carlo_uncertainty(
@@ -290,7 +352,8 @@ def run_monte_carlo_uncertainty(
         lr_fail_frac = float(np.mean(lr_shortfall[idx]))
         finite_ece_frac = float(np.mean(np.isfinite(ece_ss[idx])))
 
-        ece_p05, ece_p50, ece_p95 = _safe_quantiles(ece_ss[idx])
+        ece_q = _full_sample_ece_quantiles(ece_ss[idx])
+        ece_p05, ece_p50, ece_p95 = ece_q["p05"], ece_q["p50"], ece_q["p95"]
         lf_p05, lf_p50, lf_p95 = _safe_quantiles(lf[idx])
 
         if cand.get("option_id") == "S0":
@@ -316,9 +379,17 @@ def run_monte_carlo_uncertainty(
                 "severe_salinity_exceedance_fraction": round(sal90_frac, 4),
                 "lr_shortfall_fraction": round(lr_fail_frac, 4),
                 "finite_ece_fraction": round(finite_ece_frac, 4),
+                "non_finite_ece_fraction": round(ece_q["non_finite_fraction"], 4),
                 "ece_ss_p05_ds_m": round(ece_p05, 3) if ece_p05 is not None else None,
                 "ece_ss_p50_ds_m": round(ece_p50, 3) if ece_p50 is not None else None,
                 "ece_ss_p95_ds_m": round(ece_p95, 3) if ece_p95 is not None else None,
+                "ece_ss_p05_unbounded": ece_q["p05_unbounded"],
+                "ece_ss_p50_unbounded": ece_q["p50_unbounded"],
+                "ece_ss_p95_unbounded": ece_q["p95_unbounded"],
+                "ece_ss_finite_only_p05_ds_m": round(ece_q["finite_only_p05"], 3) if ece_q["finite_only_p05"] is not None else None,
+                "ece_ss_finite_only_p50_ds_m": round(ece_q["finite_only_p50"], 3) if ece_q["finite_only_p50"] is not None else None,
+                "ece_ss_finite_only_p95_ds_m": round(ece_q["finite_only_p95"], 3) if ece_q["finite_only_p95"] is not None else None,
+                "ece_quantiles_note": ece_q["note"],
                 "lf_p05": round(lf_p05, 4) if lf_p05 is not None else None,
                 "lf_p50": round(lf_p50, 4) if lf_p50 is not None else None,
                 "lf_p95": round(lf_p95, 4) if lf_p95 is not None else None,

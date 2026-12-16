@@ -94,7 +94,7 @@
 
   const I18N = {
     en: {
-      brand_sub: "Al Dhafra · v0.8 Preview",
+      brand_sub: "Al Dhafra · v0.8.0",
       nav_home: "Home",
       nav_my_farm: "My Farm",
       nav_simulation: "Simulation",
@@ -159,9 +159,9 @@
       why_review_low_title: "Why check with a specialist when salt risk looks low?",
       glossary_title: "Simple terms guide",
       tech_expand_title: "Expandable technical summary",
-      risk_low: "Low risk",
-      risk_moderate: "Moderate risk",
-      risk_high: "High risk",
+      risk_low: "Low modeled risk",
+      risk_moderate: "Moderate modeled risk",
+      risk_high: "High modeled risk",
       risk_insufficient_evidence: "Missing data",
       sim_disclaimer:
         "Conceptual illustration only: visualizes steady-state FAO-29 40-30-20-10 screening outputs and assumed Monte Carlo uncertainty ranges. Not a dynamic transient soil simulation or real sensor feed.",
@@ -203,7 +203,7 @@
       analytics_iot: "ML & Future ESP32 IoT Hardware Boundary (Honesty Guardrails)",
     },
     ar: {
-      brand_sub: "الظفرة · إصدار معاينة v0.8",
+      brand_sub: "الظفرة · الإصدار v0.8.0",
       nav_home: "الرئيسية",
       nav_my_farm: "مزرعتي",
       nav_simulation: "المحاكاة",
@@ -268,9 +268,9 @@
       why_review_low_title: "لماذا يُطلب رأي المختص حتى عندما تبدو الملوحة منخفضة؟",
       glossary_title: "دليل المصطلحات المبسّط",
       tech_expand_title: "ملخص فني قابل للتوسيع",
-      risk_low: "مخاطر منخفضة",
-      risk_moderate: "مخاطر متوسطة",
-      risk_high: "مخاطر مرتفعة",
+      risk_low: "مخاطر نموذجية منخفضة",
+      risk_moderate: "مخاطر نموذجية متوسطة",
+      risk_high: "مخاطر نموذجية مرتفعة",
       risk_insufficient_evidence: "بيانات ناقصة",
       sim_disclaimer:
         "توضيح مفاهيمي فقط: يعرض مخرجات الفحص المستقر لنموذج FAO-29 (40-30-20-10) ونطاقات عدم اليقين المفترضة؛ ليس محاكاة ديناميكية للتربة ولا مستشعرات حية.",
@@ -330,6 +330,11 @@
     simPlaying: true,
     simAnimHandle: null,
     simPlaybackIdx: 0,
+    simPlaybackOverride: null,
+    histSim: null,
+    histSimBusy: false,
+    histSimError: null,
+    demoCsrfToken: null,
     mcTargetPct: 85,
     mcSamples: 1000,
     chatAudience: "farmer",
@@ -361,12 +366,40 @@
     return Number(v).toLocaleString("en-US", { maximumFractionDigits: maxFrac });
   }
 
-  async function apiFetch(path, options = {}) {
-    const headers = Object.assign(
-      { "X-OasisGuard-Session-Id": SESSION_ID },
-      options.headers || {}
-    );
-    const resp = await fetch("/api/v1" + path, { ...options, headers });
+  async function ensureDemoSession() {
+    if (!state.meta || !state.meta.public_demo_mode) return;
+    try {
+      const resp = await fetch("/api/v1/session/demo", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      if (resp.ok) {
+        const body = await resp.json();
+        state.demoCsrfToken = body.csrf_token || null;
+      }
+    } catch (_) {
+      state.demoCsrfToken = null;
+    }
+  }
+
+  async function apiFetch(path, options = {}, _retried = false) {
+    const headers = Object.assign({}, options.headers || {});
+    if (state.demoCsrfToken) {
+      headers["X-OasisGuard-CSRF-Token"] = state.demoCsrfToken;
+    } else if (!state.meta || !state.meta.public_demo_mode) {
+      headers["X-OasisGuard-Session-Id"] = SESSION_ID;
+    }
+    const resp = await fetch("/api/v1" + path, {
+      ...options,
+      credentials: "same-origin",
+      headers,
+    });
+    if (resp.status === 401 && !_retried && state.meta && state.meta.public_demo_mode) {
+      await ensureDemoSession();
+      if (state.demoCsrfToken) {
+        return apiFetch(path, options, true);
+      }
+    }
     if (!resp.ok) {
       let detail = `HTTP ${resp.status}`;
       try {
@@ -401,15 +434,26 @@
   }
 
   function buildAnalysisPayload(cfgOverride) {
-    const c = cfgOverride || state.activeConfig;
+    const baseCfg = cfgOverride || state.activeConfig;
+    // P1 #7: Historical playback uses an isolated override and never mutates saved/real-farm config
+    const playback = !cfgOverride && state.page === "simulation" ? state.simPlaybackOverride : null;
+    const c = playback ? { ...baseCfg, et0_mm_per_day: playback.et0_mm_per_day } : baseCfg;
     const isDemo = c.origin === "synthetic_demonstration";
-    const et0Origin =
-      state.weatherMeta && (state.weatherMeta.provenance === "open_meteo_api" || state.weatherMeta.provenance === "open_meteo_cache")
-        ? "weather_model"
-        : isDemo
-        ? "synthetic_demonstration"
-        : "measured";
+    const et0Origin = playback
+      ? "weather_model"
+      : state.weatherMeta && (state.weatherMeta.provenance === "open_meteo_api" || state.weatherMeta.provenance === "open_meteo_cache")
+      ? "weather_model"
+      : isDemo
+      ? "synthetic_demonstration"
+      : "measured";
     const originVal = isDemo ? "synthetic_demonstration" : "measured";
+
+    // P0 #4: Never fabricate previous_ece_ds_m; keep null unless explicitly entered by the user
+    const rawPrevEce = c.previous_ece_ds_m;
+    const prevEceVal =
+      c.salinity_kind === "ece" && rawPrevEce !== null && rawPrevEce !== undefined && String(rawPrevEce).trim() !== ""
+        ? Number(rawPrevEce)
+        : null;
 
     const salObj = {
       kind: c.salinity_kind || "ecw",
@@ -418,7 +462,7 @@
       measured_at: c.salinity_kind === "ece" && c.measured_at ? c.measured_at : null,
       ece_alert_ds_m: c.salinity_kind === "ece" ? Number(c.ece_alert_ds_m || 5.0) : null,
       ecw_alert_ds_m: c.salinity_kind === "ecw" ? Number(c.ecw_alert_ds_m || 2.7) : null,
-      previous_ece_ds_m: c.salinity_kind === "ece" ? Math.max(0, Number(c.ec_value_ds_m || 4) - 0.2) : null,
+      previous_ece_ds_m: prevEceVal,
     };
 
     return {
@@ -520,6 +564,8 @@
   function selectSource(sourceId) {
     state.sourceId = sourceId;
     state.weatherMeta = null;
+    state.simPlaybackOverride = null;
+    state.histSim = null;
     state.chatMessages = []; // Stale-context prevention
     if (PRESETS[sourceId]) {
       state.activeConfig = { ...PRESETS[sourceId] };
@@ -622,9 +668,17 @@
       cancelAnimationFrame(state.simAnimHandle);
       state.simAnimHandle = null;
     }
+    const leavingPlayback = state.page === "simulation" && page !== "simulation" && state.simPlaybackOverride !== null;
+    if (leavingPlayback) {
+      state.simPlaybackOverride = null;
+    }
     state.page = page;
     updatePageTitle();
-    renderActiveView();
+    if (leavingPlayback) {
+      refreshAnalysis();
+    } else {
+      renderActiveView();
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -717,7 +771,7 @@
 
           ${
             topMeas
-              ? `<div class="card" style="padding:14px 16px;">
+              ? `<div class="card next-check-card" style="padding:14px 16px;">
                   <div style="font-weight:800;color:var(--forest);margin-bottom:4px;">🧭 ${esc(tr("next_check_title"))}: ${esc(nextTitle)}</div>
                   <p class="muted">${esc(nextPlain)}</p>
                 </div>`
@@ -950,6 +1004,10 @@
                 <label for="cfg-measured-at">${isAr ? "تاريخ فحص ECe المخبري (اختياري)" : "Lab ECe sampling date (optional)"}</label>
                 <input id="cfg-measured-at" type="date" value="${c.measured_at ? esc(c.measured_at.slice(0, 10)) : ""}" />
               </div>
+              <div class="field" id="cfg-prev-ece-wrap" ${c.salinity_kind === "ece" ? "" : "hidden"}>
+                <label for="cfg-prev-ece">${isAr ? "قراءة ECe مخبرية سابقة (اختياري، dS/m)" : "Previous lab ECe reading (optional, dS/m)"}</label>
+                <input id="cfg-prev-ece" type="number" min="0" max="40" step="0.1" placeholder="${isAr ? "يُترك فارغاً إذا لم يوجد" : "Leave blank if none"}" value="${c.previous_ece_ds_m != null ? esc(c.previous_ece_ds_m) : ""}" />
+              </div>
               <div class="field">
                 <label for="cfg-origin">${isAr ? "نوع السجل" : "Input origin"}</label>
                 <select id="cfg-origin">
@@ -1042,12 +1100,16 @@
     `;
 
     document.getElementById("cfg-salkind").onchange = (e) => {
-      document.getElementById("cfg-date-wrap").hidden = e.target.value !== "ece";
+      const isEce = e.target.value === "ece";
+      document.getElementById("cfg-date-wrap").hidden = !isEce;
+      const prevWrap = document.getElementById("cfg-prev-ece-wrap");
+      if (prevWrap) prevWrap.hidden = !isEce;
     };
 
     document.getElementById("farm-config-form").onsubmit = (e) => {
       e.preventDefault();
       const dateStr = document.getElementById("cfg-measured-at").value;
+      const prevEceRaw = (document.getElementById("cfg-prev-ece")?.value || "").trim();
       state.activeConfig = {
         ...state.activeConfig,
         area_m2: Number(document.getElementById("cfg-area").value),
@@ -1062,9 +1124,11 @@
         salinity_kind: document.getElementById("cfg-salkind").value,
         ec_value_ds_m: Number(document.getElementById("cfg-ec").value),
         measured_at: dateStr ? `${dateStr}T00:00:00Z` : null,
+        previous_ece_ds_m: prevEceRaw !== "" ? Number(prevEceRaw) : null,
         origin: document.getElementById("cfg-origin").value,
         drainage_evidence_confirmed: document.getElementById("cfg-drainage").checked,
       };
+      state.histSim = null;
       refreshAnalysis();
     };
 
@@ -1216,7 +1280,7 @@
             </div>
           </div>
 
-          <details class="og-details" style="margin-top:12px;">
+          <details class="og-details" style="margin-top:12px;" ${state.simPlaybackOverride ? "open" : ""}>
             <summary>🗓️ ${esc(tr("sim_playback_title"))}</summary>
             ${
               playDays.length
@@ -1225,6 +1289,19 @@
                       ? tr("sim_playback_hist", { range: hist.date_range, attr: hist.attribution })
                       : tr("sim_playback_live", { n: playDays.length })
                   )}</p>
+                  ${
+                    state.simPlaybackOverride
+                      ? `<div class="caution-banner" style="margin-top:8px;padding:10px 12px;font-size:0.84rem;">
+                           <span aria-hidden="true">📅</span>
+                           <div style="flex:1;">
+                             <strong>${isAr ? "وضع إعادة تشغيل الطقس التاريخي مفعّل" : "Historical Weather Reanalysis Playback Active"}:</strong>
+                             <span class="ltr-num">${esc(state.simPlaybackOverride.date)} · ET₀ = ${fmtNum(state.simPlaybackOverride.et0_mm_per_day, 2)} mm/day</span>
+                             <p style="margin:2px 0 0;">${isAr ? "لا يتم تعديل إعدادات مزرعتك المحفوظة أو قراءاتها أثناء العرض التاريخي." : "Weather-model reanalysis playback only — your saved farm configuration and measurements are not modified."}</p>
+                           </div>
+                           <button type="button" class="btn btn-outline" id="btn-exit-playback" style="min-height:38px;padding:4px 10px;font-size:0.8rem;">${isAr ? "إنهاء العرض" : "Exit playback"}</button>
+                         </div>`
+                      : ""
+                  }
                   <div class="field" style="margin-top:8px;">
                     <label for="sim-day-slider">${esc(playDays[Math.min(state.simPlaybackIdx, playDays.length - 1)].date)} · ET₀ = ${playDays[Math.min(state.simPlaybackIdx, playDays.length - 1)].et0_fao_evapotranspiration_mm} mm/d</label>
                     <input id="sim-day-slider" type="range" min="0" max="${playDays.length - 1}" step="1" value="${Math.min(state.simPlaybackIdx, playDays.length - 1)}" />
@@ -1289,6 +1366,19 @@
             </table>
           </div>
         </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+            <div>
+              <h3 class="section-title" style="margin:0;">📅 ${isAr ? "مقارنة العام التاريخي والمواسم — ليوا، الظفرة (2025)" : "2025 Al Dhafra Historical Annual & Seasonal Comparison"}</h3>
+              <p class="muted">${isAr ? "تقييم السياسات الثلاث على نفس سجل الطقس التاريخي (Open-Meteo ERA5، CC BY 4.0) — فحص إرشادي فقط مع مراجعة المختص." : "Compares Fixed Baseline, Crop-Only, and Uncertainty-Aware policies across identical 2025 Liwa ERA5 weather (CC BY 4.0) — advisory screening only."}</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-run-hist-sim" style="min-height:44px;" ${state.histSimBusy ? "disabled" : ""}>
+              ${state.histSimBusy ? (isAr ? "جارٍ تشغيل 365 يوماً…" : "Running 365-day simulation…") : (isAr ? "تشغيل مقارنة 2025 الكاملة" : "Run full 2025 comparison")}
+            </button>
+          </div>
+          ${renderHistoricalComparisonBody(isAr)}
+        </div>
       </div>
     `;
 
@@ -1309,6 +1399,8 @@
       inp.onchange = () => {
         state.activeConfig[key] = Number(inp.value);
         if (key === "ec_value_ds_m") state.activeConfig.salinity_kind = "ecw";
+        if (key === "et0_mm_per_day") state.simPlaybackOverride = null;
+        state.histSim = null;
         refreshAnalysis();
       };
     };
@@ -1323,19 +1415,191 @@
       refreshAnalysis();
     };
 
+    const exitPlayBtn = document.getElementById("btn-exit-playback");
+    if (exitPlayBtn) {
+      exitPlayBtn.onclick = () => {
+        state.simPlaybackOverride = null;
+        refreshAnalysis();
+      };
+    }
+
     const daySlider = document.getElementById("sim-day-slider");
     if (daySlider) {
       daySlider.onchange = () => {
         state.simPlaybackIdx = Number(daySlider.value);
         const dayObj = playDays[state.simPlaybackIdx];
         if (dayObj && dayObj.et0_fao_evapotranspiration_mm != null) {
-          state.activeConfig.et0_mm_per_day = Number(dayObj.et0_fao_evapotranspiration_mm);
+          // P1 #7: Store isolated playback override with historical reanalysis provenance; never mutate activeConfig!
+          state.simPlaybackOverride = {
+            date: dayObj.date,
+            et0_mm_per_day: Number(dayObj.et0_fao_evapotranspiration_mm),
+            tmax_c: dayObj.temperature_2m_max_c ?? null,
+            tmin_c: dayObj.temperature_2m_min_c ?? null,
+            source: hist ? hist.source : "open-meteo",
+            provenance: hist ? hist.provenance : "open_meteo_api",
+            attribution: hist ? hist.attribution : "Weather data by Open-Meteo.com (CC BY 4.0)",
+          };
           refreshAnalysis();
         }
       };
     }
 
+    const histBtn = document.getElementById("btn-run-hist-sim");
+    if (histBtn) {
+      histBtn.onclick = () => runHistoricalComparison();
+    }
+
     startSimulationCanvasLoop(vf, panels);
+  }
+
+  function renderHistoricalComparisonBody(isAr) {
+    if (state.histSimError) {
+      return `<p class="muted" style="color:var(--red-ink);">${esc(state.histSimError)}</p>`;
+    }
+    const h = state.histSim;
+    if (!h) {
+      return `<p class="muted">${isAr ? "اضغط الزر أعلاه لتشغيل مقارنة السياسات على كامل 365 يوماً من طقس ليوا التاريخي (2025) باستخدام معلمات المزرعة الحالية." : "Click above to compare Fixed Baseline, Crop-Only, and Uncertainty-Aware policies across all 365 verified days of 2025 Liwa weather using the current farm parameters."}</p>`;
+    }
+    const ws = h.weather_summary || {};
+    const pols = h.policies || {};
+    const rows = [
+      { key: "fixed_baseline", name: isAr ? "الري المرجعي الثابت (S0)" : "Fixed Baseline (S0)", p: pols.fixed_baseline },
+      { key: "crop_only", name: isAr ? "احتياج المحصول فقط (S1)" : "Crop-Only (S1, LF=0)", p: pols.crop_only },
+      { key: "uncertainty_aware", name: isAr ? "البديل القوي بعدم اليقين (المرحلة ب)" : "Uncertainty-Aware (Phase B)", p: pols.uncertainty_aware },
+    ];
+    const seasonNames = isAr
+      ? { winter: "الشتاء", spring: "الربيع", summer: "الصيف", autumn: "الخريف" }
+      : { winter: "Winter", spring: "Spring", summer: "Summer", autumn: "Autumn" };
+
+    return `
+      <div class="chip-row" style="margin-bottom:10px;">
+        <span class="chip">🌍 ${esc(h.location_name || "Al Dhafra")} (${esc(h.date_start)} .. ${esc(h.date_end)})</span>
+        <span class="chip">🌦️ ${isAr ? "إعادة تحليل طقس" : "Weather reanalysis"}: ${esc(ws.evaluated_days)}d · ET₀ ${fmtNum(ws.annual_et0_mm, 1)} mm</span>
+        <span class="chip">🧪 ${h.provenance?.farm_parameters?.origin === "synthetic_demonstration" ? (isAr ? "معلمات تجريبية" : "Synthetic farm params") : (isAr ? "معلمات مدخلة" : "User farm params")}</span>
+        <span class="chip">⚠️ ${isAr ? "إرشادي فقط — مراجعة المختص مطلوبة" : "Advisory only — specialist review required"}</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="og-table">
+          <thead>
+            <tr>
+              <th>${isAr ? "السياسة" : "Policy"}</th>
+              <th>${isAr ? "الحجم السنوي (م³)" : "Annual (m³)"}</th>
+              <th>${isAr ? "لكل نخلة (م³)" : "Per palm (m³)"}</th>
+              <th>${isAr ? "الفرق عن المرجع" : "Diff vs. S0"}</th>
+              <th>${isAr ? "عجز مائي اسمي (أيام)" : "Nominal Water Fail (d)"}</th>
+              <th>${isAr ? "تجاوز ملوحة اسمي (أيام)" : "Nominal Salt Fail (d)"}</th>
+              <th>${isAr ? "متوسط استيفاء MC المفترض" : "Shared-MC Assumed Sat."}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows
+              .map(({ name, p }) => {
+                if (!p) return "";
+                const infeas = p.infeasible_days > 0;
+                const volStr = infeas
+                  ? (isAr ? `محجوب (${p.infeasible_days} يوم غير ممكن)` : `Withheld (${p.infeasible_days}d infeasible)`)
+                  : p.annual_volume_m3 != null
+                  ? fmtNum(p.annual_volume_m3, 1)
+                  : "—";
+                const diffStr = infeas
+                  ? (isAr ? "غير محسوب" : "Withheld")
+                  : p.water_difference_vs_baseline_pct != null
+                  ? `${p.water_difference_vs_baseline_pct > 0 ? "-" : "+"}${fmtNum(Math.abs(p.water_difference_vs_baseline_pct), 2)}%`
+                  : "—";
+                const satStr = p.mean_assumed_satisfaction_fraction != null
+                  ? `${fmtNum(p.mean_assumed_satisfaction_fraction * 100, 1)}%`
+                  : "—";
+                return `<tr>
+                  <td><strong>${esc(name)}</strong></td>
+                  <td class="ltr-num">${esc(volStr)}</td>
+                  <td class="ltr-num">${p.per_palm_annual_m3 != null ? fmtNum(p.per_palm_annual_m3, 2) : "—"}</td>
+                  <td class="ltr-num">${esc(diffStr)}</td>
+                  <td class="ltr-num">${fmtNum(p.nominal_water_demand_failure_days ?? p.water_demand_failure_days)}</td>
+                  <td class="ltr-num">${fmtNum(p.nominal_salinity_exceedance_days ?? p.salinity_exceedance_days)}</td>
+                  <td class="ltr-num">${esc(satStr)}</td>
+                </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap" style="margin-top:12px;">
+        <table class="og-table">
+          <thead>
+            <tr>
+              <th>${isAr ? "الموسم" : "Season"}</th>
+              <th>${isAr ? "متوسط ET₀ (مم/يوم)" : "Mean ET₀ (mm/d)"}</th>
+              <th>S0 (m³)</th>
+              <th>S1 (m³)</th>
+              <th>${isAr ? "البديل القوي (م³)" : "Uncertainty-Aware (m³)"}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${["winter", "spring", "summer", "autumn"]
+              .map((sk) => {
+                const sw = ws.seasonal?.[sk] || {};
+                const s0s = pols.fixed_baseline?.seasonal?.[sk] || {};
+                const s1s = pols.crop_only?.seasonal?.[sk] || {};
+                const rs = pols.uncertainty_aware?.seasonal?.[sk] || {};
+                return `<tr>
+                  <td><strong>${esc(seasonNames[sk])}</strong></td>
+                  <td class="ltr-num">${sw.mean_et0_mm != null ? fmtNum(sw.mean_et0_mm, 2) : "—"}</td>
+                  <td class="ltr-num">${s0s.volume_m3 != null ? fmtNum(s0s.volume_m3, 1) : "—"}</td>
+                  <td class="ltr-num">${s1s.volume_m3 != null ? fmtNum(s1s.volume_m3, 1) : "—"}</td>
+                  <td class="ltr-num">${rs.volume_m3 != null ? fmtNum(rs.volume_m3, 1) : (isAr ? "محجوب" : "Withheld")}</td>
+                </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <p class="muted" style="margin-top:10px;">
+        <strong>${isAr ? "تنبيه علمي:" : "Scientific limitation:"}</strong>
+        ${esc(h.disclosures?.steady_state_disclaimer || "")}
+        ${esc(h.disclosures?.drainage_and_salt_fate_limitation || "")}
+      </p>
+    `;
+  }
+
+  async function runHistoricalComparison() {
+    if (state.histSimBusy) return;
+    state.histSimBusy = true;
+    state.histSimError = null;
+    renderActiveView();
+    try {
+      const c = state.activeConfig;
+      const res = await apiJson("/historical/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          area_m2: Math.max(1, Number(c.area_m2 || 1000)),
+          tree_count: Math.max(1, Math.round(Number(c.tree_count || 50))),
+          kc: Math.max(0, Number(c.kc ?? 0.9)),
+          effective_rain_mm_per_day: Math.max(0, Number(c.effective_rain_mm_per_day ?? 0)),
+          efficiency_percent: Math.min(100, Math.max(1, Number(c.efficiency_percent ?? 85))),
+          baseline_daily_liters: Math.max(0, Number(c.reported_irrigation_l_per_day ?? 8000)),
+          ecw_ds_m: Math.max(0, Number(c.ec_value_ds_m ?? 2.5)),
+          irrigation_method: c.irrigation_method || "drip",
+          farm_parameters_origin: c.origin === "synthetic_demonstration" ? "synthetic_demonstration" : "measured",
+          drainage_evidence_confirmed: Boolean(c.drainage_evidence_confirmed),
+          has_recent_lab_ece: Boolean(c.salinity_kind === "ece" && c.measured_at),
+          mc_samples: 400,
+          seed: 42,
+          min_satisfaction_fraction: Number((state.mcTargetPct || 85) / 100),
+          include_daily_timeline: false,
+          include_visual_farm_frames: false,
+        }),
+      });
+      state.histSim = res;
+    } catch (err) {
+      state.histSimError = err.message;
+    } finally {
+      state.histSimBusy = false;
+      renderActiveView();
+    }
   }
 
   function startSimulationCanvasLoop(vf, panels) {
@@ -1996,6 +2260,10 @@
       state.copilotStatus = cpStatus;
       state.forecastStatus = fcStatus;
       state.iotContract = iotContract;
+      // P0 #2: Establish server-signed HttpOnly public-demo session cookie + CSRF token (never exposes internal secrets)
+      if (meta && meta.public_demo_mode) {
+        await ensureDemoSession();
+      }
       state.apiConnectedVersion = health.version;
       state.apiOffline = false;
       updateApiStatusDot();

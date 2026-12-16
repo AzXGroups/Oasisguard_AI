@@ -1,6 +1,6 @@
-# OasisGuard AI v0.7.1 — Cloud Demonstration Deployment Guide (Tatweer Milestone 3)
+# OasisGuard AI v0.8.0 — Cloud Demonstration Deployment Guide
 
-This guide describes how to deploy **OasisGuard AI v0.7.1** as a secure, low-cost (or free-tier) Linux cloud demonstration for Tatweer Milestone 3 usability testing and judging, while preserving all scientific guardrails, offline fallbacks, and repository security hygiene.
+This guide describes how to deploy **OasisGuard AI v0.8.0** as a secure, low-cost (or free-tier) Linux cloud demonstration serving the responsive bilingual FastAPI PWA (with an optional legacy Streamlit fallback), while preserving all scientific guardrails, offline fallbacks, and repository security hygiene.
 
 > **Public Demonstration Policy**: Use **synthetic demonstration data only** on any public cloud URL. Do not enter confidential or real grower records.
 
@@ -8,15 +8,14 @@ This guide describes how to deploy **OasisGuard AI v0.7.1** as a secure, low-cos
 
 ## 1. Recommended Free / Low-Cost Architecture
 
-### Option A (Recommended — Free Tier): Single Linux Container (Private Loopback Backend)
+### Option A (Recommended — Free Tier): Single Linux Container (Responsive FastAPI PWA)
 **Best for**: Render Free Web Service (`render.yaml`), Hugging Face Spaces (Docker), Railway, or Fly.io.
 
-- **How it works**: [Dockerfile](Dockerfile) runs [scripts/start_cloud.sh](scripts/start_cloud.sh) under a non-root Linux user (`oasisguard`):
-  1. Starts FastAPI privately on `127.0.0.1:8000` (never bound to `0.0.0.0`, so it is **unreachable from the public internet**).
-  2. Waits until `GET http://127.0.0.1:8000/api/v1/health` returns `200 OK`.
-  3. Starts Streamlit on `0.0.0.0:${PORT:-8501}` pointing to `OASISGUARD_API_URL=http://127.0.0.1:8000`.
-  4. Enables `OASISGUARD_PUBLIC_DEMO_MODE=true` and attaches an auto-generated (or platform-injected) `OASISGUARD_INTERNAL_API_TOKEN` for defense-in-depth.
-- **Why it is preferred**: Zero public exposure of FastAPI endpoints, \$0/month on Render Free or Hugging Face Spaces Docker, single health check, and Gemini API keys never leave the server process.
+- **How it works**: [Dockerfile](Dockerfile) copies `data/historical` and `data/cache` and runs [scripts/start_cloud.sh](scripts/start_cloud.sh) under a non-root Linux user (`oasisguard`):
+  1. Default mode (`OASISGUARD_UI_MODE=pwa`): Serves both the responsive bilingual PWA (`/`, `/static/*`, `/manifest.json`, `/sw.js`) and FastAPI (`/api/v1/*`) on `0.0.0.0:${PORT:-8000}` with health check `GET /api/v1/health`.
+  2. Enables `OASISGUARD_PUBLIC_DEMO_MODE=true` with server-side `OASISGUARD_SESSION_SECRET` (HMAC-signed `HttpOnly; SameSite=Lax` public-demo session cookies + bound `X-OasisGuard-CSRF-Token` + per-session write rate limiting) while keeping `OASISGUARD_INTERNAL_API_TOKEN` strictly server-side for admin/S2S callers.
+  3. Legacy fallback option: Set `OASISGUARD_UI_MODE=streamlit` to launch private `127.0.0.1:8000` FastAPI + public Streamlit on `$PORT`.
+- **Why it is preferred**: Single low-memory process on Render Free (\$0/month), full mobile/tablet/desktop PWA + Arabic RTL support, verified 2025 Al Dhafra historical archive bundled in the container, and zero secret exposure to browsers.
 
 ### Option B (Split Services — Private Network or Token Auth)
 **Best for**: Linux VPS with Docker Compose ([docker-compose.yml](docker-compose.yml)), or Streamlit Community Cloud + Render backend.
@@ -26,12 +25,12 @@ This guide describes how to deploy **OasisGuard AI v0.7.1** as a secure, low-cos
 
 ---
 
-## 2. Security Controls Implemented in v0.7.1
+## 2. Security Controls Implemented in v0.8.0
 
 | Control | Mechanism | Scope |
 | :--- | :--- | :--- |
-| **Private Backend Networking** | FastAPI binds to `127.0.0.1:8000` (single container) or internal Docker network (`docker-compose.yml`) | Eliminates direct public access to FastAPI |
-| **Server-to-Server Auth** | `OASISGUARD_INTERNAL_API_TOKEN` validated via constant-time `hmac.compare_digest` (`X-OasisGuard-Internal-Token` or `Authorization: Bearer`) | Protects `POST/PATCH/DELETE /api/v1/farms` and `POST /api/v1/copilot/chat` (`401` on missing/invalid token) |
+| **HttpOnly Public-Demo Sessions & CSRF** | `POST /api/v1/session/demo` issues an HMAC-SHA256 signed `HttpOnly; SameSite=Lax` cookie (`oasisguard_demo_session`) + bound `X-OasisGuard-CSRF-Token` + per-session sliding-window write rate limiter (`OASISGUARD_PUBLIC_DEMO_WRITE_RATE_LIMIT_RPM`) | Authorizes browser PWA testers for scoped demo farm CRUD, Copilot, and feedback submission (`401` without valid cookie + CSRF; `429` on bursts) without exposing any internal server secret |
+| **Server-to-Server & Admin Auth** | `OASISGUARD_INTERNAL_API_TOKEN` + `OASISGUARD_FEEDBACK_ADMIN_TOKEN` validated via constant-time `hmac.compare_digest` | Strictly protects admin feedback summary/export (`/api/v1/feedback/summary`, `/api/v1/feedback/export`) and private deployments (`OASISGUARD_PUBLIC_DEMO_MODE=false`) |
 | **Cross-Tester Isolation** | `OASISGUARD_PUBLIC_DEMO_MODE=true` + per-browser-session `X-OasisGuard-Session-Id` (`owner_session_id` in SQLite) | Testers only see the shared Demo Farm + their own session farms; modifying/deleting another tester's farm or the Demo Farm returns `403 Forbidden` |
 | **Optional Read-Only Mode** | `OASISGUARD_DEMO_READ_ONLY_FARMS=true` | Disables all farm writes (`403`) if strictly read-only public access is desired |
 | **Zero Credential Exposure** | `OASISGUARD_GEMINI_API_KEY` and `OASISGUARD_INTERNAL_API_TOKEN` are read strictly server-side from environment variables / Streamlit secrets | Never rendered in HTML/JS, never returned by `/api/v1/meta` or `/api/v1/copilot/status`, never committed to git |

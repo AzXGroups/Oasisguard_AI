@@ -229,9 +229,15 @@ def live_api_server(tmp_path_factory):
     os.environ["NO_PROXY"] = "127.0.0.1,localhost,::1"
 
     env = os.environ.copy()
-    env["PYTHONPATH"] = f"{REPO_ROOT / 'src'};{REPO_ROOT / 'backend'}"
+    env["PYTHONPATH"] = os.pathsep.join([str(REPO_ROOT / "src"), str(REPO_ROOT / "backend")])
     env["NO_PROXY"] = "127.0.0.1,localhost,::1"
-    env.pop("OASISGUARD_INTERNAL_API_TOKEN", None)
+    # Test the ACTUAL production cloud container security configuration (public demo + internal S2S token + HMAC session secret)
+    env["OASISGUARD_PUBLIC_DEMO_MODE"] = "true"
+    env["OASISGUARD_DEMO_READ_ONLY_FARMS"] = "false"
+    env["OASISGUARD_INTERNAL_API_TOKEN"] = "qa-prod-config-internal-s2s-token"
+    env["OASISGUARD_SESSION_SECRET"] = "qa-prod-config-session-hmac-secret"
+    env["OASISGUARD_PUBLIC_DEMO_WRITE_RATE_LIMIT_RPM"] = "60"
+    env["OASISGUARD_DATABASE_PATH"] = str(tmp_path_factory.mktemp("qa_db") / "qa_demo.db")
 
     proc = subprocess.Popen(
         [
@@ -338,6 +344,16 @@ def test_cross_browser_matrix_a11y_and_performance(
         shot_name = f"{engine_name}_{viewport_label}_{width}px_{lang}.png"
         page.screenshot(path=str(SHOTS_DIR / shot_name), full_page=False)
 
+        # P2 #11: Verify on mobile/tablet (<=900px) that water KPIs and guidance appear ABOVE decorative hero photo
+        if viewport_label == "mobile_emulated":
+            y_positions = page.evaluate("""() => ({
+                kpiY: document.querySelector('.kpi-pair')?.getBoundingClientRect().top ?? 9999,
+                cautionY: document.querySelector('.caution-banner')?.getBoundingClientRect().top ?? 9999,
+                heroY: document.querySelector('.hero-photo-card')?.getBoundingClientRect().top ?? 0,
+            })""")
+            assert y_positions["kpiY"] < y_positions["heroY"], f"Mobile KPIs ({y_positions['kpiY']}) must appear above hero photo ({y_positions['heroY']})"
+            assert y_positions["cautionY"] < y_positions["heroY"], f"Mobile caution ({y_positions['cautionY']}) must appear above hero photo ({y_positions['heroY']})"
+
         # Verify keyboard focus traversal (Tab reaches an interactive focusable element)
         page.keyboard.press("Tab")
         focused_tag = page.evaluate("() => document.activeElement ? document.activeElement.tagName : ''")
@@ -435,6 +451,9 @@ def test_cross_browser_interactive_flows_and_error_recovery(
 
         page.locator("#desktop-nav button[data-page='simulation']").click()
         page.wait_for_selector("#sim-canvas-1", timeout=8000)
+        # P1 #9: Verify 2025 Historical Annual & Seasonal Comparison executes live inside Simulation
+        page.click("#btn-run-hist-sim")
+        page.wait_for_function("() => document.getElementById('view-root').innerText.includes('2,920')", timeout=15000)
 
         page.locator("#desktop-nav button[data-page='analytics']").click()
         page.wait_for_selector(".chart-box svg", timeout=8000)

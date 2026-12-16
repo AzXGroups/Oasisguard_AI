@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from oasisguard.i18n import t
 
 
-APP_VERSION = "0.7.1"
+APP_VERSION = "0.8.0"
 SCHEMA_VERSION = "1.0"
 
 

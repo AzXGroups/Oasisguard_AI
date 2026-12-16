@@ -25,8 +25,10 @@ class Settings(BaseSettings):
 
     # Cloud deployment security & public demo isolation (safe defaults for local dev)
     internal_api_token: str | None = None
+    session_secret: str | None = None
     public_demo_mode: bool = False
     demo_read_only_farms: bool = False
+    public_demo_write_rate_limit_rpm: int = 30
 
     # Anonymous Milestone 3 feedback (durable external sink + admin-protected export)
     feedback_webhook_url: str | None = None
@@ -52,6 +54,7 @@ class Settings(BaseSettings):
         "supabase_key",
         "gemini_api_key",
         "internal_api_token",
+        "session_secret",
         "feedback_webhook_url",
         "feedback_form_url",
         "feedback_admin_token",

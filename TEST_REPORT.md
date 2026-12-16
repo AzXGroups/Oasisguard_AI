@@ -1,8 +1,8 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.0-phase-d (dev)` (Phase D Historical Simulation + 3-Browser QA Gate)
+## Release Record: `v0.8.0` (Independent Review Corrections — P0/P1/P2 + Production Auth 3-Browser QA)
 
-- **Date**: 2026-12-15
+- **Date**: 2026-12-16
 - **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`)
 - **Host Environment**: Windows (`win32`), Python `3.14.5`, Pytest `9.1.1`, Playwright `1.57.0`
 - **Browser Engines Audited**: Chromium `143.0.7499.4`, Firefox `144.0.2`, WebKit `26.0`
@@ -17,15 +17,15 @@
 
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
-| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **133 / 133** | `0` failed, `0` skipped guardrails (128 preserved + 5 new Phase D historical simulation tests) |
-| **Cross-Browser Playwright + WCAG 2.1 AA + Performance Suite** | **PASSED** | **21 / 21** (`103.60s`) | 18 matrix cells (Chromium, Firefox, WebKit × Desktop/Tablet/Mobile × EN/AR) + 3 cross-browser interactive & HTTP `503` recovery tests |
-| **Total Automated Release Gate** | **PASSED** | **154 / 154** | Executed via `python scripts/run_qa_audit.py` (exit code `0`) |
-| **Failed Automated Tests** | **NONE** | **0** | All defects discovered during TDD Red runs were resolved and re-verified |
-| **Pending Verification Items** | **PENDING** | **3** | Physical iOS/Android hardware testing, Al Dhafra field/sensor validation, and external `v0.8` usability sessions |
+| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **141 / 141** | `0` failed, `0` skipped guardrails (133 preserved + 8 new P0/P1/P2 independent review correction regression tests) |
+| **Cross-Browser Playwright + WCAG 2.1 AA + Performance Suite (Production Auth Config)** | **PASSED** | **21 / 21** (`186.52s`) | Executed against production-mode `OASISGUARD_PUBLIC_DEMO_MODE=true` + `OASISGUARD_INTERNAL_API_TOKEN` + `OASISGUARD_SESSION_SECRET`; 18 matrix cells (Chromium, Firefox, WebKit × Desktop/Tablet/Mobile × EN/AR) + 3 interactive E2E (incl. live 2025 historical simulation & HTTP `503` recovery) |
+| **Total Automated Release Gate** | **PASSED** | **162 / 162** | Executed via `python scripts/run_qa_audit.py` (exit code `0`) |
+| **Failed Automated Tests** | **NONE** | **0** | All 12 independent review findings (`P0 #1–4`, `P1 #5–9`, `P2 #10–12`) fixed and verified via TDD |
+| **Pending Verification Items** | **PENDING** | **4** | Linux Docker image build (`docker` CLI not installed on this Windows host), physical iOS/Android hardware testing, Al Dhafra field/sensor validation, and external `v0.8` usability sessions |
 
 ---
 
-## 2. Passed Tests — Pytest Regression Breakdown (`133 passed`, `0 failed`)
+## 2. Passed Tests — Pytest Regression Breakdown (`141 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -48,6 +48,7 @@ python -m pytest -v tests backend/tests
 | `tests/test_v080_responsive_web.py` | Responsive PWA shell (`/`), CSS/JS/manifest/icon/`/sw.js`, optimized `<350 KB` date palm assets with `Cache-Control: max-age=86400`, `POST /api/v1/reports/export` (SHA-256), `POST /api/v1/virtual-farm/state` | 1 | 0 |
 | `tests/test_v080_tdd_harness.py` | W3C WCAG 2.1 contrast math, accessibility defect detector, performance budget evaluator, emulation-vs-physical-device provenance guardrail | 4 | 0 |
 | `tests/test_v080_phase_d_historical.py` | Verified 365-day Liwa 2025 archive provenance & SHA-256 checksum, missing-data Hargreaves fallback/exclusion, seasonal/annual multi-policy accounting & Phase B exact equivalence, infeasible-day transparency (never `0 L/day` savings), guardrails, reproducibility, and FastAPI `/api/v1/historical/*` visual-farm contract | 5 | 0 |
+| `tests/test_v080_review_corrections.py` | Independent ChatGPT audit fixes: P0 #1 cloud PWA Dockerfile/start_cloud.sh/render.yaml, P0 #2 HttpOnly public-demo session cookie + CSRF + isolation + 429 rate limit, P0 #3 consistent advisory-only historical daily/frame status, P0 #4 zero fabricated `previous_ece_ds_m`, P1 #5 honest unbounded non-finite `ECe` quantiles (strict JSON), P1 #6 incomplete-period vs annual totals, P1 #7 isolated historical playback, P1 #8 identical shared-MC across all 3 policies + 5 benchmarks, P1 #9 UI historical comparison, P2 #10–12 `v0.8.0` sync + `os.pathsep` + mobile order + `"Low modeled risk"` | 8 | 0 |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | 0 |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | 0 |
 | `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | 0 |
@@ -109,7 +110,8 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`154/154` passing).
+- **Current Automated Failures**: **`0`** (`162/162` passing).
+- **Documented Version-Sync Expectation Update**: `backend/tests/test_v071_cloud_security.py:85` updated from `version == "0.7.1"` to `version == "0.8.0"` per P2 #10 version synchronization across all health/meta/report/UI surfaces.
 
 ---
 
