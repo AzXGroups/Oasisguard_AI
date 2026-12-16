@@ -33,6 +33,7 @@ if [ "$UI_MODE" = "pwa" ]; then
     --host 0.0.0.0 \
     --port "${PUBLIC_PORT}" \
     --proxy-headers \
+    --forwarded-allow-ips "*" \
     --log-level info
 fi
 

@@ -2,6 +2,11 @@
 # Tests the real Linux Docker container from branch `dev/v0.8-phase-a` WITHOUT replacing
 # or modifying the existing Milestone 3 production service (`oasisguard-ai-demo` on `main`).
 # `autoDeploy: false` ensures staging deployments happen only on explicit manual trigger.
+#
+# FEEDBACK & CREDENTIAL ISOLATION:
+# - Staging uses its own generated tokens (`generateValue: true`) and ephemeral `/tmp/oasisguard_staging.db`.
+# - Do NOT configure production `OASISGUARD_FEEDBACK_SUPABASE_URL`, `OASISGUARD_FEEDBACK_SUPABASE_KEY`,
+#   or `OASISGUARD_FEEDBACK_WEBHOOK_URL` here so staging smoke tests never pollute production feedback.
 
 services:
   - type: web
