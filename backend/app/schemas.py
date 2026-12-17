@@ -164,12 +164,13 @@ class CopilotChatRequest(BaseModel):
 
 
 class TtsSynthesizeRequest(BaseModel):
-    """On-demand natural speech synthesis request with explicit private-farm consent gate and selectable prebuilt voice."""
+    """On-demand natural speech synthesis request with explicit private-farm consent gate, content kind, and selectable prebuilt voice."""
 
     text: str = Field(min_length=1, max_length=1500)
     lang: Literal["en", "ar"] = "en"
     voice_name: Literal["Charon", "Aoede", "Sulafat"] | None = None
     source_kind: Literal["synthetic_demo", "private_farm"] = "synthetic_demo"
+    content_kind: Literal["voice_preview", "demo_summary", "dynamic_answer"] = "demo_summary"
     external_tts_consent: bool = False
 
 

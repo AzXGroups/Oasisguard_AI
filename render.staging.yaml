@@ -48,6 +48,10 @@ services:
         value: "Charon"
       - key: OASISGUARD_GEMINI_TTS_VOICE_AR
         value: "Charon"
+      - key: OASISGUARD_TTS_TIMEOUT_SECONDS
+        value: "30.0"
+      - key: OASISGUARD_TTS_MAX_RETRIES
+        value: "1"
       - key: OASISGUARD_INTERNAL_API_TOKEN
         generateValue: true
       - key: OASISGUARD_SESSION_SECRET

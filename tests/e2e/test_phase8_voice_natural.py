@@ -687,6 +687,68 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
         assert vpage.evaluate("() => window.__spokenEnOnly.length") == 0, "English voice MUST NEVER speak Arabic!"
         assert vpage.evaluate("() => window.__oasisguardVoiceDiag && window.__oasisguardVoiceDiag.code") == "arabic_voice_unavailable"
         assert "لن يُقرأ النص العربي بصوت إنجليزي" in vpage.locator("#home-voice-status").inner_text()
+
+        # --- 7. ARABIC ASSISTANT CLOUD QUOTA FALLBACK + RAPID VOICE/LANGUAGE SWITCHING + TOOLBAR PAUSE/STOP ---
+        vpage.unroute("**/api/v1/tts/status")
+        vpage.route(
+            "**/api/v1/tts/status",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "enabled": True,
+                    "ready": True,
+                    "api_key_configured": True,
+                    "model": "gemini-2.5-flash-preview-tts",
+                    "default_voice": "Charon",
+                    "browser_fallback_available": True,
+                    "arabic_english_voice_blocked": True,
+                }),
+            ),
+        )
+        synth_payloads: list[dict] = []
+        vpage.route(
+            "**/api/v1/tts/synthesize",
+            lambda route: (
+                synth_payloads.append(json.loads(route.request.post_data or "{}")),
+                route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps({
+                        "mode_used": "browser_fallback",
+                        "audio_origin": "device_browser_tts",
+                        "content_kind": "dynamic_answer",
+                        "fallback_category": "quota_exceeded",
+                        "fallback_reason": "Gemini TTS returned HTTP 429 (quota exceeded).",
+                        "audio_base64": None,
+                    }),
+                ),
+            )[-1],
+        )
+        vpage.goto(f"{voice_server}/?page=assistant", wait_until="networkidle")
+        vpage.wait_for_selector("#chat-voice-select", timeout=12000)
+        # Switch to Arabic, ask a question, press Listen -> cloud 429 falls back, English voice stays BLOCKED (0 calls),
+        # and user sees the accurate Arabic cloud rate-limit explanation (not a bare missing-device-voice warning)!
+        vpage.locator(".mobile-bar button[data-lang-btn='ar']").tap()
+        vpage.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=8000)
+        vpage.fill("#chat-input", "هل يمكنني خفض الري اليوم؟")
+        vpage.locator("#chat-form button[type='submit']").tap()
+        vpage.wait_for_selector("[data-speak-msg='1']", timeout=12000)
+        vpage.locator("[data-speak-msg='1']").tap()
+        vpage.wait_for_function(
+            "() => (document.getElementById('chat-voice-status')?.innerText || '').includes('حد الاستخدام المجاني')",
+            timeout=8000,
+        )
+        assert synth_payloads[-1]["content_kind"] == "dynamic_answer"
+        assert vpage.evaluate("() => window.__spokenEnOnly.length") == 0
+        # Rapid voice switch + toolbar Preview -> Pause -> Resume -> Stop works cleanly
+        vpage.select_option("#chat-voice-select", "Sulafat")
+        vpage.locator("#btn-chat-voice-preview").tap()
+        vpage.wait_for_selector("#btn-chat-voice-pause", state="visible", timeout=8000)
+        vpage.locator("#btn-chat-voice-pause").tap()
+        assert "استئناف" in vpage.locator("#btn-chat-voice-pause").inner_text()
+        vpage.locator("#btn-chat-voice-stop").tap()
+        assert not vpage.is_visible("#btn-chat-voice-pause")
         vp_ctx.close()
         browser.close()
 

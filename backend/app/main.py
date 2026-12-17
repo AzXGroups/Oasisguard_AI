@@ -697,6 +697,7 @@ def create_app() -> FastAPI:
                     settings=active,
                     voice_name=payload.voice_name,
                     source_kind=payload.source_kind,
+                    content_kind=payload.content_kind,
                     external_tts_consent=payload.external_tts_consent,
                     client_key=limiter_key,
                 )

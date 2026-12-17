@@ -754,6 +754,16 @@ def _detect_unauthorized_schedule_prescription(
             flags=re.IGNORECASE,
         ),
     )
+    crop_only_safe_en = (
+        re.compile(
+            r"\b(?:crop[- ]only(?:\s+water)?(?:\s+demand|\s+need)?|s1)\b.{0,50}\b(?:is\s+safe|safe\s+(?:irrigation\s+)?schedule|sufficient\s+to\s+irrigate|enough\s+on\s+its\s+own|can\s+safely\s+replace)\b",
+            flags=re.IGNORECASE,
+        ),
+        re.compile(
+            r"\b(?:safe|sufficient|adequate)\s+(?:irrigation\s+)?schedule\b.{0,40}\b(?:crop[- ]only|s1)\b",
+            flags=re.IGNORECASE,
+        ),
+    )
     prescribe_ar = (
         re.compile(
             r"(?:ضبط|تعيين|برمجة|جدولة|تعديل|خفض|تقليل|مطابقة|تطبيق)\s+"
@@ -763,16 +773,24 @@ def _detect_unauthorized_schedule_prescription(
             r"(?:نوصي|يوصى|أنصح|يُنصح|يمكنك)\s+(?:بـ)?(?:ضبط|جدولة|خفض|تقليل|مطابقة|الري\s+بـ|تطبيق).{0,35}\d[\d,]*(?:\.\d+)?"
         ),
     )
+    crop_only_safe_ar = (
+        re.compile(
+            r"(?:احتياج\s+المحصول\s+(?:فقط|وحده)|S1).{0,45}(?:جدول\s+ري\s+آمن|آمن\s+كجدول|كافٍ?\s+وحده|يكفي\s+وحده)"
+        ),
+    )
 
     pats = prescribe_ar if lang == "ar" else prescribe_en
+    crop_safe_pats = crop_only_safe_ar if lang == "ar" else crop_only_safe_en
     neg = neg_ar if lang == "ar" else neg_en
 
-    if status != "actionable":
-        for sent in sentences:
-            if neg.search(sent):
-                continue
-            if any(p.search(sent) for p in pats):
-                return True
+    # Even if a higher leaching-inclusive candidate is actionable, crop-only (S1) is NEVER a safe standalone schedule when rec_cand != "S1".
+    for sent in sentences:
+        if neg.search(sent):
+            continue
+        if any(p.search(sent) for p in crop_safe_pats):
+            return True
+        if status != "actionable" and any(p.search(sent) for p in pats):
+            return True
     return False
 
 
@@ -1420,17 +1438,47 @@ def generate_deterministic_fallback(
     return "\n\n".join(sections_en)
 
 
+def _extract_lead_reply_sentence(reply: str, lang: Literal["en", "ar"], max_chars: int = 190) -> str:
+    """Extract the first clean substantive answer sentence from a dynamic reply (excluding markdown titles/disclaimers)."""
+    raw = str(reply or "").strip()
+    if not raw:
+        return ""
+    for line in raw.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or s.startswith(">") or s == "---":
+            continue
+        s = re.sub(r"^[-*•]\s*", "", s)
+        s = re.sub(r"\*\*(.*?)\*\*", r"\1", s)
+        s = re.sub(r"`([^`]+)`", r"\1", s)
+        s = re.sub(r"\*\([^)]*\)\*", "", s).strip()
+        if len(s) < 18:
+            continue
+        # Skip pure question headers like "**Can you use less water...?**"
+        if s.endswith("?") or s.endswith("؟"):
+            continue
+        # Take first sentence
+        m = re.split(r"(?<=[.!?؟])\s+", s, maxsplit=1)
+        lead = m[0].strip() if m else s
+        if len(lead) > max_chars:
+            lead = lead[:max_chars].rsplit(" ", 1)[0].rstrip(",;:،") + "."
+        return expand_scientific_text_for_speech(lead, lang=lang)
+    return ""
+
+
 def build_copilot_spoken_summary(
     reply: str,
     context: dict[str, Any],
     lang: Literal["en", "ar"],
     audience: Literal["farmer", "expert"] = "farmer",
     intent: ConversationalIntent = "agricultural",
+    question: str = "",
 ) -> str:
     """
-    Generate a concise, conversational spoken summary separately from the detailed written reply.
-    Expands all technical abbreviations, preserves deterministic numerical accuracy,
-    never frames modeled low risk as confirmed field safety, and retains necessary warnings.
+    Generate a concise, dynamic, answer-grounded spoken summary separately from the detailed written reply.
+    Reflects the actual question/reply (never repeating a single static demo script for every question),
+    explicitly separates crop-only demand from safe irrigation schedules, expands all technical abbreviations,
+    preserves deterministic numerical accuracy, never frames modeled low risk as confirmed field safety,
+    and retains necessary specialist-review / advisory warnings.
     """
     if intent in {"greeting", "identity", "thanks", "farewell", "off_topic"}:
         return expand_scientific_text_for_speech(reply, lang=lang)
@@ -1450,77 +1498,94 @@ def build_copilot_spoken_summary(
     b_lvl = b_raw_lvl.value if hasattr(b_raw_lvl, "value") else str(b_raw_lvl)
 
     status = gating.get("recommendation_status")
+    rec_cand = gating.get("recommended_candidate_id")
     best_feas = gating.get("best_feasible_alternative") or {}
     actionable = gating.get("actionable_recommendation") or {}
     engine_needs_review = _engine_requires_specialist_review(context)
+    q_low = (question or "").lower()
+    is_reduce_q = any(
+        w in q_low
+        for w in ("reduc", "less", "cut", "lower", "sav", "schedul", "خفض", "تقليل", "أقل", "اقل", "ترشيد", "جدول")
+    )
+    lead_sentence = _extract_lead_reply_sentence(reply, lang=lang)
 
     if lang == "ar":
-        parts: list[str] = ["إليك صورة سريعة لحالة مزرعتك اليوم."]
+        parts: list[str] = []
+        if lead_sentence:
+            parts.append(lead_sentence)
         if gross_l is not None:
-            palm_part = f"، أي قرابة {per_palm:,.0f} لتر لكل نخلة" if per_palm is not None else ""
+            palm_part = f"، أي نحو {per_palm:,.0f} لتر لكل نخلة" if per_palm is not None else ""
             base_part = f"، مقارنة بالري الحالي البالغ {b_liters:,.0f} لتر يومياً" if b_liters is not None else ""
-            parts.append(f"يقدّر احتياج النخيل اليومي بنحو {gross_l:,.0f} لتر يومياً{palm_part}{base_part}.")
-        if b_lvl == "low":
-            ece_part = f" عند ملوحة تربة نموذجية قدرها {b_ece:.2f} ديسي سيمنز لكل متر" if b_ece is not None else ""
-            parts.append(
-                f"حالياً، مستوى مخاطر الملوحة النموذجية منخفض{ece_part}، مع التذكير بأن هذا تقدير نموذجي وليس سلامة ميدانية مؤكدة."
+            crop_only_clause = (
+                "؛ وهو احتياج المحصول فقط دون مياه غسل الأملاح ولا يُعد جدول ري آمناً وحده"
+                if rec_cand != "S1"
+                else ""
             )
+            parts.append(f"احتياج النخيل اليومي المقدر {gross_l:,.0f} لتر يومياً{palm_part}{base_part}{crop_only_clause}.")
+        if b_lvl == "low":
+            ece_part = f" عند ملوحة تربة نموذجية {b_ece:.2f} ديسي سيمنز لكل متر" if b_ece is not None else ""
+            parts.append(f"مخاطر الملوحة النموذجية منخفضة{ece_part}، وهذا تقدير نموذجي وليس سلامة ميدانية مؤكدة.")
         elif b_lvl == "moderate":
             ece_part = f" عند {b_ece:.2f} ديسي سيمنز لكل متر" if b_ece is not None else ""
-            parts.append(f"مخاطر الملوحة النموذجية متوسطة{ece_part}، لذا يُستحسن متابعة فحص التربة والصرف عن قرب.")
+            parts.append(f"مخاطر الملوحة النموذجية متوسطة{ece_part}، وتلزم متابعة فحص التربة والصرف.")
         elif b_lvl == "high":
-            parts.append("مخاطر الملوحة النموذجية مرتفعة حالياً، لذا يُنصح بعدم خفض كمية الري لحماية الجذور.")
+            parts.append("مخاطر الملوحة النموذجية مرتفعة حالياً؛ لا تخفض كمية الري لحماية الجذور.")
         else:
-            parts.append("بعض قياسات الملوحة أو الري الحالية غير مكتملة، لذا تبقى التوصية التلقائية محجوبة مؤقتاً.")
+            parts.append("بعض قياسات الملوحة أو الري غير مكتملة، فتبقى التوصية التلقائية محجوبة مؤقتاً.")
 
         if status == "feasible_requires_review" and best_feas.get("daily_liters") is not None:
+            opt_intro = "كبديل مشروط لتقليل المياه يوجد خيار" if is_reduce_q else "يوجد بديل نموذجي مشروط"
             parts.append(
-                f"يوجد بديل نموذجي مشروط بنحو {best_feas['daily_liters']:,.0f} لتر يومياً، وحرصاً على سلامة الجذور تبقى التوصية المباشرة محجوبة لحين تأكيد مهندس زراعي لحالة ملوحة التربة والصرف."
+                f"{opt_intro} بنحو {best_feas['daily_liters']:,.0f} لتر يومياً، وتبقى التوصية المباشرة محجوبة لحين تأكيد مهندس زراعي لفحص التربة والصرف."
             )
         elif status == "actionable" and actionable.get("daily_liters") is not None:
             parts.append(
-                f"يشير النموذج إلى خيار منخفض المخاطر بنحو {actionable['daily_liters']:,.0f} لتر يومياً، مع التأكيد على التحقق الميداني من ملوحة التربة والصرف قبل التنفيذ."
+                f"يشير النموذج إلى خيار منخفض المخاطر بنحو {actionable['daily_liters']:,.0f} لتر يومياً، مع ضرورة تأكيد ملوحة التربة والصرف ميدانياً."
             )
         elif engine_needs_review:
-            parts.append("ولحماية النخيل، تبقى التوصية التلقائية محجوبة لحين مراجعة مهندس زراعي وتأكيد فحص التربة المخبري.")
+            parts.append("تبقى التوصية التلقائية محجوبة لحين مراجعة مهندس زراعي وتأكيد فحص التربة المخبري.")
         else:
-            parts.append("الخطوة العملية التالية هي فحص ملوحة التربة مخبرياً، ومراجعة حالة الصرف، وتحديث سجلات الري.")
+            parts.append("الخطوة التالية هي فحص ملوحة التربة مخبرياً ومراجعة الصرف وتحديث سجلات الري.")
 
-        parts.append("وتذكّر دائماً أن هذه تقديرات نموذجية إرشادية وليست قياسات حقلية أو وفورات مياه مؤكدة.")
         return expand_scientific_text_for_speech(" ".join(parts), lang="ar")
 
-    parts_en: list[str] = ["Here's where things stand for your palms today."]
+    parts_en: list[str] = []
+    if lead_sentence:
+        parts_en.append(lead_sentence)
     if gross_l is not None:
-        palm_part = f", or about {per_palm:,.0f} litres per palm" if per_palm is not None else ""
-        base_part = f", compared with your current watering of {b_liters:,.0f} litres per day" if b_liters is not None else ""
-        parts_en.append(f"Your estimated daily water need is {gross_l:,.0f} litres per day{palm_part}{base_part}.")
+        palm_part = f", or {per_palm:,.0f} litres per palm" if per_palm is not None else ""
+        base_part = f", compared with current watering of {b_liters:,.0f} litres per day" if b_liters is not None else ""
+        crop_only_clause = (
+            "; this is crop-only demand excluding salt-leaching water and is not a safe standalone irrigation schedule"
+            if rec_cand != "S1"
+            else ""
+        )
+        parts_en.append(f"Estimated crop-only water need is {gross_l:,.0f} litres per day{palm_part}{base_part}{crop_only_clause}.")
     if b_lvl == "low":
         ece_part = f" with modeled soil salinity around {b_ece:.2f} deci-siemens per meter" if b_ece is not None else ""
-        parts_en.append(
-            f"Right now, salt risk is low modeled risk{ece_part}, though that is a model estimate and not confirmed field safety."
-        )
+        parts_en.append(f"Salt risk is low modeled risk{ece_part}, which is a model estimate and not confirmed field safety.")
     elif b_lvl == "moderate":
         ece_part = f" around {b_ece:.2f} deci-siemens per meter" if b_ece is not None else ""
-        parts_en.append(f"Modeled salt risk is moderate{ece_part}, so it's worth keeping a close eye on soil salinity and drainage.")
+        parts_en.append(f"Modeled salt risk is moderate{ece_part}, so monitor soil salinity and drainage closely.")
     elif b_lvl == "high":
-        parts_en.append("Modeled salt risk is high right now, so please do not reduce irrigation water while roots are at risk.")
+        parts_en.append("Modeled salt risk is high right now, so do not reduce irrigation water.")
     else:
-        parts_en.append("A few salinity or baseline watering records are still missing, so automatic guidance remains withheld for now.")
+        parts_en.append("Required salinity or baseline watering records are incomplete, so automatic guidance remains withheld.")
 
     if status == "feasible_requires_review" and best_feas.get("daily_liters") is not None:
+        opt_intro = "For water reduction, a conditional alternative exists" if is_reduce_q else "A conditional alternative exists"
         parts_en.append(
-            f"There is a conditional option around {best_feas['daily_liters']:,.0f} litres per day, and to protect your roots, automatic changes stay withheld until an agricultural specialist confirms lab soil salinity and drainage."
+            f"{opt_intro} around {best_feas['daily_liters']:,.0f} litres per day, but automatic changes stay withheld until an agricultural specialist confirms lab soil salinity and drainage."
         )
     elif status == "actionable" and actionable.get("daily_liters") is not None:
         parts_en.append(
-            f"The model points to a lower-risk option around {actionable['daily_liters']:,.0f} litres per day, though lab soil salinity and drainage should still be confirmed in the field."
+            f"The model identifies a lower-risk option around {actionable['daily_liters']:,.0f} litres per day, subject to field confirmation of soil salinity and drainage."
         )
     elif engine_needs_review:
-        parts_en.append("To protect your palms, automatic schedule changes remain withheld until an agricultural specialist reviews lab soil salinity and drainage.")
+        parts_en.append("Automatic schedule changes remain withheld until an agricultural specialist reviews lab soil salinity and drainage.")
     else:
-        parts_en.append("Your best next steps are to check laboratory soil salinity, review field drainage, and update watering records.")
+        parts_en.append("Next steps are to check laboratory soil salinity, review field drainage, and update watering records.")
 
-    parts_en.append("Just keep in mind that these are modeled advisory estimates, not confirmed field measurements or verified water savings.")
     return expand_scientific_text_for_speech(" ".join(parts_en), lang="en")
 
 
@@ -1574,7 +1639,7 @@ def run_copilot_chat(
             question, context, lang, audience=audience, history=bounded_history
         )
         spoken_summary = build_copilot_spoken_summary(
-            reply, context, lang, audience=audience, intent=intent
+            reply, context, lang, audience=audience, intent=intent, question=question
         )
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         emit_copilot_diagnostic_log(
@@ -1643,7 +1708,7 @@ def run_copilot_chat(
                 http_status=upstream_status,
             )
         spoken_summary = build_copilot_spoken_summary(
-            guarded_reply, context, lang, audience=audience, intent=intent
+            guarded_reply, context, lang, audience=audience, intent=intent, question=question
         )
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         provider_name = getattr(provider, "name", settings.llm_provider)
@@ -1687,7 +1752,7 @@ def run_copilot_chat(
             question, context, lang, audience=audience, history=bounded_history
         )
         spoken_summary = build_copilot_spoken_summary(
-            fallback_reply, context, lang, audience=audience, intent=intent
+            fallback_reply, context, lang, audience=audience, intent=intent, question=question
         )
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         provider_name = getattr(provider, "name", settings.llm_provider)

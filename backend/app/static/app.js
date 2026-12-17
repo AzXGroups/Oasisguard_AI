@@ -159,15 +159,23 @@
       voice_stop: "Stop audio",
       voice_preview: "Preview voice",
       voice_select_label: "Advisor voice",
-      voice_generating: "Generating voice…",
-      voice_playing_gemini: "Playing agricultural advisor voice",
-      voice_playing_gemini_cached: "Playing cached demo advisor voice",
+      voice_generating: "Generating live cloud voice…",
+      voice_playing_gemini: "Live cloud speech ({voice})",
+      voice_playing_gemini_cached: "Cached demo audio ({voice})",
+      voice_playing_preview_live: "Live cloud preview ({voice})",
+      voice_playing_preview_cached: "Cached demo preview ({voice})",
+      voice_playing_answer_replay: "Replaying this answer ({voice})",
+      voice_playing_device: "Device speech ({voice})",
       voice_autoplay_ready: "Audio ready — tap Play to start playback on this device.",
       voice_autoplay_blocked: "Browser blocked automatic voice playback — tap Listen again to start.",
       voice_no_engine: "No speech engine is installed in this browser (common in cloud or headless browsers) — you can read all guidance normally.",
-      voice_fallback_rate_limit: "Voice rate limit reached — playing with device voice instead.",
-      voice_fallback_browser: "Cloud voice unavailable — playing with device voice instead.",
-      voice_private_local_only: "Using local device voice so private farm data is not sent externally.",
+      voice_fallback_rate_limit: "Cloud voice rate limit reached — playing with device speech instead.",
+      voice_fallback_timeout: "Cloud voice timed out — playing with device speech instead.",
+      voice_fallback_browser: "Cloud voice unavailable — playing with device speech instead.",
+      voice_ar_cloud_rate_limit: "Cloud Arabic voice reached its temporary free-tier limit, and this device has no local Arabic voice (English voices are never used for Arabic). Wait ~20 seconds and try again.",
+      voice_ar_cloud_timeout: "Cloud Arabic voice timed out on a slow response, and this device has no local Arabic voice (English voices are never used for Arabic). Please try again.",
+      voice_ar_cloud_unavail: "Cloud Arabic voice is temporarily unavailable, and this device has no local Arabic voice (English voices are never used for Arabic). Please try again shortly.",
+      voice_private_local_only: "Using local device speech so private farm data is not sent externally.",
       voice_private_consent_label: "Allow sending this private farm's spoken summary to Gemini TTS (optional)",
       voice_unavail: "Voice playback unavailable in this browser — read or type normally.",
       voice_no_ar_voice: "No Arabic voice is installed on this device — Arabic text will not be read with an English voice. You can read all guidance or use cloud Arabic voice when available.",
@@ -293,14 +301,22 @@
       voice_stop: "إيقاف الصوت",
       voice_preview: "معاينة الصوت",
       voice_select_label: "صوت المستشار",
-      voice_generating: "جاري تجهيز الصوت…",
-      voice_playing_gemini: "تشغيل صوت المستشار الزراعي",
-      voice_playing_gemini_cached: "تشغيل صوت العرض التجريبي المخزّن",
+      voice_generating: "جاري تجهيز الصوت السحابي المباشر…",
+      voice_playing_gemini: "صوت سحابي مباشر ({voice})",
+      voice_playing_gemini_cached: "صوت عرض تجريبي مخزّن ({voice})",
+      voice_playing_preview_live: "معاينة صوت سحابي مباشر ({voice})",
+      voice_playing_preview_cached: "معاينة عرض تجريبي مخزّن ({voice})",
+      voice_playing_answer_replay: "إعادة تشغيل هذه الإجابة ({voice})",
+      voice_playing_device: "صوت الجهاز المحلي ({voice})",
       voice_autoplay_ready: "الصوت جاهز — اضغط تشغيل لبدء الاستماع على هذا الجهاز.",
       voice_autoplay_blocked: "منع المتصفح التشغيل التلقائي للصوت — اضغط استمع مجدداً للتشغيل.",
       voice_no_engine: "لا يتوفر محرك نطق مثبت في هذا المتصفح (شائع في المتصفحات السحابية) — يمكنك قراءة جميع الإرشادات بشكل طبيعي.",
-      voice_fallback_rate_limit: "تم بلوغ حد طلبات الصوت — تم التبديل تلقائياً إلى صوت الجهاز.",
-      voice_fallback_browser: "خدمة الصوت السحابي غير متاحة حالياً — تم التبديل تلقائياً إلى صوت الجهاز.",
+      voice_fallback_rate_limit: "تم بلوغ حد طلبات الصوت السحابي — يُستخدم صوت الجهاز المحلي بدلاً منه.",
+      voice_fallback_timeout: "انتهت مهلة الصوت السحابي — يُستخدم صوت الجهاز المحلي بدلاً منه.",
+      voice_fallback_browser: "خدمة الصوت السحابي غير متاحة حالياً — يُستخدم صوت الجهاز المحلي بدلاً منها.",
+      voice_ar_cloud_rate_limit: "بلغ الصوت العربي السحابي حد الاستخدام المجاني المؤقت، ولا يوجد صوت عربي مثبت على هذا الجهاز (لن يُقرأ النص العربي بصوت إنجليزي). انتظر نحو 20 ثانية ثم أعد المحاولة.",
+      voice_ar_cloud_timeout: "انتهت مهلة الصوت العربي السحابي، ولا يوجد صوت عربي مثبت على هذا الجهاز (لن يُقرأ النص العربي بصوت إنجليزي). يرجى المحاولة مجدداً.",
+      voice_ar_cloud_unavail: "الصوت العربي السحابي غير متاح مؤقتاً، ولا يوجد صوت عربي مثبت على هذا الجهاز (لن يُقرأ النص العربي بصوت إنجليزي). يرجى المحاولة بعد قليل.",
       voice_private_local_only: "يُستخدم صوت الجهاز المحلي لحماية بيانات المزرعة الخاصة من الإرسال الخارجي.",
       voice_private_consent_label: "السماح بإرسال الملخص الصوتي لهذه المزرعة الخاصة إلى خدمة صوت Gemini (اختياري)",
       voice_unavail: "القراءة الصوتية غير مدعومة في هذا المتصفح — يمكنك القراءة أو الكتابة مباشرة.",
@@ -377,7 +393,10 @@
     ttsAudioEl: null,
     ttsAudioUrl: null,
     ttsBusy: false,
+    ttsRequestSeq: 0,
+    ttsAbortController: null,
     ttsDemoCache: new Map(),
+    ttsAnswerReplayCache: new Map(),
     ttsExternalConsent: false,
     selectedVoice: ["Charon", "Aoede", "Sulafat"].includes(localStorage.getItem("og_tts_voice"))
       ? localStorage.getItem("og_tts_voice")
@@ -831,6 +850,14 @@
 
   function stopSpeaking() {
     state.ttsSpeechSeq += 1;
+    state.ttsRequestSeq += 1;
+    if (state.ttsAbortController) {
+      try {
+        state.ttsAbortController.abort();
+      } catch (_) {}
+      state.ttsAbortController = null;
+    }
+    state.ttsBusy = false;
     if (state.ttsAudioEl) {
       try {
         state.ttsAudioEl.pause();
@@ -844,9 +871,16 @@
       } catch (_) {}
       state.ttsAudioUrl = null;
     }
-    document.querySelectorAll("[data-pause-speech], #btn-home-pause").forEach((b) => {
+    document.querySelectorAll("[data-pause-speech], #btn-home-pause, #btn-chat-voice-pause").forEach((b) => {
       b.hidden = true;
       b.textContent = `⏸ ${tr("voice_pause")}`;
+    });
+    document.querySelectorAll("#home-voice-status, #chat-voice-status").forEach((el) => {
+      if (el.dataset && el.dataset.voiceState === "playing") {
+        el.textContent = "";
+        el.hidden = true;
+        delete el.dataset.voiceState;
+      }
     });
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
@@ -914,6 +948,9 @@
 
   function setSelectedVoice(voiceId) {
     if (!["Charon", "Aoede", "Sulafat"].includes(voiceId)) return;
+    if (state.selectedVoice !== voiceId) {
+      stopSpeaking();
+    }
     state.selectedVoice = voiceId;
     try {
       localStorage.setItem("og_tts_voice", voiceId);
@@ -950,6 +987,7 @@
       }
       if (statusEl && statusMessage) {
         statusEl.textContent = statusMessage;
+        statusEl.dataset.voiceState = "playing";
         statusEl.hidden = false;
       }
       audio.onended = () => {
@@ -996,12 +1034,49 @@
     }
   }
 
-  async function speakWithOptionalGemini({ text, lang, statusEl, triggerBtn, pauseBtn }) {
+  function voiceDisplayName(voiceId) {
+    const isAr = state.lang === "ar";
+    const mapAr = { Charon: "شارون", Aoede: "آويدي", Sulafat: "سلافات" };
+    return isAr ? mapAr[voiceId] || voiceId : voiceId;
+  }
+
+  function applyCloudFallbackNotice({ ok, targetLang, statusEl, fallbackCategory, fallbackReason }) {
+    if (!statusEl) return;
+    const cat = String(fallbackCategory || "");
+    const reason = String(fallbackReason || "");
+    if (!ok) {
+      // Strictly never use English voice for Arabic; explain the ACTUAL cloud failure category when cloud TTS fell back
+      if (targetLang === "ar") {
+        if (cat === "quota_exceeded" || /429|rate\s*limit|quota/i.test(reason)) {
+          statusEl.textContent = tr("voice_ar_cloud_rate_limit");
+        } else if (cat === "timeout" || /timed\s*out|timeout/i.test(reason)) {
+          statusEl.textContent = tr("voice_ar_cloud_timeout");
+        } else if (cat && cat !== "tts_disabled" && cat !== "private_farm_consent_required") {
+          statusEl.textContent = tr("voice_ar_cloud_unavail");
+        }
+        statusEl.hidden = false;
+      }
+      return;
+    }
+    if (reason === "private_farm_consent_required" || cat === "private_farm_consent_required") {
+      statusEl.textContent = tr("voice_private_local_only");
+    } else if (cat === "quota_exceeded" || /429|rate\s*limit|quota/i.test(reason)) {
+      statusEl.textContent = tr("voice_fallback_rate_limit");
+    } else if (cat === "timeout" || /timed\s*out|timeout/i.test(reason)) {
+      statusEl.textContent = tr("voice_fallback_timeout");
+    } else if (reason && reason !== "tts_disabled_by_config") {
+      statusEl.textContent = tr("voice_fallback_browser");
+    }
+    if (statusEl.textContent) statusEl.hidden = false;
+  }
+
+  async function speakWithOptionalGemini({ text, lang, statusEl, triggerBtn, pauseBtn, contentKind, replayKey }) {
     const targetLang = lang === "ar" ? "ar" : "en";
     const spoken = expandScientificTextForSpeech(text, targetLang);
     if (!spoken) return false;
 
     const sourceKind = isSyntheticVoiceSource() ? "synthetic_demo" : "private_farm";
+    const resolvedContentKind = contentKind || (sourceKind === "synthetic_demo" ? "demo_summary" : "dynamic_answer");
     const geminiReady = Boolean(state.ttsStatus && state.ttsStatus.ready && !state.isOffline);
     const allowedByPrivacy = sourceKind === "synthetic_demo" || state.ttsExternalConsent;
 
@@ -1015,7 +1090,29 @@
     }
 
     const voiceName = state.selectedVoice || "Charon";
-    const demoCacheKey = sourceKind === "synthetic_demo" ? `${targetLang}|${voiceName}|${spoken}` : null;
+    const voiceLabel = voiceDisplayName(voiceName);
+
+    // 1. Dynamic AI Assistant answers NEVER read from the demo cache; only exact per-message replays reuse their own clip
+    if (resolvedContentKind === "dynamic_answer" && replayKey) {
+      const fullReplayKey = `${replayKey}|${targetLang}|${voiceName}|${spoken}`;
+      if (state.ttsAnswerReplayCache.has(fullReplayKey)) {
+        const replayed = state.ttsAnswerReplayCache.get(fullReplayKey);
+        return playGeminiAudio({
+          b64: replayed.audio_base64,
+          mimeType: replayed.mime_type,
+          statusEl,
+          pauseBtn,
+          statusMessage: tr("voice_playing_answer_replay", { voice: voiceLabel }),
+          onFallback: () => speakNaturally(spoken, targetLang, statusEl),
+        });
+      }
+    }
+
+    // 2. Fixed synthetic demo summaries may reuse their exact scoped demo cache entry
+    const demoCacheKey =
+      sourceKind === "synthetic_demo" && resolvedContentKind === "demo_summary"
+        ? `demo_summary|${targetLang}|${voiceName}|${spoken}`
+        : null;
     if (demoCacheKey && state.ttsDemoCache.has(demoCacheKey)) {
       const cached = state.ttsDemoCache.get(demoCacheKey);
       return playGeminiAudio({
@@ -1023,12 +1120,16 @@
         mimeType: cached.mime_type,
         statusEl,
         pauseBtn,
-        statusMessage: tr("voice_playing_gemini_cached"),
+        statusMessage: tr("voice_playing_gemini_cached", { voice: voiceLabel }),
         onFallback: () => speakNaturally(spoken, targetLang, statusEl),
       });
     }
 
-    if (state.ttsBusy) return false;
+    // Abort any prior in-flight TTS request cleanly so rapid switching never plays stale audio or deadlocks
+    stopSpeaking();
+    const myReqSeq = state.ttsRequestSeq;
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    state.ttsAbortController = controller;
     state.ttsBusy = true;
     const primedAudio = createPrimedAudio();
     const origLabel = triggerBtn ? triggerBtn.textContent : null;
@@ -1050,10 +1151,13 @@
           lang: targetLang,
           voice_name: voiceName,
           source_kind: sourceKind,
+          content_kind: resolvedContentKind,
           external_tts_consent: state.ttsExternalConsent,
         }),
-        timeoutMs: 25000,
+        timeoutMs: 42000,
+        signal: controller ? controller.signal : undefined,
       });
+      if (myReqSeq !== state.ttsRequestSeq) return false;
       if (resp && resp.mode_used === "gemini_tts" && resp.audio_base64) {
         if (demoCacheKey) {
           if (state.ttsDemoCache.size >= 24) {
@@ -1064,38 +1168,61 @@
             audio_base64: resp.audio_base64,
             mime_type: resp.mime_type || "audio/wav",
           });
+        } else if (resolvedContentKind === "dynamic_answer" && replayKey) {
+          if (state.ttsAnswerReplayCache.size >= 16) {
+            const firstKey = state.ttsAnswerReplayCache.keys().next().value;
+            if (firstKey !== undefined) state.ttsAnswerReplayCache.delete(firstKey);
+          }
+          state.ttsAnswerReplayCache.set(`${replayKey}|${targetLang}|${voiceName}|${spoken}`, {
+            audio_base64: resp.audio_base64,
+            mime_type: resp.mime_type || "audio/wav",
+          });
         }
+        const isCachedDemo = resp.audio_origin === "cached_demo_audio" || Boolean(resp.cached);
+        const playMsg = isCachedDemo
+          ? tr("voice_playing_gemini_cached", { voice: voiceLabel })
+          : tr("voice_playing_gemini", { voice: voiceLabel });
         return playGeminiAudio({
           b64: resp.audio_base64,
           mimeType: resp.mime_type || "audio/wav",
           statusEl,
           pauseBtn,
           primedAudio,
-          statusMessage: resp.cached ? tr("voice_playing_gemini_cached") : tr("voice_playing_gemini"),
+          statusMessage: playMsg,
           onFallback: () => speakNaturally(spoken, targetLang, statusEl),
         });
       }
-      // Structured server-side browser fallback (disabled / consent / upstream API error)
+      // Structured server-side browser fallback (disabled / consent / quota / timeout / upstream error)
       const ok = speakNaturally(spoken, targetLang, statusEl);
-      if (ok && statusEl && resp && resp.fallback_reason && resp.fallback_reason !== "tts_disabled_by_config") {
-        statusEl.textContent =
-          resp.fallback_reason === "private_farm_consent_required"
-            ? tr("voice_private_local_only")
-            : tr("voice_fallback_browser");
-        statusEl.hidden = false;
-      }
+      applyCloudFallbackNotice({
+        ok,
+        targetLang,
+        statusEl,
+        fallbackCategory: resp && resp.fallback_category,
+        fallbackReason: resp && resp.fallback_reason,
+      });
       return ok;
     } catch (err) {
+      if ((err && err.isSuperseded) || myReqSeq !== state.ttsRequestSeq) return false;
       const msg = String((err && err.message) || "");
       const ok = speakNaturally(spoken, targetLang, statusEl);
       const isRateLimited = msg.includes("429") || /rate\s*limit/i.test(msg);
-      if (ok && statusEl) {
-        statusEl.textContent = isRateLimited ? tr("voice_fallback_rate_limit") : tr("voice_fallback_browser");
-        statusEl.hidden = false;
-      }
+      const isTimeout = /timed\s*out|timeout/i.test(msg);
+      applyCloudFallbackNotice({
+        ok,
+        targetLang,
+        statusEl,
+        fallbackCategory: isRateLimited ? "quota_exceeded" : isTimeout ? "timeout" : "provider_error",
+        fallbackReason: msg,
+      });
       return ok;
     } finally {
-      state.ttsBusy = false;
+      if (state.ttsAbortController === controller) {
+        state.ttsAbortController = null;
+      }
+      if (myReqSeq === state.ttsRequestSeq) {
+        state.ttsBusy = false;
+      }
       if (triggerBtn) {
         triggerBtn.disabled = false;
         if (origLabel !== null) triggerBtn.textContent = origLabel;
@@ -1106,10 +1233,11 @@
   async function previewSelectedVoice({ lang, statusEl, triggerBtn, pauseBtn }) {
     const targetLang = lang === "ar" ? "ar" : "en";
     const voiceName = state.selectedVoice || "Charon";
+    const voiceLabel = voiceDisplayName(voiceName);
     const fallbackText =
       targetLang === "ar"
-        ? "مرحباً بك في أويسس جارد. الاحتياج اليومي المقدر للمحصول في العرض التجريبي هو 6,353 لتر يومياً لخمسين نخلة. تذكّر أن هذه تقديرات نموذجية إرشادية."
-        : "Hello from OasisGuard. Today's demo crop water need is 6,353 litres per day across 50 date palms. Remember, these are modeled advisory estimates.";
+        ? "مرحباً بك في أويسس جارد. احتياج النخيل اليومي في العرض التجريبي 6,353 لتر يومياً لخمسين نخلة، وهي تقديرات نموذجية إرشادية تتطلب مراجعة مختص قبل تعديل الري."
+        : "Hello from OasisGuard. Today's demo crop water need is 6,353 litres per day for 50 date palms—modeled advisory estimates that require specialist review before changing irrigation.";
 
     const geminiReady = Boolean(state.ttsStatus && state.ttsStatus.ready && !state.isOffline);
     if (!geminiReady) {
@@ -1124,12 +1252,15 @@
         mimeType: cached.mime_type,
         statusEl,
         pauseBtn,
-        statusMessage: tr("voice_playing_gemini_cached"),
+        statusMessage: tr("voice_playing_preview_cached", { voice: voiceLabel }),
         onFallback: () => speakNaturally(fallbackText, targetLang, statusEl),
       });
     }
 
-    if (state.ttsBusy) return false;
+    stopSpeaking();
+    const myReqSeq = state.ttsRequestSeq;
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    state.ttsAbortController = controller;
     state.ttsBusy = true;
     const primedAudio = createPrimedAudio();
     const origLabel = triggerBtn ? triggerBtn.textContent : null;
@@ -1147,36 +1278,58 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ lang: targetLang, voice_name: voiceName }),
-        timeoutMs: 25000,
+        timeoutMs: 42000,
+        signal: controller ? controller.signal : undefined,
       });
+      if (myReqSeq !== state.ttsRequestSeq) return false;
       if (resp && resp.mode_used === "gemini_tts" && resp.audio_base64) {
         state.ttsDemoCache.set(previewCacheKey, {
           audio_base64: resp.audio_base64,
           mime_type: resp.mime_type || "audio/wav",
         });
+        const isCachedDemo = resp.audio_origin === "cached_demo_audio" || Boolean(resp.cached);
         return playGeminiAudio({
           b64: resp.audio_base64,
           mimeType: resp.mime_type || "audio/wav",
           statusEl,
           pauseBtn,
           primedAudio,
-          statusMessage: resp.cached ? tr("voice_playing_gemini_cached") : tr("voice_playing_gemini"),
+          statusMessage: isCachedDemo
+            ? tr("voice_playing_preview_cached", { voice: voiceLabel })
+            : tr("voice_playing_preview_live", { voice: voiceLabel }),
           onFallback: () => speakNaturally(fallbackText, targetLang, statusEl),
         });
       }
-      return speakNaturally(fallbackText, targetLang, statusEl);
+      const ok = speakNaturally(fallbackText, targetLang, statusEl);
+      applyCloudFallbackNotice({
+        ok,
+        targetLang,
+        statusEl,
+        fallbackCategory: resp && resp.fallback_category,
+        fallbackReason: resp && resp.fallback_reason,
+      });
+      return ok;
     } catch (err) {
+      if ((err && err.isSuperseded) || myReqSeq !== state.ttsRequestSeq) return false;
       const msg = String((err && err.message) || "");
       const ok = speakNaturally(fallbackText, targetLang, statusEl);
-      if (ok && statusEl) {
-        statusEl.textContent = msg.includes("429") || /rate\s*limit/i.test(msg)
-          ? tr("voice_fallback_rate_limit")
-          : tr("voice_fallback_browser");
-        statusEl.hidden = false;
-      }
+      const isRateLimited = msg.includes("429") || /rate\s*limit/i.test(msg);
+      const isTimeout = /timed\s*out|timeout/i.test(msg);
+      applyCloudFallbackNotice({
+        ok,
+        targetLang,
+        statusEl,
+        fallbackCategory: isRateLimited ? "quota_exceeded" : isTimeout ? "timeout" : "provider_error",
+        fallbackReason: msg,
+      });
       return ok;
     } finally {
-      state.ttsBusy = false;
+      if (state.ttsAbortController === controller) {
+        state.ttsAbortController = null;
+      }
+      if (myReqSeq === state.ttsRequestSeq) {
+        state.ttsBusy = false;
+      }
       if (triggerBtn) {
         triggerBtn.disabled = false;
         if (origLabel !== null) triggerBtn.textContent = origLabel;
@@ -1216,11 +1369,17 @@
       } catch (_) {}
       u.lang = voice.lang || (targetLang === "ar" ? "ar-AE" : "en-US");
       if (statusEl) {
-        statusEl.textContent = "";
-        statusEl.hidden = true;
+        statusEl.textContent = tr("voice_playing_device", { voice: voice.name || (targetLang === "ar" ? "Arabic" : "English") });
+        statusEl.dataset.voiceState = "playing";
+        statusEl.hidden = false;
       }
     } else {
       u.lang = "en-US";
+      if (statusEl) {
+        statusEl.textContent = tr("voice_playing_device", { voice: state.lang === "ar" ? "الجهاز" : "Default" });
+        statusEl.dataset.voiceState = "playing";
+        statusEl.hidden = false;
+      }
     }
     u.rate = targetLang === "ar" ? 0.92 : 0.94;
     u.pitch = 1.03;
@@ -1314,7 +1473,7 @@
       state.meta &&
       state.meta.public_demo_mode &&
       method !== "GET" &&
-      (path.startsWith("/farms") || path.startsWith("/copilot/chat") || path.startsWith("/feedback"));
+      (path.startsWith("/farms") || path.startsWith("/copilot/chat") || path.startsWith("/feedback") || path.startsWith("/tts/"));
     if (needsSession) {
       if (state.demoSessionPromise) {
         await state.demoSessionPromise;
@@ -1983,6 +2142,7 @@
           statusEl: homeVoiceStatusEl,
           triggerBtn: speakBtn,
           pauseBtn,
+          contentKind: isSyntheticVoiceSource() ? "demo_summary" : "dynamic_answer",
         });
       };
       if (pauseBtn) pauseBtn.onclick = () => togglePauseAudio(pauseBtn);
@@ -3000,6 +3160,8 @@
                 ${renderVoiceOptionsHtml()}
               </select>
               <button type="button" class="btn btn-outline" id="btn-chat-voice-preview" style="min-height:40px;padding:6px 12px;font-size:0.84rem;">🎧 ${esc(tr("voice_preview"))}</button>
+              <button type="button" class="btn btn-outline" id="btn-chat-voice-pause" style="min-height:40px;padding:6px 12px;font-size:0.84rem;" hidden>⏸ ${esc(tr("voice_pause"))}</button>
+              <button type="button" class="btn btn-outline" id="btn-chat-voice-stop" style="min-height:40px;padding:6px 10px;font-size:0.84rem;">⏹ ${esc(tr("voice_stop"))}</button>
             </div>
             <button type="button" class="btn btn-outline" id="btn-ai-clear" style="min-height:40px;">${esc(tr("ai_clear_btn"))}</button>
           </div>
@@ -3070,6 +3232,8 @@
     const voiceStatusEl = document.getElementById("chat-voice-status");
     const chatVoiceSel = document.getElementById("chat-voice-select");
     const chatPreviewBtn = document.getElementById("btn-chat-voice-preview");
+    const chatPreviewPauseBtn = document.getElementById("btn-chat-voice-pause");
+    const chatPreviewStopBtn = document.getElementById("btn-chat-voice-stop");
     if (chatVoiceSel) {
       chatVoiceSel.onchange = (e) => {
         setSelectedVoice(e.target.value);
@@ -3081,9 +3245,15 @@
           lang: state.lang,
           statusEl: voiceStatusEl,
           triggerBtn: chatPreviewBtn,
-          pauseBtn: null,
+          pauseBtn: chatPreviewPauseBtn,
         });
       };
+    }
+    if (chatPreviewPauseBtn) {
+      chatPreviewPauseBtn.onclick = () => togglePauseAudio(chatPreviewPauseBtn);
+    }
+    if (chatPreviewStopBtn) {
+      chatPreviewStopBtn.onclick = () => stopSpeaking();
     }
     const consentChatChk = document.getElementById("chk-chat-tts-consent");
     if (consentChatChk) {
@@ -3106,6 +3276,8 @@
           statusEl: voiceStatusEl,
           triggerBtn: btn,
           pauseBtn,
+          contentKind: "dynamic_answer",
+          replayKey: `chat:${idx}`,
         });
       };
     });

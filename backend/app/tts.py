@@ -47,14 +47,17 @@ ALLOWED_TTS_VOICE_IDS: frozenset[str] = frozenset(v["id"] for v in SUPPORTED_TTS
 
 VOICE_PREVIEW_SCRIPTS: dict[str, str] = {
     "en": (
-        "Hello from OasisGuard. Today's demo crop water need is 6,353 litres per day across 50 date palms. "
-        "Remember, these are modeled advisory estimates and specialist review is recommended before changing irrigation."
+        "Hello from OasisGuard. Today's demo crop water need is 6,353 litres per day for 50 date palms—"
+        "modeled advisory estimates that require specialist review before changing irrigation."
     ),
     "ar": (
-        "مرحباً بك في أويسس جارد. الاحتياج اليومي المقدر للمحصول في العرض التجريبي هو 6,353 لتر يومياً لخمسين نخلة. "
-        "تذكّر أن هذه تقديرات نموذجية إرشادية ويُوصى بمراجعة مختص قبل تعديل جدول الري."
+        "مرحباً بك في أويسس جارد. احتياج النخيل اليومي في العرض التجريبي 6,353 لتر يومياً لخمسين نخلة، "
+        "وهي تقديرات نموذجية إرشادية تتطلب مراجعة مختص قبل تعديل الري."
     ),
 }
+
+TtsAudioOrigin = Literal["live_cloud_tts", "cached_demo_audio", "device_browser_tts"]
+TtsContentKind = Literal["voice_preview", "demo_summary", "dynamic_answer"]
 
 TtsFallbackCategory = Literal[
     "tts_disabled",
@@ -77,10 +80,49 @@ class TtsError(RuntimeError):
         *,
         category: TtsFallbackCategory = "provider_error",
         http_status: int | None = None,
+        retry_after_seconds: float | None = None,
     ) -> None:
         super().__init__(message)
         self.category: TtsFallbackCategory = category
         self.http_status: int | None = http_status
+        self.retry_after_seconds: float | None = retry_after_seconds
+
+
+def _parse_retry_after_seconds(headers: Any, message: str = "") -> float | None:
+    """Extract bounded provider retry-after delay (in seconds) from HTTP headers or error text."""
+    try:
+        hdr = headers.get("retry-after") if headers is not None else None
+        if hdr is not None and str(hdr).strip():
+            val = float(str(hdr).strip())
+            if 0 < val <= 3600:
+                return round(val, 2)
+    except (TypeError, ValueError):
+        pass
+    m = re.search(r"retry\s+in\s+(\d+(?:\.\d+)?)\s*s", message or "", flags=re.IGNORECASE)
+    if m:
+        try:
+            val = float(m.group(1))
+            if 0 < val <= 3600:
+                return round(val, 2)
+        except ValueError:
+            pass
+    return None
+
+
+def _is_transient_tts_error(exc: TtsError, max_retry_wait_s: float) -> tuple[bool, float]:
+    """Decide whether a Gemini TTS error is transient and safe to retry once without abusing provider quotas."""
+    if exc.category in {"authentication_error", "billing_required", "model_unavailable", "tts_disabled", "private_farm_consent_required"}:
+        return False, 0.0
+    if exc.category == "timeout":
+        return True, min(0.8, max(0.1, max_retry_wait_s))
+    if exc.category == "provider_error" and (exc.http_status is None or exc.http_status in {500, 502, 503, 504}):
+        return True, min(1.0, max(0.1, max_retry_wait_s))
+    if exc.category == "quota_exceeded":
+        # Strictly respect provider quotas: ONLY retry HTTP 429 when provider gives a short retry-after <= bound.
+        if exc.retry_after_seconds is not None and 0 < exc.retry_after_seconds <= max_retry_wait_s:
+            return True, exc.retry_after_seconds
+        return False, 0.0
+    return False, 0.0
 
 
 def _classify_tts_http_error(status_code: int, message: str = "") -> TtsFallbackCategory:
@@ -100,15 +142,19 @@ def emit_tts_diagnostic_log(
     *,
     correlation_id: str,
     mode_used: str,
+    audio_origin: TtsAudioOrigin,
+    content_kind: TtsContentKind,
     provider: str,
     model: str,
     voice_name: str,
     lang: str,
     source_kind: str,
     cached: bool,
+    attempts: int,
     fallback_category: TtsFallbackCategory | None,
     fallback_reason: str | None,
     http_status: int | None,
+    retry_after_seconds: float | None,
     mime_type: str | None,
     audio_bytes_len: int,
     latency_ms: float,
@@ -124,15 +170,19 @@ def emit_tts_diagnostic_log(
         "event": "tts_synthesize",
         "correlation_id": correlation_id,
         "mode_used": mode_used,
+        "audio_origin": audio_origin,
+        "content_kind": content_kind,
         "provider": provider,
         "model": model,
         "voice_name": voice_name,
         "lang": lang,
         "source_kind": source_kind,
         "cached": cached,
+        "attempts": attempts,
         "fallback_category": fallback_category,
         "fallback_reason": safe_reason,
         "http_status": http_status,
+        "retry_after_seconds": retry_after_seconds,
         "mime_type": mime_type,
         "audio_bytes": audio_bytes_len,
         "latency_ms": round(latency_ms, 1),
@@ -355,10 +405,12 @@ class GeminiTtsProvider:
                 except ValueError:
                     pass
                 cat = _classify_tts_http_error(status_code, str(raw_msg))
+                retry_after = _parse_retry_after_seconds(exc.response.headers, str(raw_msg))
                 raise TtsError(
                     f"Gemini TTS returned HTTP {status_code}{detail}.",
                     category=cat,
                     http_status=status_code,
+                    retry_after_seconds=retry_after,
                 ) from exc
             except (httpx.HTTPError, ValueError) as exc:
                 raise TtsError(
@@ -439,6 +491,7 @@ def synthesize_tts_audio(
     *,
     voice_name: str | None = None,
     source_kind: Literal["synthetic_demo", "private_farm"] = "synthetic_demo",
+    content_kind: TtsContentKind = "demo_summary",
     external_tts_consent: bool = False,
     client_key: str = "local",
     provider_override: TtsProvider | None = None,
@@ -446,8 +499,9 @@ def synthesize_tts_audio(
 ) -> dict[str, Any]:
     """
     Generate optional Gemini TTS audio on-demand with selectable prebuilt voices (Charon, Aoede, Sulafat),
-    privacy consent enforcement, synthetic demo audio caching, per-client rate limiting,
-    optional model fallback on HTTP 404, and clean browser fallback metadata.
+    privacy consent enforcement, scoped synthetic-demo caching (NEVER substituting demos for dynamic answers),
+    quota-respecting bounded retries for transient errors, per-client rate limiting, optional HTTP 404 model
+    fallback, and clean browser fallback metadata.
     """
     t0 = time.perf_counter()
     correlation_id = uuid.uuid4().hex[:12]
@@ -472,21 +526,27 @@ def synthesize_tts_audio(
         category: TtsFallbackCategory,
         http_status: int | None = None,
         model_used: str | None = None,
+        attempts: int = 0,
+        retry_after_seconds: float | None = None,
     ) -> dict[str, Any]:
         active_model = model_used or settings.gemini_tts_model
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         emit_tts_diagnostic_log(
             correlation_id=correlation_id,
             mode_used="browser_fallback",
+            audio_origin="device_browser_tts",
+            content_kind=content_kind,
             provider="gemini",
             model=active_model,
             voice_name=selected_voice,
             lang=lang,
             source_kind=source_kind,
             cached=False,
+            attempts=attempts,
             fallback_category=category,
             fallback_reason=reason,
             http_status=http_status,
+            retry_after_seconds=retry_after_seconds,
             mime_type=None,
             audio_bytes_len=0,
             latency_ms=latency_ms,
@@ -494,9 +554,13 @@ def synthesize_tts_audio(
         )
         return {
             "mode_used": "browser_fallback",
+            "audio_origin": "device_browser_tts",
+            "content_kind": content_kind,
             "fallback_category": category,
             "fallback_reason": reason,
             "upstream_http_status": http_status,
+            "retry_after_seconds": retry_after_seconds,
+            "attempts": attempts,
             "latency_ms": latency_ms,
             "correlation_id": correlation_id,
             "provider": "gemini",
@@ -521,10 +585,13 @@ def synthesize_tts_audio(
     if provider is None:
         return _browser_fallback("missing_api_credentials", "authentication_error")
 
-    # 3. Synthetic demo cache lookup BEFORE consuming external API call (never cache private farm data)
+    # 3. Scoped demo cache lookup BEFORE consuming external API call.
+    # STRICT ISOLATION: Only cache fixed synthetic demo previews/summaries; NEVER cache private farms or dynamic answers.
     cache_key: str | None = None
-    if source_kind == "synthetic_demo":
-        digest = hashlib.sha256(f"{provider.model}|{selected_voice}|{lang}|{expanded}".encode("utf-8")).hexdigest()
+    if source_kind == "synthetic_demo" and content_kind in ("voice_preview", "demo_summary"):
+        digest = hashlib.sha256(
+            f"{content_kind}|{provider.model}|{selected_voice}|{lang}|{expanded}".encode("utf-8")
+        ).hexdigest()
         cache_key = digest
         hit = get_demo_audio_cache().get(digest)
         if hit is not None:
@@ -532,15 +599,19 @@ def synthesize_tts_audio(
             emit_tts_diagnostic_log(
                 correlation_id=correlation_id,
                 mode_used="gemini_tts",
+                audio_origin="cached_demo_audio",
+                content_kind=content_kind,
                 provider=getattr(provider, "name", "gemini"),
                 model=hit.get("model") or getattr(provider, "model", settings.gemini_tts_model),
                 voice_name=selected_voice,
                 lang=lang,
                 source_kind=source_kind,
                 cached=True,
+                attempts=0,
                 fallback_category=None,
                 fallback_reason=None,
                 http_status=200,
+                retry_after_seconds=None,
                 mime_type=hit["mime_type"],
                 audio_bytes_len=len(base64.b64decode(hit["audio_base64"])),
                 latency_ms=latency_ms,
@@ -548,9 +619,13 @@ def synthesize_tts_audio(
             )
             return {
                 "mode_used": "gemini_tts",
+                "audio_origin": "cached_demo_audio",
+                "content_kind": content_kind,
                 "fallback_category": None,
                 "fallback_reason": None,
                 "upstream_http_status": 200,
+                "retry_after_seconds": None,
+                "attempts": 0,
                 "latency_ms": latency_ms,
                 "correlation_id": correlation_id,
                 "provider": getattr(provider, "name", "gemini"),
@@ -572,15 +647,19 @@ def synthesize_tts_audio(
         emit_tts_diagnostic_log(
             correlation_id=correlation_id,
             mode_used="browser_fallback",
+            audio_origin="device_browser_tts",
+            content_kind=content_kind,
             provider="gemini",
             model=settings.gemini_tts_model,
             voice_name=selected_voice,
             lang=lang,
             source_kind=source_kind,
             cached=False,
+            attempts=0,
             fallback_category="quota_exceeded",
             fallback_reason=str(exc),
             http_status=429,
+            retry_after_seconds=None,
             mime_type=None,
             audio_bytes_len=0,
             latency_ms=latency_ms,
@@ -588,38 +667,69 @@ def synthesize_tts_audio(
         )
         raise TtsRateLimitExceeded(str(exc)) from exc
 
-    # 5. Call Gemini TTS with verbatim advisor delivery (automatic fallback model only on HTTP 404 model_unavailable)
+    # 5. Call Gemini TTS with bounded, quota-respecting retry for transient failures + HTTP 404 model fallback
     prompt_text = build_tts_prompt(expanded, lang=lang, voice_name=selected_voice)
     active_provider = provider
-    try:
-        audio_bytes, mime_type = active_provider.synthesize(
-            prompt_text=prompt_text,
-            voice_name=selected_voice,
-            timeout_s=settings.tts_timeout_seconds,
-        )
-    except TtsError as exc:
-        fallback_model = settings.gemini_tts_fallback_model
-        if (
-            exc.category == "model_unavailable"
-            and provider_override is None
-            and fallback_model
-            and fallback_model != active_provider.model
-        ):
-            alt_provider = build_tts_provider(settings, client=http_client, model_override=fallback_model)
-            if alt_provider is not None:
-                try:
+    max_retries = max(0, min(2, int(getattr(settings, "tts_max_retries", 1))))
+    max_retry_wait_s = max(0.0, min(5.0, float(getattr(settings, "tts_retry_max_wait_seconds", 4.0))))
+
+    attempts = 0
+    audio_bytes: bytes = b""
+    mime_type: str = "audio/wav"
+    last_exc: TtsError | None = None
+
+    while attempts <= max_retries:
+        attempts += 1
+        try:
+            audio_bytes, mime_type = active_provider.synthesize(
+                prompt_text=prompt_text,
+                voice_name=selected_voice,
+                timeout_s=settings.tts_timeout_seconds,
+            )
+            last_exc = None
+            break
+        except TtsError as exc:
+            last_exc = exc
+            # Optional fallback model on HTTP 404 model_unavailable (does not enable paid billing)
+            fallback_model = settings.gemini_tts_fallback_model
+            if (
+                exc.category == "model_unavailable"
+                and provider_override is None
+                and fallback_model
+                and fallback_model != active_provider.model
+            ):
+                alt_provider = build_tts_provider(settings, client=http_client, model_override=fallback_model)
+                if alt_provider is not None:
                     active_provider = alt_provider
-                    audio_bytes, mime_type = active_provider.synthesize(
-                        prompt_text=prompt_text,
-                        voice_name=selected_voice,
-                        timeout_s=settings.tts_timeout_seconds,
-                    )
-                except TtsError as exc2:
-                    return _browser_fallback(str(exc2), exc2.category, exc2.http_status, model_used=active_provider.model)
-            else:
-                return _browser_fallback(str(exc), exc.category, exc.http_status, model_used=active_provider.model)
-        else:
-            return _browser_fallback(str(exc), exc.category, exc.http_status, model_used=active_provider.model)
+                    attempts += 1
+                    try:
+                        audio_bytes, mime_type = active_provider.synthesize(
+                            prompt_text=prompt_text,
+                            voice_name=selected_voice,
+                            timeout_s=settings.tts_timeout_seconds,
+                        )
+                        last_exc = None
+                        break
+                    except TtsError as exc2:
+                        last_exc = exc2
+                break
+
+            should_retry, wait_s = _is_transient_tts_error(exc, max_retry_wait_s=max_retry_wait_s)
+            if should_retry and attempts <= max_retries:
+                if wait_s > 0:
+                    time.sleep(wait_s)
+                continue
+            break
+
+    if last_exc is not None:
+        return _browser_fallback(
+            str(last_exc),
+            last_exc.category,
+            last_exc.http_status,
+            model_used=active_provider.model,
+            attempts=attempts,
+            retry_after_seconds=last_exc.retry_after_seconds,
+        )
 
     audio_b64 = base64.b64encode(audio_bytes).decode("ascii")
     active_model = getattr(active_provider, "model", settings.gemini_tts_model)
@@ -635,15 +745,19 @@ def synthesize_tts_audio(
     emit_tts_diagnostic_log(
         correlation_id=correlation_id,
         mode_used="gemini_tts",
+        audio_origin="live_cloud_tts",
+        content_kind=content_kind,
         provider=getattr(active_provider, "name", "gemini"),
         model=active_model,
         voice_name=selected_voice,
         lang=lang,
         source_kind=source_kind,
         cached=False,
+        attempts=attempts,
         fallback_category=None,
         fallback_reason=None,
         http_status=upstream_status,
+        retry_after_seconds=None,
         mime_type=mime_type,
         audio_bytes_len=len(audio_bytes),
         latency_ms=latency_ms,
@@ -651,9 +765,13 @@ def synthesize_tts_audio(
     )
     return {
         "mode_used": "gemini_tts",
+        "audio_origin": "live_cloud_tts",
+        "content_kind": content_kind,
         "fallback_category": None,
         "fallback_reason": None,
         "upstream_http_status": upstream_status,
+        "retry_after_seconds": None,
+        "attempts": attempts,
         "latency_ms": latency_ms,
         "correlation_id": correlation_id,
         "provider": getattr(active_provider, "name", "gemini"),
@@ -684,6 +802,7 @@ def synthesize_tts_preview(
         settings=settings,
         voice_name=voice_name,
         source_kind="synthetic_demo",
+        content_kind="voice_preview",
         external_tts_consent=False,
         client_key=client_key,
         provider_override=provider_override,

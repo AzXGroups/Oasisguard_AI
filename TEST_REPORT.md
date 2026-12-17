@@ -1,6 +1,6 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.0` (Final Voice Accessibility Upgrade: Charon / Aoede / Sulafat, Voice Preview & Strict Arabic Guard — 199-Test Suite)
+## Release Record: `v0.8.0` (Final Release Stabilization: TTS Retries, Origin Isolation, Arabic Cloud Diagnostics & Dynamic Spoken Guardrails — 201-Test Suite)
 
 - **Date**: 2026-12-17
 - **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`)
@@ -23,11 +23,12 @@
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
 | **Live HTTPS Staging Smoke (`https://oasisguard-ai-staging.onrender.com` @ `86d5895`)** | **PASSED** | **19 / 19** (`35s`) | All 12 HTTPS API checks + 7 live Playwright browser checks passed: cold 365-day historical sim `1.42s`, warm `0.30s–0.31s`, full daily timeline `2.32s`, live 365d tables rendered in `0.40s`, `HttpOnly; Secure` cookie + CSRF, cross-session isolation (`201`/`403`/`200`), offline Copilot, SHA-256 report download (`oasisguard_farmer_en.html`), Arabic RTL, offline banner, SW `0` API cache, `0` browser errors |
-| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **167 / 167** | `0` failed, `0` skipped guardrails (all prior tests + Free-Tier `gemini-2.5-flash-preview-tts` default, `Charon` / `Aoede` / `Sulafat` multi-voice EN/AR, `/api/v1/tts/preview` auth + caching + 422 allowlist, and automatic 404 model fallback) |
-| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice/TTS Suite** | **PASSED** | **32 / 32** | All 32 Playwright tests verified (`18` 3-engine WCAG/perf + `3` interactive/503 + `2` Mobile PWA + `2` UI resilience + `4` 8-res/5K + `1` 17-cell tablet + `2` voice/TTS including Home/Assistant voice selection + preview, `playsInline` audio priming, and strict Arabic non-English voice guard) |
-| **Total Automated Release Gate** | **PASSED** | **199 / 199** | `167` Pytest + `32` Playwright; `0` failures |
-| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 199 automated tests and all 19 live HTTPS staging checks |
-| **Pending Verification Items** | **PENDING** | **3** | Render staging deploy + Free-Tier TTS env verification (`OASISGUARD_TTS_ENABLED=true`, `OASISGUARD_GEMINI_TTS_MODEL=gemini-2.5-flash-preview-tts`, `Charon` live WAV test), physical Android/iOS handset & tablet verification (`docs/PHYSICAL_DEVICE_CHECKLIST.md`), and formal approval before merging `dev/v0.8-phase-a` into `main` |
+| **Live HTTPS Staging Diagnostic Probe (`https://oasisguard-ai-staging.onrender.com` @ `8a799a3`)** | **RECORDED** | **Live Pre-Fix Telemetry** | Confirmed live `gemini-2.5-flash-preview-tts` WAV generation (`Charon` AR dynamic `1,052,730 B`, `21.93s`, `11.7s` latency; 5/6 previews valid 24 kHz WAV `16.5s–23.2s`) and captured the exact two Free-Tier failure categories fixed in this commit: `timeout` (`20.48s` vs old `20s` limit on `Aoede` EN) and `quota_exceeded` (HTTP `429` ~3 RPM burst). Also verified live Copilot EN/AR responses and identified static `spoken_summary` repetition (fixed). |
+| **Pytest Unit, Scientific & API Regression Suite (Mocked / Deterministic)** | **PASSED** | **169 / 169** | `0` failed, `0` skipped guardrails (adds bounded transient TTS retry + quota-respecting 429 non-retry, `content_kind` / `audio_origin` demo-vs-dynamic isolation, `crop-only != safe schedule` written & spoken assertions, and dynamic question-grounded spoken summaries) |
+| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice/TTS Suite (Emulated / Mocked)** | **PASSED** | **32 / 32** | All 32 Playwright tests verified (`18` 3-engine WCAG/perf + `3` interactive/503 + `2` Mobile PWA incl. mic-denied typing fallback + `2` UI resilience + `4` 8-res/5K + `1` 17-cell tablet + `2` voice/TTS incl. Arabic cloud 429 explanation with 0 English calls, rapid voice/language switching abort, and toolbar Preview/Pause/Resume/Stop) |
+| **Total Automated Release Gate** | **PASSED** | **201 / 201** | `169` Pytest + `32` Playwright; `0` failures (`physical_device_tested = false`) |
+| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 201 automated tests |
+| **Pending Verification Items** | **PENDING** | **3** | Post-deploy live staging verification of this stabilization commit across all 3 voices (EN & AR, spaced within Free-Tier ~3 RPM), physical Android/iOS handset & desktop speaker verification (`docs/PHYSICAL_DEVICE_CHECKLIST.md`), and formal approval before merging `dev/v0.8-phase-a` into `main` |
 
 ---
 

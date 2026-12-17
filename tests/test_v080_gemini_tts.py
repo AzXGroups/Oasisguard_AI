@@ -497,3 +497,132 @@ def test_tts_prebuilt_voices_charon_aoede_sulafat_preview_and_model_fallback(tmp
         assert "no-store" in good.headers.get("cache-control", "").lower()
     finally:
         get_settings.cache_clear()
+
+
+def test_tts_bounded_retries_respect_quotas_and_isolate_dynamic_answers(tmp_path: Path) -> None:
+    """Verify bounded retry on transient timeout/503/short-429, NO retry on exhausted quota 429,
+    accurate audio_origin reporting, and strict isolation of dynamic answers from demo preview cache."""
+    from app.tts import synthesize_tts_preview
+
+    get_demo_audio_cache().clear()
+    get_tts_rate_limiter(50).reset()
+    settings = _make_settings(
+        tmp_path,
+        gemini_tts_model="gemini-2.5-flash-preview-tts",
+        gemini_tts_voice_en="Aoede",
+        gemini_tts_voice_ar="Charon",
+        tts_max_retries=1,
+        tts_retry_max_wait_seconds=0.1,
+        tts_rate_limit_rpm=50,
+    )
+    pcm_b64 = base64.b64encode(_fake_pcm_bytes()).decode("ascii")
+    ok_payload = {
+        "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;codec=pcm;rate=24000", "data": pcm_b64}}]}}]
+    }
+
+    # 1. Transient ReadTimeout on attempt 1 -> retries once and succeeds on attempt 2 (Aoede EN)
+    t_calls = 0
+
+    def timeout_then_ok(req: httpx.Request) -> httpx.Response:
+        nonlocal t_calls
+        t_calls += 1
+        if t_calls == 1:
+            raise httpx.ReadTimeout("transient read timeout")
+        return httpx.Response(200, json=ok_payload)
+
+    with httpx.Client(transport=httpx.MockTransport(timeout_then_ok)) as client:
+        r_to = synthesize_tts_audio(
+            "Dynamic answer: crop-only demand is 6,353 L/day and is not a safe standalone schedule.",
+            lang="en",
+            settings=settings,
+            voice_name="Aoede",
+            source_kind="synthetic_demo",
+            content_kind="dynamic_answer",
+            http_client=client,
+        )
+    assert r_to["mode_used"] == "gemini_tts"
+    assert r_to["audio_origin"] == "live_cloud_tts"
+    assert r_to["content_kind"] == "dynamic_answer"
+    assert r_to["attempts"] == 2
+    assert r_to["cached"] is False
+    # Dynamic answer MUST NEVER populate the shared demo audio cache
+    assert get_demo_audio_cache().size() == 0
+
+    # 2. HTTP 429 WITHOUT short retry-after -> strictly respects provider quota (0 retries, attempts == 1)
+    q_calls = 0
+
+    def quota_long_429(req: httpx.Request) -> httpx.Response:
+        nonlocal q_calls
+        q_calls += 1
+        return httpx.Response(
+            429,
+            headers={"Retry-After": "45"},
+            json={"error": {"message": "Quota exceeded. Please retry in 45s."}},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(quota_long_429)) as client:
+        r_q = synthesize_tts_audio(
+            "Dynamic Arabic answer about salinity.",
+            lang="ar",
+            settings=settings,
+            voice_name="Charon",
+            source_kind="synthetic_demo",
+            content_kind="dynamic_answer",
+            http_client=client,
+        )
+    assert q_calls == 1
+    assert r_q["mode_used"] == "browser_fallback"
+    assert r_q["audio_origin"] == "device_browser_tts"
+    assert r_q["fallback_category"] == "quota_exceeded"
+    assert r_q["attempts"] == 1
+    assert r_q["retry_after_seconds"] == 45.0
+
+    # 3. HTTP 429 WITH short Retry-After <= bound -> retries once and succeeds
+    short_calls = 0
+
+    def quota_short_429(req: httpx.Request) -> httpx.Response:
+        nonlocal short_calls
+        short_calls += 1
+        if short_calls == 1:
+            return httpx.Response(429, headers={"Retry-After": "0.02"}, json={"error": {"message": "Rate limit"}})
+        return httpx.Response(200, json=ok_payload)
+
+    with httpx.Client(transport=httpx.MockTransport(quota_short_429)) as client:
+        r_s = synthesize_tts_audio(
+            "Dynamic answer after brief retry.",
+            lang="en",
+            settings=settings,
+            voice_name="Sulafat",
+            source_kind="synthetic_demo",
+            content_kind="dynamic_answer",
+            http_client=client,
+        )
+    assert short_calls == 2
+    assert r_s["mode_used"] == "gemini_tts"
+    assert r_s["attempts"] == 2
+    assert r_s["audio_origin"] == "live_cloud_tts"
+
+    # 4. Preview clip caches under voice_preview and NEVER gets served for a dynamic_answer with identical text
+    p_calls = 0
+
+    def always_ok(req: httpx.Request) -> httpx.Response:
+        nonlocal p_calls
+        p_calls += 1
+        return httpx.Response(200, json=ok_payload)
+
+    with httpx.Client(transport=httpx.MockTransport(always_ok)) as client:
+        p1 = synthesize_tts_preview(lang="ar", voice_name="Charon", settings=settings, http_client=client)
+        p2 = synthesize_tts_preview(lang="ar", voice_name="Charon", settings=settings, http_client=client)
+        dyn = synthesize_tts_audio(
+            p1["spoken_text"],
+            lang="ar",
+            settings=settings,
+            voice_name="Charon",
+            source_kind="synthetic_demo",
+            content_kind="dynamic_answer",
+            http_client=client,
+        )
+    assert p1["audio_origin"] == "live_cloud_tts" and p1["cached"] is False
+    assert p2["audio_origin"] == "cached_demo_audio" and p2["cached"] is True
+    assert dyn["audio_origin"] == "live_cloud_tts" and dyn["cached"] is False
+    assert p_calls == 2  # 1 for p1 + 1 fresh live call for dyn (p2 hit cache)

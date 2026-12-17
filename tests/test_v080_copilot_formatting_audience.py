@@ -513,3 +513,72 @@ def test_scientific_analysis_offline_conservation_question_answers_directly_en_a
     assert "تحليل عدم اليقين (مونت كارلو)" in reply_ar
     assert "لا يُعد جدول ري معتمداً" in reply_ar
     assert reply_ar.index("فرص الترشيد والمقايضة") < reply_ar.index("الاحتياج المائي للمحصول فقط")
+
+
+def test_crop_only_safe_schedule_assertion_blocked_and_dynamic_spoken_summary_preserves_guardrails() -> None:
+    """Verify P0 #5/#6/#7: crop-only (S1) is never accepted as a safe irrigation schedule (written or spoken),
+    and distinct dynamic questions produce distinct, answer-grounded spoken summaries."""
+    inputs = _demo_inputs()
+    analysis = run_analysis(AnalysisRequest(**inputs))
+    ctx = build_grounded_context(inputs, analysis)
+
+    # 1. Written guardrail catches un-negated "crop-only is a safe irrigation schedule" claims in EN & AR
+    bad_en = "Crop-only demand of 6,353 L/day is a safe irrigation schedule for your 50 date palms."
+    guarded_en, flags_en = apply_response_guardrails(bad_en, ctx, lang="en", audience="farmer")
+    assert "unauthorized_schedule_prescription_detected" in flags_en
+    assert "Schedule Guardrail Correction" in guarded_en
+    assert "excludes required salt-leaching water" in guarded_en
+
+    bad_ar = "احتياج المحصول فقط 6,353 لتر/يوم جدول ري آمن للنخيل."
+    guarded_ar, flags_ar = apply_response_guardrails(bad_ar, ctx, lang="ar", audience="farmer")
+    assert "unauthorized_schedule_prescription_detected" in flags_ar
+    assert "تصحيح ضوابط الجدولة" in guarded_ar
+
+    # 2. Distinct dynamic questions yield distinct spoken summaries (never identical static demo text)
+    #    AND explicitly clarify crop-only != safe standalone schedule in EN & AR.
+    get_rate_limiter(100).reset()
+    settings = get_settings()
+    q_water = run_copilot_chat(
+        question="How much water do my palms need today?",
+        lang="en",
+        analysis_inputs=inputs,
+        analysis_result=analysis,
+        settings=settings,
+        offline_only=True,
+        audience="farmer",
+    )
+    q_reduce = run_copilot_chat(
+        question="Can I safely reduce irrigation to 6,353 L/day?",
+        lang="en",
+        analysis_inputs=inputs,
+        analysis_result=analysis,
+        settings=settings,
+        offline_only=True,
+        audience="farmer",
+    )
+    assert q_water["spoken_summary"] != q_reduce["spoken_summary"]
+    assert "not a safe standalone irrigation schedule" in q_water["spoken_summary"].lower()
+    assert "not a safe standalone irrigation schedule" in q_reduce["spoken_summary"].lower()
+    assert "specialist" in q_reduce["spoken_summary"].lower()
+
+    q_ar_water = run_copilot_chat(
+        question="كم احتياج النخيل اليومي من المياه؟",
+        lang="ar",
+        analysis_inputs=inputs,
+        analysis_result=analysis,
+        settings=settings,
+        offline_only=True,
+        audience="farmer",
+    )
+    q_ar_reduce = run_copilot_chat(
+        question="هل يمكنني خفض الري إلى 6,353 لتر يومياً؟",
+        lang="ar",
+        analysis_inputs=inputs,
+        analysis_result=analysis,
+        settings=settings,
+        offline_only=True,
+        audience="farmer",
+    )
+    assert q_ar_water["spoken_summary"] != q_ar_reduce["spoken_summary"]
+    assert "لا يُعد جدول ري آمناً وحده" in q_ar_reduce["spoken_summary"]
+    assert "مهندس زراعي" in q_ar_reduce["spoken_summary"]
