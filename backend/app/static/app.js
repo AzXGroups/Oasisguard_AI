@@ -155,6 +155,7 @@
       voice_listen: "Listen to today's summary",
       voice_stop: "Stop audio",
       voice_unavail: "Voice playback unavailable in this browser — read or type normally.",
+      voice_no_ar_voice: "No Arabic voice is installed on this device — using browser default speech.",
       voice_mic_denied: "Microphone permission denied — you can type your question directly below.",
       voice_mic_unavail: "Voice input is unavailable in this browser — type your question directly below.",
       voice_mic_nospeech: "No speech detected — try again or type your question below.",
@@ -273,6 +274,7 @@
       voice_listen: "استمع لملخص اليوم",
       voice_stop: "إيقاف الصوت",
       voice_unavail: "القراءة الصوتية غير مدعومة في هذا المتصفح — يمكنك القراءة أو الكتابة مباشرة.",
+      voice_no_ar_voice: "لا يوجد صوت عربي مثبت على هذا الجهاز؛ يتم استخدام صوت المتصفح الافتراضي.",
       voice_mic_denied: "تم رفض إذن الميكروفون — يمكنك كتابة سؤالك مباشرة في الحقل أدناه.",
       voice_mic_unavail: "الإدخال الصوتي غير مدعوم في هذا المتصفح — يمكنك الكتابة مباشرة أدناه.",
       voice_mic_nospeech: "لم يتم التقاط صوت — حاول مجدداً أو اكتب سؤالك أدناه.",
@@ -358,6 +360,7 @@
     histSimAbort: null,
     demoCsrfToken: null,
     demoSessionPromise: null,
+    speechVoices: [],
     isOffline: typeof navigator !== "undefined" ? !navigator.onLine : false,
     voiceNotice: "",
     apiTimeoutMs: 15000,
@@ -478,6 +481,248 @@
   function fmtNum(v, maxFrac = 0) {
     if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
     return Number(v).toLocaleString("en-US", { maximumFractionDigits: maxFrac });
+  }
+
+  /* ===================== NATURAL DEVICE VOICE SYNTHESIS (ZERO PAID API) ===================== */
+  function refreshSpeechVoices() {
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || !window.speechSynthesis.getVoices) {
+      return [];
+    }
+    try {
+      const list = window.speechSynthesis.getVoices() || [];
+      if (list.length) state.speechVoices = list;
+      return state.speechVoices;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function selectBestVoice(lang) {
+    const voices = refreshSpeechVoices();
+    const isAr = lang === "ar";
+    const prefix = isAr ? "ar" : "en";
+    const matches = voices.filter((v) => String(v.lang || "").toLowerCase().startsWith(prefix));
+    if (!matches.length) return null;
+
+    const scoreVoice = (v) => {
+      const name = String(v.name || "").toLowerCase();
+      const vLang = String(v.lang || "").toLowerCase();
+      let s = 0;
+      if (isAr) {
+        if (vLang === "ar-ae") s += 55;
+        else if (/^ar-(sa|qa|kw|bh|om)/.test(vLang)) s += 42;
+        else if (vLang === "ar-eg" || vLang === "ar-001" || vLang === "ar") s += 25;
+        if (/(fatima|hamdan|zariyah|hamed|salma|shakir|majed|maged|laila|tarik|mariam)/.test(name)) s += 45;
+      } else {
+        if (vLang === "en-us" || vLang === "en-gb") s += 35;
+        else if (vLang === "en-au" || vLang === "en-ca") s += 25;
+        if (/(aria|jenny|guy|sonia|libby|samantha|ava|allison|daniel|karen|moira|tessa|serena)/.test(name)) s += 45;
+      }
+      if (/(natural|neural|online|enhanced|premium|wavenet|studio)/.test(name)) s += 60;
+      if (/google/.test(name)) s += 30;
+      if (/(espeak|festival|compact|fred|albert|zarvox)/.test(name)) s -= 50;
+      if (v.default) s += 6;
+      if (v.localService) s += 4;
+      return s;
+    };
+
+    const ranked = matches.slice().sort((a, b) => scoreVoice(b) - scoreVoice(a));
+    return ranked[0] || null;
+  }
+
+  function expandScientificTextForSpeech(raw, lang) {
+    const isAr = lang === "ar";
+    let s = String(raw ?? "").replace(/\r\n?/g, "\n");
+    // Strip Markdown, bullets, code ticks, emojis, and UI symbols while preserving natural pauses
+    s = s
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/[`*#]+/g, "")
+      .replace(/(?:^|\s)>\s*/gm, " ")
+      .replace(/^\s*[-•]\s+/gm, "")
+      .replace(/^\s*\d+\.\s+/gm, "")
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
+      .replace(/\n{2,}/g, ". ")
+      .replace(/\n+/g, ". ");
+
+    const rules = isAr
+      ? [
+          [/\bECe_ss\b/g, "ملوحة التربة النموذجية"],
+          [/\bECe\b/g, "ملوحة التربة"],
+          [/\bECw\b/g, "ملوحة مياه الري"],
+          [/\bET(?:₀|0\b)/g, "التبخر والنتح المرجعي"],
+          [/\bETc\b/g, "الاحتياج المائي للمحصول"],
+          [/\bdS\/m\b/g, "ديسي سيمنز لكل متر"],
+          [/\bL\/palm\/day\b/g, "لتر لكل نخلة يومياً"],
+          [/\bL\/palm\b/g, "لتر لكل نخلة"],
+          [/\bL\/day\b|\bL\/d\b|لتر\/يوم/g, "لتر يومياً"],
+          [/\bmm\/day\b|\bmm\/d\b|مم\/يوم/g, "مليمتر يومياً"],
+          [/m³\/year|m³\/yr|م³\/سنة/g, "متر مكعب سنوياً"],
+          [/m³|م³/g, "متر مكعب"],
+          [/\bLF\b/g, "نسبة الغسيل"],
+          [/\bLR\b/g, "متطلب الغسيل"],
+          [/\bKc\b/g, "معامل المحصول"],
+          [/\bFAO-56\b/g, "منظمة الأغذية والزراعة ستة وخمسون"],
+          [/\bFAO-29\b/g, "منظمة الأغذية والزراعة تسعة وعشرون"],
+          [/\bS2_target\b/g, "بديل الغسيل المستهدف"],
+          [/\bS0\b/g, "الجدول المرجعي الحالي"],
+          [/\bS1\b/g, "بديل احتياج المحصول فقط"],
+          [/\bS2\b/g, "بديل الغسيل المرجعي"],
+          [/\bOasisGuard\b/g, "أويسس جارد"],
+        ]
+      : [
+          [/\bECe_ss\b/g, "modeled soil salinity"],
+          [/\bECe\b/g, "soil salinity"],
+          [/\bECw\b/g, "irrigation water salinity"],
+          [/\bET(?:₀|0\b)/g, "reference evapotranspiration"],
+          [/\bETc\b/g, "crop water demand"],
+          [/\bdS\/m\b/g, "deci-siemens per meter"],
+          [/\bL\/palm\/day\b/g, "litres per palm per day"],
+          [/\bL\/palm\b/g, "litres per palm"],
+          [/\bL\/day\b|\bL\/d\b/g, "litres per day"],
+          [/\bmm\/day\b|\bmm\/d\b/g, "millimeters per day"],
+          [/m³\/year|m³\/yr/g, "cubic meters per year"],
+          [/m³/g, "cubic meters"],
+          [/\bLF\b/g, "leaching fraction"],
+          [/\bLR\b/g, "leaching requirement"],
+          [/\bKc\b/g, "crop coefficient"],
+          [/\bFAO-56\b/g, "F A O 56"],
+          [/\bFAO-29\b/g, "F A O 29"],
+          [/\bp05[–-]p95\b/gi, "5th to 95th percentile range"],
+          [/\bp50\b/gi, "median"],
+          [/\bp95\b/gi, "95th percentile"],
+          [/\bS2_target\b/g, "target leaching schedule"],
+          [/\bS0\b/g, "current baseline schedule"],
+          [/\bS1\b/g, "crop-only schedule"],
+          [/\bS2\b/g, "reference leaching schedule"],
+          [/\bOasisGuard\b/g, "Oasis Guard"],
+        ];
+
+    for (const [pat, rep] of rules) {
+      s = s.replace(pat, rep);
+    }
+
+    return s
+      .replace(/\b(modeled|soil)\s+\1\b/gi, "$1")
+      .replace(/\bsoil\s+modeled\s+soil\b/gi, "modeled soil")
+      .replace(/(ملوحة\s+التربة)(?:\s+النموذجية)?\s+\1/g, "$1")
+      .replace(/التربة\s+ملوحة\s+التربة/g, "ملوحة التربة")
+      .replace(/\s*[·|]\s*/g, isAr ? "، " : ", ")
+      .replace(/\s*—\s*/g, isAr ? "، " : ", ")
+      .replace(/\(\s*\)/g, "")
+      .replace(/\.{2,}/g, ".")
+      .replace(/\s+([.,،؛:!?])/g, "$1")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  }
+
+  function buildAssistantSpeechSummary(raw, lang) {
+    const cleaned = expandScientificTextForSpeech(raw, lang);
+    if (cleaned.length <= 560) return cleaned;
+
+    // Condense long technical replies into a concise conversational summary while NEVER omitting safety/review warnings
+    const sentences = cleaned
+      .split(/(?<=[.!?؟])\s+/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    if (sentences.length <= 3) return cleaned;
+
+    const safetyRe =
+      lang === "ar"
+        ? /(مختص|استشاري|مراجعة|تحذير|محجوب|نموذجي|إرشادي|ملاحظة مهمة|لا تخفض|ملوحة مرتفعة|الصرف)/
+        : /(specialist|agronom|withheld|do not reduce|high.*salt|drainage|important note|advisory|not verified|not field|limitation|confirm)/i;
+
+    const core = sentences.slice(0, 2);
+    const safety = sentences.slice(2).filter((st) => safetyRe.test(st));
+    const chosen = core.slice();
+    for (const st of safety) {
+      if (!chosen.includes(st) && chosen.join(" ").length + st.length < 680) {
+        chosen.push(st);
+      }
+    }
+    if (!safety.length) {
+      chosen.push(
+        lang === "ar"
+          ? "هذه تقديرات نموذجية إرشادية وليست قياسات ميدانية موثقة، ويرجى مراجعة المختص قبل تغيير جدول الري."
+          : "Note that these are modeled advisory estimates, not verified field measurements, and specialist review is recommended before changing irrigation."
+      );
+    }
+    return chosen.join(" ");
+  }
+
+  function buildHomeSpokenSummary({ farmName, cropL, perPalmL, baseL, riskLabel, cautionTitle, topCheckTitle, lang }) {
+    const isAr = lang === "ar";
+    const parts = isAr
+      ? [
+          `ملخص اليوم لمزرعة ${farmName}.`,
+          `الاحتياج المائي المقدر للمحصول هو ${fmtNum(cropL, 0)} لتر يومياً، أي حوالي ${fmtNum(perPalmL, 0)} لتر لكل نخلة.`,
+          `الري الحالي هو ${fmtNum(baseL, 0)} لتر يومياً.`,
+          `حالة الملوحة النموذجية هي: ${riskLabel}.`,
+          `${cautionTitle}.`,
+          topCheckTitle ? `أهم فحص ميداني مقترح تالياً هو: ${topCheckTitle}.` : "",
+          "تذكير مهم: هذه تقديرات نموذجية إرشادية وليست قياسات ميدانية أو وفورات مياه موثقة، ولا يُنصح بتقليل الري قبل تأكيد ملوحة التربة والصرف مع مختص.",
+        ]
+      : [
+          `Here is today's summary for ${farmName}.`,
+          `Estimated crop water need is ${fmtNum(cropL, 0)} litres per day in total, about ${fmtNum(perPalmL, 0)} litres per date palm.`,
+          `Current watering is ${fmtNum(baseL, 0)} litres per day.`,
+          `Modeled salt status is ${riskLabel}.`,
+          `${cautionTitle}.`,
+          topCheckTitle ? `The most helpful next field check is ${topCheckTitle}.` : "",
+          "Important reminder: these are modeled advisory estimates, not verified field measurements or sensor readings, and specialist confirmation is required before reducing irrigation.",
+        ];
+    return expandScientificTextForSpeech(parts.filter(Boolean).join(" "), lang);
+  }
+
+  function stopSpeaking() {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_) {}
+    }
+  }
+
+  function speakNaturally(rawText, lang, statusEl) {
+    const targetLang = lang === "ar" ? "ar" : "en";
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      if (statusEl) {
+        statusEl.textContent = tr("voice_unavail");
+        statusEl.hidden = false;
+      }
+      return false;
+    }
+    stopSpeaking();
+    const spoken = expandScientificTextForSpeech(rawText, targetLang);
+    if (!spoken) return false;
+
+    const u = new SpeechSynthesisUtterance(spoken);
+    const voice = selectBestVoice(targetLang);
+    if (voice) {
+      try {
+        u.voice = voice;
+      } catch (_) {}
+      u.lang = voice.lang || (targetLang === "ar" ? "ar-AE" : "en-US");
+      if (statusEl) {
+        statusEl.textContent = "";
+        statusEl.hidden = true;
+      }
+    } else {
+      u.lang = targetLang === "ar" ? "ar-AE" : "en-US";
+      if (targetLang === "ar" && statusEl && refreshSpeechVoices().length > 0) {
+        statusEl.textContent = tr("voice_no_ar_voice");
+        statusEl.hidden = false;
+      }
+    }
+    u.rate = targetLang === "ar" ? 0.92 : 0.94;
+    u.pitch = 1.0;
+    u.volume = 1.0;
+    u.onerror = () => {
+      if (statusEl) {
+        statusEl.textContent = tr("voice_unavail");
+        statusEl.hidden = false;
+      }
+    };
+    window.speechSynthesis.speak(u);
+    return true;
   }
 
   async function ensureDemoSession(force = false) {
@@ -1149,16 +1394,20 @@
       speakBtn.title = tr("voice_unavail");
     } else {
       speakBtn.onclick = () => {
-        window.speechSynthesis.cancel();
-        const text =
-          state.lang === "ar"
-            ? `${activeFarmName()}. الاحتياج اليومي المقدر لكل نخلة ${fmtNum(perPalmL, 0)} لتر، والري الحالي ${fmtNum(baseL, 0)} لتر يومياً. ${cautionTitle}`
-            : `${activeFarmName()}. Estimated crop water need is ${fmtNum(perPalmL, 0)} litres per palm per day. Current irrigation is ${fmtNum(baseL, 0)} litres per day. ${cautionTitle}`;
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = state.lang === "ar" ? "ar-AE" : "en-US";
-        window.speechSynthesis.speak(u);
+        const riskLabel = tr(`risk_${bRisk.level || "insufficient_evidence"}`);
+        const script = buildHomeSpokenSummary({
+          farmName: activeFarmName(),
+          cropL,
+          perPalmL,
+          baseL,
+          riskLabel,
+          cautionTitle,
+          topCheckTitle: nextTitle,
+          lang: state.lang,
+        });
+        speakNaturally(script, state.lang, null);
       };
-      stopBtn.onclick = () => window.speechSynthesis.cancel();
+      stopBtn.onclick = () => stopSpeaking();
     }
 
     wireVoiceDictation(document.getElementById("home-mic-btn"), document.getElementById("home-ai-input"));
@@ -2070,8 +2319,9 @@
                           <div class="${m.role === "assistant" ? "chat-md" : ""}">${m.role === "assistant" ? renderSafeMarkdown(m.content) : esc(m.content)}</div>
                           ${
                             m.role === "assistant"
-                              ? `<div style="margin-top:8px;display:flex;gap:6px;">
+                              ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
                                    <button type="button" class="btn btn-soft" data-speak-msg="${idx}" style="min-height:36px;padding:4px 10px;font-size:0.78rem;">🔊 ${isAr ? "استمع" : "Listen"}</button>
+                                   <button type="button" class="btn btn-outline" data-stop-speech style="min-height:36px;padding:4px 10px;font-size:0.78rem;">⏹ ${isAr ? "إيقاف" : "Stop"}</button>
                                  </div>`
                               : ""
                           }
@@ -2110,20 +2360,12 @@
       btn.onclick = () => {
         const msg = state.chatMessages[Number(btn.getAttribute("data-speak-msg"))];
         if (!msg) return;
-        if (!("speechSynthesis" in window)) {
-          state.voiceNotice = tr("voice_unavail");
-          if (voiceStatusEl) {
-            voiceStatusEl.textContent = state.voiceNotice;
-            voiceStatusEl.hidden = false;
-          }
-          return;
-        }
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(msg.content);
-        u.lang = state.lang === "ar" ? "ar-AE" : "en-US";
-        u.rate = 0.96;
-        window.speechSynthesis.speak(u);
+        const summary = buildAssistantSpeechSummary(msg.content, state.lang);
+        speakNaturally(summary, state.lang, voiceStatusEl);
       };
+    });
+    root.querySelectorAll("[data-stop-speech]").forEach((btn) => {
+      btn.onclick = () => stopSpeaking();
     });
     wireVoiceDictation(document.getElementById("chat-mic-btn"), document.getElementById("chat-input"), voiceStatusEl);
     document.getElementById("chat-form").onsubmit = (e) => {
@@ -2590,9 +2832,22 @@
       refreshAnalysis();
     });
 
+    // Preload device speech voices & listen for async voice catalog population
+    if ("speechSynthesis" in window) {
+      refreshSpeechVoices();
+      if (window.speechSynthesis.addEventListener) {
+        window.speechSynthesis.addEventListener("voiceschanged", refreshSpeechVoices);
+      } else {
+        window.speechSynthesis.onvoiceschanged = refreshSpeechVoices;
+      }
+    }
+
     // Wire navigation
     document.querySelectorAll("[data-page]").forEach((btn) => {
-      btn.addEventListener("click", () => navigateTo(btn.getAttribute("data-page")));
+      btn.addEventListener("click", () => {
+        stopSpeaking();
+        navigateTo(btn.getAttribute("data-page"));
+      });
     });
 
     // Wire language buttons
@@ -2600,6 +2855,7 @@
       btn.addEventListener("click", () => {
         const nextLang = btn.getAttribute("data-lang-btn") === "ar" ? "ar" : "en";
         if (nextLang === state.lang) return;
+        stopSpeaking();
         state.lang = nextLang;
         state.chatMessages = [];
         state.vfState = null; // Clear previous-language server payload so mixed-language UI never appears

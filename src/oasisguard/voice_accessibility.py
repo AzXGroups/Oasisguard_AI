@@ -4,7 +4,79 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from typing import Literal
+
+
+def expand_scientific_text_for_speech(text: str, lang: Literal["en", "ar"] = "en") -> str:
+    """Clean Markdown and expand scientific abbreviations into natural spoken English or Arabic."""
+    s = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    # Remove Markdown formatting symbols without breaking snake_case scientific tokens (ECe_ss, S2_target)
+    s = re.sub(r"[`*#]+", "", s)
+    s = re.sub(r"(?:^|\s)>\s*", " ", s)
+    s = re.sub(r"(?m)^\s*[-•]\s+", "", s)
+    s = re.sub(r"\n{2,}", ". ", s)
+    s = re.sub(r"\n+", ". ", s)
+
+    if lang == "ar":
+        replacements = [
+            (r"\bECe_ss\b", "ملوحة التربة النموذجية"),
+            (r"\bECe\b", "ملوحة التربة"),
+            (r"\bECw\b", "ملوحة مياه الري"),
+            (r"\bET(?:₀|0\b)", "التبخر والنتح المرجعي"),
+            (r"\bETc\b", "الاحتياج المائي للمحصول"),
+            (r"\bdS/m\b", "ديسي سيمنز لكل متر"),
+            (r"\bL/palm/day\b", "لتر لكل نخلة يومياً"),
+            (r"\bL/palm\b", "لتر لكل نخلة"),
+            (r"\bL/day\b|\bL/d\b|لتر/يوم", "لتر يومياً"),
+            (r"\bmm/day\b|\bmm/d\b|مم/يوم", "مليمتر يومياً"),
+            (r"m³/year|m³/yr|م³/سنة", "متر مكعب سنوياً"),
+            (r"m³|م³", "متر مكعب"),
+            (r"\bLF\b", "نسبة الغسيل"),
+            (r"\bLR\b", "متطلب الغسيل"),
+            (r"\bKc\b", "معامل المحصول"),
+            (r"\bFAO-56\b", "منظمة الأغذية والزراعة ستة وخمسون"),
+            (r"\bFAO-29\b", "منظمة الأغذية والزراعة تسعة وعشرون"),
+            (r"\bOasisGuard\b", "أويسس جارد"),
+        ]
+    else:
+        replacements = [
+            (r"\bECe_ss\b", "modeled soil salinity"),
+            (r"\bECe\b", "soil salinity"),
+            (r"\bECw\b", "irrigation water salinity"),
+            (r"\bET(?:₀|0\b)", "reference evapotranspiration"),
+            (r"\bETc\b", "crop water demand"),
+            (r"\bdS/m\b", "deci-siemens per meter"),
+            (r"\bL/palm/day\b", "litres per palm per day"),
+            (r"\bL/palm\b", "litres per palm"),
+            (r"\bL/day\b|\bL/d\b", "litres per day"),
+            (r"\bmm/day\b|\bmm/d\b", "millimeters per day"),
+            (r"m³/year|m³/yr", "cubic meters per year"),
+            (r"m³", "cubic meters"),
+            (r"\bLF\b", "leaching fraction"),
+            (r"\bLR\b", "leaching requirement"),
+            (r"\bKc\b", "crop coefficient"),
+            (r"\bFAO-56\b", "F A O 56"),
+            (r"\bFAO-29\b", "F A O 29"),
+            (r"\bS2_target\b", "target leaching schedule"),
+            (r"\bS0\b", "current baseline schedule"),
+            (r"\bS1\b", "crop-only schedule"),
+            (r"\bS2\b", "reference leaching schedule"),
+            (r"\bOasisGuard\b", "Oasis Guard"),
+        ]
+
+    for pat, rep in replacements:
+        s = re.sub(pat, rep, s)
+
+    # Smooth punctuation, dedup adjacent repeated words & spacing for natural pauses
+    s = re.sub(r"\b(modeled|soil)\s+\1\b", r"\1", s, flags=re.IGNORECASE)
+    s = re.sub(r"التربة\s+ملوحة\s+التربة", "ملوحة التربة", s)
+    s = re.sub(r"\s*[·|]\s*", ", ", s)
+    s = re.sub(r"\(\s*\)", "", s)
+    s = re.sub(r"\.{2,}", ".", s)
+    s = re.sub(r"\s+([.,،؛:])", r"\1", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    return s
 
 
 def build_spoken_farm_summary(
@@ -12,7 +84,7 @@ def build_spoken_farm_summary(
     top_measurement: dict | None = None,
     lang: Literal["en", "ar"] = "en",
 ) -> str:
-    """Build a concise, natural plain-language script for device SpeechSynthesis read-aloud."""
+    """Build a concise, natural conversational script for device SpeechSynthesis read-aloud."""
     farm = farmer_summary.get("farm_name", "OasisGuard Farm")
     water = f"{float(farmer_summary.get('daily_water_liters') or 0):,.0f}"
     per_palm = f"{float(farmer_summary.get('per_palm_liters') or 0):,.0f}"
@@ -21,26 +93,26 @@ def build_spoken_farm_summary(
 
     if lang == "ar":
         parts = [
-            f"ملخص مزرعة {farm}.",
-            f"الاحتياج اليومي المقدر للمياه هو {water} لتر، بمعدل {per_palm} لتر لكل نخلة.",
-            f"حالة الملوحة: {salt}.",
-            f"الإرشاد الحالي: {guide}.",
+            f"ملخص اليوم لمزرعة {farm}.",
+            f"الاحتياج اليومي المقدر للمياه هو {water} لتر، أي نحو {per_palm} لتر لكل نخلة.",
+            f"حالة الملوحة النموذجية: {salt}.",
+            f"التوجيه الحالي: {guide}.",
         ]
         if top_measurement and top_measurement.get("title_ar"):
-            parts.append(f"أهم فحص مقترح تالياً: {top_measurement['title_ar']}.")
-        parts.append("هذه تقديرات إرشادية وليست قياسات ميدانية حقيقية.")
-        return " ".join(parts)
+            parts.append(f"أهم فحص ميداني مقترح تالياً: {top_measurement['title_ar']}.")
+        parts.append("يرجى الانتباه إلى أن هذه تقديرات نموذجية إرشادية وليست قياسات ميدانية حقيقية، ويلزم تأكيد المختص قبل خفض الري.")
+        return expand_scientific_text_for_speech(" ".join(parts), lang="ar")
 
     parts_en = [
-        f"Summary for {farm}.",
-        f"Estimated daily crop water need is {water} litres, about {per_palm} litres per date palm.",
-        f"Salt status is {salt}.",
+        f"Here is today's summary for {farm}.",
+        f"Estimated crop water need is {water} litres in total, about {per_palm} litres per date palm.",
+        f"Modeled salt status is {salt}.",
         f"Today's guidance: {guide}.",
     ]
     if top_measurement and top_measurement.get("title_en"):
-        parts_en.append(f"Most helpful next check: {top_measurement['title_en']}.")
-    parts_en.append("These are advisory screening estimates, not field sensor measurements.")
-    return " ".join(parts_en)
+        parts_en.append(f"Most helpful next field check: {top_measurement['title_en']}.")
+    parts_en.append("Please remember these are modeled advisory estimates, not field sensor readings, and specialist confirmation is required before reducing irrigation.")
+    return expand_scientific_text_for_speech(" ".join(parts_en), lang="en")
 
 
 def render_voice_accessibility_html(
@@ -101,11 +173,39 @@ def render_voice_accessibility_html(
     statusEl.textContent = {json.dumps(lbl_unavail, ensure_ascii=False)};
     return;
   }}
+  const RATE = LANG.startsWith("ar") ? 0.92 : 0.94;
+  function pickVoice(targetLang) {{
+    const voices = (window.speechSynthesis.getVoices && window.speechSynthesis.getVoices()) || [];
+    const prefix = targetLang.slice(0, 2).toLowerCase();
+    const matches = voices.filter((v) => (v.lang || "").toLowerCase().startsWith(prefix));
+    if (!matches.length) return null;
+    const score = (v) => {{
+      const n = (v.name || "").toLowerCase();
+      const l = (v.lang || "").toLowerCase();
+      let s = 0;
+      if (l === targetLang.toLowerCase()) s += 40;
+      if (prefix === "ar" && /^ar-(ae|sa|qa|kw|bh|om)/.test(l)) s += 25;
+      if (/(natural|neural|online|enhanced|premium|fatima|hamdan|zariyah|hamed|majed|maged|laila|tarik|aria|jenny|guy|sonia|samantha|ava|daniel|google)/.test(n)) s += 50;
+      if (/(espeak|festival|compact)/.test(n)) s -= 40;
+      if (v.localService) s += 5;
+      return s;
+    }};
+    matches.sort((a, b) => score(b) - score(a));
+    return matches[0];
+  }}
+  if (window.speechSynthesis.getVoices) window.speechSynthesis.getVoices();
   playBtn.addEventListener("click", () => {{
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(TEXT);
-    u.lang = LANG;
-    u.rate = 0.96;
+    const chosen = pickVoice(LANG);
+    if (chosen) {{
+      u.voice = chosen;
+      u.lang = chosen.lang || LANG;
+    }} else {{
+      u.lang = LANG;
+    }}
+    u.rate = RATE;
+    u.pitch = 1.0;
     window.speechSynthesis.speak(u);
   }});
   stopBtn.addEventListener("click", () => {{
