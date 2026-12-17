@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections import deque
 import json
+import logging
 import re
 import threading
 import time
 from typing import Any, Literal, Protocol
+import uuid
 
 import httpx
 
@@ -17,6 +19,17 @@ from oasisguard.voice_accessibility import (
     expand_scientific_text_for_speech,
     normalize_latex_and_markdown_text,
 )
+
+LOGGER = logging.getLogger("oasisguard.copilot")
+
+FallbackCategory = Literal[
+    "quota_exceeded",
+    "timeout",
+    "authentication_error",
+    "provider_error",
+    "guardrail_rejection",
+    "offline_only_requested",
+]
 
 APPROVED_REFERENCES: tuple[dict[str, str], ...] = (
     {
@@ -205,6 +218,73 @@ def classify_conversational_intent(
 class CopilotError(RuntimeError):
     """Error raised when the external LLM provider cannot produce a usable response."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        category: FallbackCategory = "provider_error",
+        http_status: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.category: FallbackCategory = category
+        self.http_status: int | None = http_status
+
+
+def _classify_http_fallback_category(status_code: int, message: str = "") -> FallbackCategory:
+    low = (message or "").lower()
+    if status_code == 429 or "quota" in low or "resource_exhausted" in low or "rate limit" in low:
+        return "quota_exceeded"
+    if status_code in (401, 403) or "api key" in low or "permission" in low or "unauthenticated" in low:
+        return "authentication_error"
+    return "provider_error"
+
+
+def emit_copilot_diagnostic_log(
+    *,
+    correlation_id: str,
+    mode_used: str,
+    provider: str,
+    model: str | None,
+    fallback_category: FallbackCategory | None,
+    fallback_reason: str | None,
+    http_status: int | None,
+    latency_ms: float,
+    audience: str,
+    lang: str,
+    intent: str,
+    source_kind: str,
+    guardrail_flags: list[str],
+    secret_to_scrub: str | None = None,
+) -> dict[str, Any]:
+    """Emit one structured, sanitized diagnostic log entry per Copilot turn (never logs secrets or private farm data)."""
+    safe_reason = str(fallback_reason or "").strip() or None
+    if safe_reason and secret_to_scrub:
+        safe_reason = safe_reason.replace(secret_to_scrub, "[REDACTED]")
+    if safe_reason:
+        safe_reason = safe_reason[:180]
+    record: dict[str, Any] = {
+        "event": "copilot_turn",
+        "correlation_id": correlation_id,
+        "mode_used": mode_used,
+        "provider": provider,
+        "model": model,
+        "fallback_category": fallback_category,
+        "fallback_reason": safe_reason,
+        "http_status": http_status,
+        "latency_ms": round(latency_ms, 1),
+        "audience": audience,
+        "lang": lang,
+        "intent": intent,
+        "source_kind": source_kind,
+        "guardrail_flags": list(guardrail_flags),
+    }
+    serialized = json.dumps(record, ensure_ascii=False)
+    if mode_used == "llm" and not guardrail_flags:
+        LOGGER.info(serialized)
+    else:
+        LOGGER.warning(serialized)
+    return record
+
 
 class RateLimitExceeded(RuntimeError):
     """Error raised when a client exceeds the configured request rate limit."""
@@ -274,6 +354,7 @@ class GeminiProvider:
         self.model = model
         self.base_url = base_url.rstrip("/")
         self._client = client
+        self.last_http_status: int | None = None
 
     def generate(
         self,
@@ -282,6 +363,7 @@ class GeminiProvider:
         history: list[dict[str, str]],
         timeout_s: float,
     ) -> str:
+        self.last_http_status = None
         url = f"{self.base_url}/v1beta/models/{self.model}:generateContent"
         contents: list[dict[str, Any]] = []
         for turn in history:
@@ -309,12 +391,20 @@ class GeminiProvider:
         try:
             try:
                 response = http.post(url, json=body, headers=headers, timeout=timeout_s)
+                self.last_http_status = response.status_code
                 response.raise_for_status()
                 payload = response.json()
             except httpx.TimeoutException as exc:
-                raise CopilotError("LLM request timed out.") from exc
+                raise CopilotError(
+                    "LLM request timed out.",
+                    category="timeout",
+                    http_status=None,
+                ) from exc
             except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
+                self.last_http_status = status_code
                 detail = ""
+                raw_msg = ""
                 try:
                     err_json = exc.response.json()
                     raw_msg = (err_json.get("error") or {}).get("message", "") if isinstance(err_json, dict) else ""
@@ -323,21 +413,38 @@ class GeminiProvider:
                         detail = f" ({safe_msg})"
                 except ValueError:
                     pass
-                raise CopilotError(f"LLM service returned HTTP {exc.response.status_code}{detail}.") from exc
+                category = _classify_http_fallback_category(status_code, str(raw_msg))
+                raise CopilotError(
+                    f"LLM service returned HTTP {status_code}{detail}.",
+                    category=category,
+                    http_status=status_code,
+                ) from exc
             except (httpx.HTTPError, ValueError) as exc:
-                raise CopilotError("LLM service could not be reached or returned invalid JSON.") from exc
+                raise CopilotError(
+                    "LLM service could not be reached or returned invalid JSON.",
+                    category="provider_error",
+                    http_status=self.last_http_status,
+                ) from exc
         finally:
             if owns_client:
                 http.close()
 
         candidates = payload.get("candidates") if isinstance(payload, dict) else None
         if not isinstance(candidates, list) or not candidates:
-            raise CopilotError("LLM response contained no candidates.")
+            raise CopilotError(
+                "LLM response contained no candidates.",
+                category="provider_error",
+                http_status=self.last_http_status,
+            )
         parts = ((candidates[0].get("content") or {}).get("parts")) or []
         text_chunks = [str(p.get("text", "")) for p in parts if isinstance(p, dict) and p.get("text")]
         reply = "\n".join(text_chunks).strip()
         if not reply:
-            raise CopilotError("LLM response was empty.")
+            raise CopilotError(
+                "LLM response was empty.",
+                category="provider_error",
+                http_status=self.last_http_status,
+            )
         return reply
 
 
@@ -933,6 +1040,15 @@ def generate_deterministic_fallback(
                 f"The salt indicator for **{farm_name}** ({origin_en}) is currently **green (modeled low risk)** at your current watering (**{b_liters:,.0f} litres/day**)—this is a modeled estimate, not confirmed field safety.\n\n"
                 f"- If you see an amber specialist-review notice, it means reducing water below today's level could raise root-zone salt and requires a lab soil check and specialist review before changing schedules."
             )
+        mi = context.get("measurement_intelligence") or {}
+        top_meas = mi.get("top_priority_measurement") or {}
+        is_measurement_q = any(
+            w in q
+            for w in (
+                "measurement", "check next", "test first", "measure next", "most helpful",
+                "أهم فحص", "فحص ميداني", "أبدأ به", "قياس",
+            )
+        )
         is_water_only_q = (
             any(w in q for w in ("how much water", "water need", "daily water", "litres", "liters", "كم يحتاج", "احتياج المياه", "المياه اليوم"))
             and not any(
@@ -944,14 +1060,31 @@ def generate_deterministic_fallback(
                 )
             )
         )
+        is_conserve_q = (
+            any(w in q for w in ("less water", "reduce", "save", "cut", "lower", "تقليل", "خفض", "توفير", "أقل"))
+            and not any(w in q for w in ("results", "mean", "summary", "النتائج", "ملخص"))
+        )
+        is_salinity_only_q = (
+            any(w in q for w in ("salt", "salin", "safe", "ecw", "ece", "ملوح", "ملح", "آمن"))
+            and not is_conserve_q
+            and not any(w in q for w in ("how much water", "water need", "results", "mean", "summary", "كم يحتاج", "الاحتياج", "النتائج", "ملخص"))
+        )
         if lang == "ar":
             origin_ar = "بيانات محاكاة تجريبية وليست قياسات حقلية" if is_demo else "بيانات مزرعة مدخلة من المستخدم"
             palm_ar = f" (حوالي **{per_palm_demand:,.0f} لتر لكل نخلة يومياً** لـ {trees} نخلة)" if per_palm_demand is not None else ""
+            if is_measurement_q and top_meas.get("title_ar"):
+                return "\n\n".join(
+                    [
+                        f"أهم فحص ميداني يُنصح بالبدء به في **{farm_name}** هو: **{top_meas['title_ar']}** ({origin_ar}).",
+                        f"- **لماذا هذا الفحص أولاً**: {top_meas.get('plain_ar') or 'يساعد هذا القياس على تقليل أكبر مصدر لعدم اليقين قبل التفكير في تعديل جدول الري.'}",
+                        "- **الخطوة العملية التالية**: سجّل القراءة الجديدة في صفحة **مزرعتي** لتحديث التقييم فوراً.",
+                    ]
+                )
             if is_water_only_q:
                 return "\n\n".join(
                     [
-                        f"يُقدَّر احتياج النخيل اليومي للمياه في **{farm_name}** بنحو **{gross_l:,.0f} لتر يومياً**{palm_ar}، مقارنة بالري الحالي البالغ **{b_liters:,.0f} لتر يومياً** ({origin_ar}).",
-                        f"- **ماذا يعني هذا الرقم**: يغطي هذا التقدير استهلاك النخيل اليومي للطقس الحالي، بينما قد تحتاج التربة مياهاً إضافية لغسل الأملاح حسب ملوحة مياه الري.",
+                        f"يُقدَّر احتياج النخيل اليومي للمحصول فقط في **{farm_name}** بنحو **{gross_l:,.0f} لتر يومياً**{palm_ar}، مقارنة بالري الحالي البالغ **{b_liters:,.0f} لتر يومياً** ({origin_ar}).",
+                        "- **ماذا يعني هذا الرقم**: يغطي هذا التقدير استهلاك النخيل اليومي للطقس الحالي فقط ويستثني مياه غسل الأملاح، لذا لا يُستخدم وحده كجدول ري مباشر.",
                         "- **الخطوة العملية التالية**: قارن هذا الرقم بجدول الري الفعلي في صفحة **مزرعتي** وحدّث قراءات ملوحة المياه أو الطقس عند تغيّرها.",
                     ]
                 )
@@ -988,6 +1121,23 @@ def generate_deterministic_fallback(
                 "high": "مخاطر نموذجية مرتفعة (تحتاج مراجعة خبير)",
                 "insufficient_evidence": "بيانات غير مكتملة",
             }
+            if is_conserve_q:
+                return "\n\n".join(
+                    [
+                        f"**هل يمكن تقليل المياه في {farm_name}؟** *(الوضع الحتمي — {origin_ar})*",
+                        f"- {guide_ar}",
+                        f"- **مقارنة سريعة**: الري الحالي **{b_liters:,.0f} لتر يومياً**، بينما احتياج المحصول فقط **{gross_l:,.0f} لتر يومياً** (دون مياه غسل الأملاح).",
+                        "> **ملاحظة**: فروق المياه المعروضة تقديرات نموذجية إرشادية وليست وفورات ميدانية مثبتة.",
+                    ]
+                )
+            if is_salinity_only_q:
+                return "\n\n".join(
+                    [
+                        f"مستوى مخاطر الملوحة النموذجية حالياً لـ **{farm_name}** عند الري الحالي (**{b_liters:,.0f} لتر يومياً**) هو **{salt_map_ar.get(b_lvl, b_lvl)}** ({origin_ar}).",
+                        "- **لماذا يهم ذلك**: قراءة ملوحة مياه الري وحدها لا تغني عن فحص ملوحة التربة المخبري للتأكد من عدم تراكم الأملاح حول الجذور.",
+                        f"- {guide_ar}",
+                    ]
+                )
             return "\n\n".join(
                 [
                     f"**إرشادات عملية للري** *(الوضع غير المتصل — {origin_ar})*",
@@ -999,11 +1149,19 @@ def generate_deterministic_fallback(
             )
         origin_en = "demo simulation data, not real field measurements" if is_demo else "user-entered farm data"
         palm_en = f" (about **{per_palm_demand:,.0f} litres per palm per day** across {trees} palms)" if per_palm_demand is not None else ""
+        if is_measurement_q and top_meas.get("title_en"):
+            return "\n\n".join(
+                [
+                    f"The most helpful measurement to check next for **{farm_name}** is **{top_meas['title_en']}** ({origin_en}).",
+                    f"- **Why check this first**: {top_meas.get('plain_en') or 'This check addresses the biggest source of uncertainty before considering any schedule adjustment.'}",
+                    "- **Practical next step**: Enter your updated reading in **My Farm** to refresh the screening immediately.",
+                ]
+            )
         if is_water_only_q:
             return "\n\n".join(
                 [
-                    f"Estimated daily crop water need for **{farm_name}** is **{gross_l:,.0f} litres/day**{palm_en}, compared with current watering of **{b_liters:,.0f} litres/day** ({origin_en}).",
-                    "- **What this covers**: This figure covers daily palm water demand for current weather; additional flushing water may still be needed depending on water salinity and drainage.",
+                    f"Estimated daily crop-only water need for **{farm_name}** is **{gross_l:,.0f} litres/day**{palm_en}, compared with current watering of **{b_liters:,.0f} litres/day** ({origin_en}).",
+                    "- **What this covers**: This figure covers palm water demand alone for current weather and excludes extra salt-flushing water, so it is not a standalone irrigation schedule.",
                     "- **Practical next step**: Compare this estimate with your current schedule in **My Farm** and keep local weather and salinity readings up to date.",
                 ]
             )
@@ -1040,6 +1198,23 @@ def generate_deterministic_fallback(
             "high": "High modeled risk (specialist review needed)",
             "insufficient_evidence": "Missing data",
         }
+        if is_conserve_q:
+            return "\n\n".join(
+                [
+                    f"**Can you use less water on {farm_name}?** *(Deterministic fallback — {origin_en})*",
+                    f"- {guide_en}",
+                    f"- **Quick comparison**: Current watering is **{b_liters:,.0f} litres/day**, while crop-only demand is **{gross_l:,.0f} litres/day** (excluding salt-flushing water).",
+                    "> **Note**: Modeled volume differences are advisory estimates, not verified field water savings.",
+                ]
+            )
+        if is_salinity_only_q:
+            return "\n\n".join(
+                [
+                    f"Modeled salt risk for **{farm_name}** at current watering (**{b_liters:,.0f} litres/day**) is **{salt_map_en.get(b_lvl, b_lvl)}** ({origin_en}).",
+                    "- **Why this matters**: Irrigation water salt readings alone cannot replace laboratory soil salt tests for confirming actual root-zone conditions.",
+                    f"- {guide_en}",
+                ]
+            )
         return "\n\n".join(
             [
                 f"**Practical Irrigation Guidance** *(Offline mode — {origin_en})*",
@@ -1050,7 +1225,14 @@ def generate_deterministic_fallback(
             ]
         )
 
-    # Topic detection (EN + AR keywords) — ensure "use less water", "cut", "lower", "safe", "تقليل", "خفض", "أقل" map to conservation & salinity!
+    # Topic detection (EN + AR keywords) — ensure conservation, salinity, and measurement-priority questions are answered directly!
+    is_measurement = any(
+        w in q
+        for w in (
+            "measur", "check next", "test first", "sensitiv", "evpi", "priorit",
+            "فحص", "قياس", "حساسية", "أولوي", "أبدأ به",
+        )
+    )
     is_conserve = any(
         w in q
         for w in (
@@ -1069,13 +1251,26 @@ def generate_deterministic_fallback(
     is_water = any(w in q for w in ("demand", "et0", "etc", "water", "kc", "palm", "rain", "احتياج", "مياه", "بخر", "نخل", "مطر"))
     is_science = any(w in q for w in ("assum", "limit", "ref", "fao", "model", "valid", "uncert", "monte", "افتراض", "حدود", "مرجع", "نموذج", "معادل", "عدم اليقين", "مونت"))
     mc = context.get("monte_carlo_uncertainty") or {}
+    mi = context.get("measurement_intelligence") or {}
 
     if lang == "ar":
         sections: list[str] = [
             f"**تحليل علمي (الوضع الحتمي غير المتصل)** — مصدر الملف: `{origin_label}`، مصدر البخر المرجعي `ET₀`: `{et0_orig}`."
         ]
+        if is_measurement and mi:
+            top_m = mi.get("top_priority_measurement") or {}
+            ranked = mi.get("top_ranked_parameters") or []
+            top_p = ranked[0] if ranked else {}
+            p_txt = (
+                f"أعلى معامل حساسية: {top_p.get('parameter')} (درجة حساسية القرار = {top_p.get('decision_sensitivity_score')})"
+                if top_p
+                else ""
+            )
+            sections.append(
+                f"- **ذكاء القياس وأولوية الفحص التالي (تحليل حساسية قرار — ليس حساب EVPI رسمياً)**: الأولوية الأولى: **{top_m.get('title_ar') or 'فحص ملوحة التربة والصرف'}**. {p_txt}. الفجوات المانعة الحالية: `{', '.join(mi.get('blocking_evidence_gaps') or []) or 'لا توجد'}`."
+            )
         conserve_bullet_ar = None
-        if is_conserve or not (is_water or is_science):
+        if is_conserve or not (is_water or is_science or is_measurement):
             comp_bits = []
             for c in comps:
                 r = c.get("risk") or {}
@@ -1143,8 +1338,20 @@ def generate_deterministic_fallback(
     sections_en: list[str] = [
         f"**Scientific Analysis (Grounded Offline Engine Output)** — Profile origin: `{origin_label}`; ET₀ source: `{et0_orig}`."
     ]
+    if is_measurement and mi:
+        top_m_en = mi.get("top_priority_measurement") or {}
+        ranked_en = mi.get("top_ranked_parameters") or []
+        top_p_en = ranked_en[0] if ranked_en else {}
+        p_txt_en = (
+            f"Highest-ranked uncertain parameter: {top_p_en.get('parameter')} (decision sensitivity score = {top_p_en.get('decision_sensitivity_score')})."
+            if top_p_en
+            else ""
+        )
+        sections_en.append(
+            f"- **Measurement Intelligence (Decision-Sensitivity Ranking — Not Formal EVPI)**: Top priority check: **{top_m_en.get('title_en') or 'Laboratory Soil Salinity & Drainage'}**. {p_txt_en} Blocking evidence gaps: `{', '.join(mi.get('blocking_evidence_gaps') or []) or 'none'}`."
+        )
     conserve_bullet_en = None
-    if is_conserve or not (is_water or is_science):
+    if is_conserve or not (is_water or is_science or is_measurement):
         comp_bits_en = []
         for c in comps:
             r = c.get("risk") or {}
@@ -1338,6 +1545,9 @@ def run_copilot_chat(
     post-generation guardrails, separate spoken summary generation,
     and graceful offline deterministic fallback.
     """
+    t0 = time.perf_counter()
+    correlation_id = uuid.uuid4().hex[:12]
+
     limiter = get_rate_limiter(settings.llm_rate_limit_rpm)
     limiter.check_and_consume(client_key)
 
@@ -1354,14 +1564,34 @@ def run_copilot_chat(
     provider = None if offline_only else (provider_override or build_provider(settings, client=http_client))
     secret_key = settings.resolve_gemini_api_key()
     intent = classify_conversational_intent(question, history=bounded_history)
+    origin_val = str((context.get("farm_profile") or {}).get("origin") or "synthetic_demonstration")
+    source_kind = "synthetic_demo" if origin_val == "synthetic_demonstration" else "private_farm"
 
     if provider is None:
         reason = "offline_only_requested" if offline_only else "missing_api_credentials"
+        category: FallbackCategory = "offline_only_requested" if offline_only else "authentication_error"
         reply = generate_deterministic_fallback(
             question, context, lang, audience=audience, history=bounded_history
         )
         spoken_summary = build_copilot_spoken_summary(
             reply, context, lang, audience=audience, intent=intent
+        )
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        emit_copilot_diagnostic_log(
+            correlation_id=correlation_id,
+            mode_used="offline_deterministic_fallback",
+            provider=settings.llm_provider,
+            model=None,
+            fallback_category=category,
+            fallback_reason=reason,
+            http_status=None,
+            latency_ms=latency_ms,
+            audience=audience,
+            lang=lang,
+            intent=intent,
+            source_kind=source_kind,
+            guardrail_flags=[],
+            secret_to_scrub=secret_key,
         )
         return {
             "reply": reply,
@@ -1371,7 +1601,11 @@ def run_copilot_chat(
             "provider": settings.llm_provider,
             "model": None,
             "mode_used": "offline_deterministic_fallback",
+            "fallback_category": category,
             "fallback_reason": reason,
+            "upstream_http_status": None,
+            "latency_ms": latency_ms,
+            "correlation_id": correlation_id,
             "guardrail_flags": [],
             "recommendation_status": context["recommendation_gating"]["recommendation_status"],
             "grounded_sources": context["approved_references"],
@@ -1386,6 +1620,13 @@ def run_copilot_chat(
             history=bounded_history,
             timeout_s=settings.llm_timeout_seconds,
         )
+        upstream_status = getattr(provider, "last_http_status", 200)
+        if not normalize_latex_and_markdown_text(raw_reply).strip():
+            raise CopilotError(
+                "LLM response rejected by post-generation guardrails (empty after normalization).",
+                category="guardrail_rejection",
+                http_status=upstream_status,
+            )
         guarded_reply, flags = apply_response_guardrails(
             raw_reply,
             context=context,
@@ -1395,18 +1636,47 @@ def run_copilot_chat(
             audience=audience,
             requires_advisory_caveat=_is_advisory_or_schedule_query(question),
         )
+        if not guarded_reply.strip():
+            raise CopilotError(
+                "LLM response rejected by post-generation guardrails.",
+                category="guardrail_rejection",
+                http_status=upstream_status,
+            )
         spoken_summary = build_copilot_spoken_summary(
             guarded_reply, context, lang, audience=audience, intent=intent
+        )
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        provider_name = getattr(provider, "name", settings.llm_provider)
+        model_name = getattr(provider, "model", settings.gemini_model)
+        emit_copilot_diagnostic_log(
+            correlation_id=correlation_id,
+            mode_used="llm",
+            provider=provider_name,
+            model=model_name,
+            fallback_category=None,
+            fallback_reason=None,
+            http_status=upstream_status,
+            latency_ms=latency_ms,
+            audience=audience,
+            lang=lang,
+            intent=intent,
+            source_kind=source_kind,
+            guardrail_flags=flags,
+            secret_to_scrub=secret_key,
         )
         return {
             "reply": guarded_reply,
             "spoken_summary": spoken_summary,
             "lang": lang,
             "audience": audience,
-            "provider": getattr(provider, "name", settings.llm_provider),
-            "model": getattr(provider, "model", settings.gemini_model),
+            "provider": provider_name,
+            "model": model_name,
             "mode_used": "llm",
+            "fallback_category": None,
             "fallback_reason": None,
+            "upstream_http_status": upstream_status,
+            "latency_ms": latency_ms,
+            "correlation_id": correlation_id,
             "guardrail_flags": flags,
             "recommendation_status": context["recommendation_gating"]["recommendation_status"],
             "grounded_sources": context["approved_references"],
@@ -1419,16 +1689,42 @@ def run_copilot_chat(
         spoken_summary = build_copilot_spoken_summary(
             fallback_reply, context, lang, audience=audience, intent=intent
         )
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        provider_name = getattr(provider, "name", settings.llm_provider)
+        model_name = getattr(provider, "model", settings.gemini_model)
+        fb_flags = ["llm_unavailable_fallback"]
+        if exc.category == "guardrail_rejection":
+            fb_flags.append("guardrail_rejection")
+        emit_copilot_diagnostic_log(
+            correlation_id=correlation_id,
+            mode_used="offline_deterministic_fallback",
+            provider=provider_name,
+            model=model_name,
+            fallback_category=exc.category,
+            fallback_reason=str(exc),
+            http_status=exc.http_status,
+            latency_ms=latency_ms,
+            audience=audience,
+            lang=lang,
+            intent=intent,
+            source_kind=source_kind,
+            guardrail_flags=fb_flags,
+            secret_to_scrub=secret_key,
+        )
         return {
             "reply": fallback_reply,
             "spoken_summary": spoken_summary,
             "lang": lang,
             "audience": audience,
-            "provider": getattr(provider, "name", settings.llm_provider),
-            "model": getattr(provider, "model", settings.gemini_model),
+            "provider": provider_name,
+            "model": model_name,
             "mode_used": "offline_deterministic_fallback",
+            "fallback_category": exc.category,
             "fallback_reason": str(exc),
-            "guardrail_flags": ["llm_unavailable_fallback"],
+            "upstream_http_status": exc.http_status,
+            "latency_ms": latency_ms,
+            "correlation_id": correlation_id,
+            "guardrail_flags": fb_flags,
             "recommendation_status": context["recommendation_gating"]["recommendation_status"],
             "grounded_sources": context["approved_references"],
             "advisory_only": True,

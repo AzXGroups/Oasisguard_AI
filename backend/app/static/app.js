@@ -2635,13 +2635,61 @@
           "What is the most helpful measurement to check next?",
         ];
 
+    const formatProviderBadge = (m) => {
+      if (m.role !== "assistant") return "";
+      const isLive = m.mode_used === "llm";
+      const catLabels = isAr
+        ? {
+            quota_exceeded: "تجاوز الحصة",
+            timeout: "انتهت المهلة",
+            authentication_error: "مصادقة غير متاحة",
+            provider_error: "خطأ في المزود",
+            guardrail_rejection: "حماية الضوابط",
+            offline_only_requested: "الوضع غير المتصل",
+            client_error: "تعذر الاتصال",
+          }
+        : {
+            quota_exceeded: "Quota exceeded",
+            timeout: "Timed out",
+            authentication_error: "Auth/key unavailable",
+            provider_error: "Provider error",
+            guardrail_rejection: "Guardrail fallback",
+            offline_only_requested: "Offline mode",
+            client_error: "Connection error",
+          };
+      const label = isLive
+        ? isAr
+          ? `✨ Gemini المباشر${m.model ? ` (${m.model})` : ""}`
+          : `✨ Live Gemini${m.model ? ` (${m.model})` : ""}`
+        : isAr
+        ? "🧭 الوضع الحتمي الاحتياطي"
+        : "🧭 Deterministic Fallback";
+      const reasonTag = !isLive && m.fallback_category ? catLabels[m.fallback_category] || m.fallback_category : "";
+      const metaBits = [];
+      if (m.latency_ms != null) metaBits.push(`${Math.round(Number(m.latency_ms))} ms`);
+      if (m.correlation_id) metaBits.push(`#${m.correlation_id}`);
+      return `<div class="chat-provider-bar" data-answer-mode="${esc(m.mode_used || "offline_deterministic_fallback")}" data-fallback-cat="${esc(m.fallback_category || "")}">
+        <span class="chat-provider-badge ${isLive ? "is-live" : "is-fallback"}">${esc(label)}</span>
+        ${reasonTag ? `<span class="chat-provider-reason">${esc(reasonTag)}</span>` : ""}
+        ${metaBits.length ? `<span class="chat-provider-meta ltr-num">${esc(metaBits.join(" · "))}</span>` : ""}
+      </div>`;
+    };
+
     root.innerHTML = `
       <div class="section-stack">
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <span class="pill ${cp.api_key_configured ? "pill-live" : "pill-sim"}">
-                ${cp.api_key_configured ? `Live LLM (${esc(cp.model)})` : isAr ? "الوضع الحتمي غير المتصل" : "Deterministic Offline Assistant"}
+                ${
+                  cp.api_key_configured
+                    ? isAr
+                      ? `Gemini مهيّأ (${esc(cp.model)})`
+                      : `Gemini Configured (${esc(cp.model)})`
+                    : isAr
+                    ? "الوضع الحتمي غير المتصل"
+                    : "Deterministic Offline Assistant"
+                }
               </span>
               <select id="ai-audience-sel" aria-label="Response style" style="min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);font:inherit;font-weight:700;">
                 <option value="farmer" ${state.chatAudience === "farmer" ? "selected" : ""}>${esc(tr("ai_audience_farmer"))}</option>
@@ -2664,6 +2712,7 @@
                     .map(
                       (m, idx) =>
                         `<div class="chat-bubble ${esc(m.role)}">
+                          ${formatProviderBadge(m)}
                           <div class="${m.role === "assistant" ? "chat-md" : ""}">${m.role === "assistant" ? renderSafeMarkdown(m.content) : esc(m.content)}</div>
                           ${
                             m.role === "assistant"
@@ -2789,11 +2838,20 @@
         role: "assistant",
         content: resp.reply,
         spoken_summary: resp.spoken_summary || null,
+        mode_used: resp.mode_used || "offline_deterministic_fallback",
+        provider: resp.provider || "gemini",
+        model: resp.model || null,
+        fallback_category: resp.fallback_category || null,
+        fallback_reason: resp.fallback_reason || null,
+        correlation_id: resp.correlation_id || null,
+        latency_ms: resp.latency_ms ?? null,
       });
     } catch (err) {
       state.chatMessages.push({
         role: "assistant",
         content: `${tr("api_offline")} (${err.message})`,
+        mode_used: "offline_deterministic_fallback",
+        fallback_category: "client_error",
       });
     } finally {
       state.chatBusy = false;

@@ -221,12 +221,19 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
                     "reply": latex_reply,
                     "spoken_summary": separate_spoken,
                     "mode_used": "llm",
+                    "model": "gemini-2.5-flash",
+                    "correlation_id": "abc123def456",
+                    "latency_ms": 1420.5,
                 }),
             ),
         )
         page.fill("#chat-input", "Show me the equations and references")
         page.click("#chat-form button[type='submit']")
         page.wait_for_selector("[data-speak-msg='3']", timeout=10000)
+
+        # Verify per-answer Live Gemini badge + correlation ID on the live LLM bubble
+        live_badge_txt = page.locator(".chat-bubble.assistant .chat-provider-bar").last.inner_text()
+        assert "Live Gemini" in live_badge_txt and "gemini-2.5-flash" in live_badge_txt and "#abc123def456" in live_badge_txt
 
         rendered_text = page.locator(".chat-bubble.assistant .chat-md").last.inner_text()
         rendered_html = page.locator(".chat-bubble.assistant .chat-md").last.inner_html()
@@ -256,6 +263,9 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         page.fill("#chat-input", "هل مستوى الملوحة آمن للنخيل اليوم؟")
         page.click("#chat-form button[type='submit']")
         page.wait_for_selector("[data-speak-msg='1']", timeout=12000)
+        # Verify per-answer Deterministic Fallback badge in Arabic when Gemini key is absent
+        ar_fb_badge = page.locator(".chat-bubble.assistant .chat-provider-bar").last.inner_text()
+        assert "الوضع الحتمي الاحتياطي" in ar_fb_badge and "#" in ar_fb_badge
         ar_farmer_text = page.locator(".chat-bubble.assistant .chat-md").last.inner_text()
         assert "ECe_ss" not in ar_farmer_text and "FAO-56" not in ar_farmer_text
         assert "سلامة ميدانية مؤكدة" in ar_farmer_text

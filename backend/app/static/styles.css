@@ -1147,6 +1147,42 @@ table.og-table th {
   border-top: 1px solid var(--line);
   margin: 8px 0;
 }
+.chat-provider-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 0.75rem;
+}
+.chat-provider-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.chat-provider-badge.is-live {
+  background: #e3f4e8;
+  color: #124a2b;
+  border: 1px solid #b5dec0;
+}
+.chat-provider-badge.is-fallback {
+  background: #fef3c7;
+  color: #7c3f00;
+  border: 1px solid #f5d08a;
+}
+.chat-provider-reason {
+  background: #f3f4f6;
+  color: #374151;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-weight: 600;
+}
+.chat-provider-meta {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
 
 @media (display-mode: standalone) {
   body {

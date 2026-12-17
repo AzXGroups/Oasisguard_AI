@@ -635,6 +635,7 @@ def create_app() -> FastAPI:
     def copilot_chat(
         payload: CopilotChatRequest,
         request: Request,
+        response: Response,
         active: Settings = Depends(current_settings),
     ) -> dict:
         """Grounded conversational assistant backed by the deterministic scientific engine."""
@@ -646,7 +647,7 @@ def create_app() -> FastAPI:
         analysis_result = run_analysis(payload.analysis)
         client_host = request.client.host if request.client else "local"
         try:
-            return run_copilot_chat(
+            out = run_copilot_chat(
                 question=payload.question,
                 lang=payload.lang,
                 analysis_inputs=payload.analysis.model_dump(mode="json"),
@@ -660,6 +661,9 @@ def create_app() -> FastAPI:
                 client_key=client_host,
                 audience=payload.audience,
             )
+            if out.get("correlation_id"):
+                response.headers["X-OasisGuard-Correlation-Id"] = str(out["correlation_id"])
+            return out
         except RateLimitExceeded as exc:
             raise HTTPException(status_code=429, detail=str(exc)) from exc
 
