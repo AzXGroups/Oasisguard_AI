@@ -131,14 +131,21 @@ def test_gemini_tts_pcm_to_wav_conversion_verbatim_prompt_and_synthetic_demo_cac
         assert wav_bytes[:4] == b"RIFF" and wav_bytes[8:12] == b"WAVE"
         assert len(captured_requests) == 1
 
-        # Verify request payload uses AUDIO modality, Sulafat voice, verbatim advisor instruction & expanded abbreviations
+        # Verify request payload uses AUDIO modality, Sulafat voice, minimal text-only transcript (ZERO inline prompt) & expanded abbreviations
         req_body = captured_requests[0]
         assert req_body["generationConfig"]["responseModalities"] == ["AUDIO"]
         assert req_body["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Sulafat"
+        assert "systemInstruction" not in req_body
         prompt_sent = req_body["contents"][0]["parts"][0]["text"]
-        assert "friendly, knowledgeable agricultural advisor" in prompt_sent.lower()
-        assert "warm, lively female voice" in prompt_sent.lower()
-        assert "avoid robotic narration" in prompt_sent.lower()
+        assert prompt_sent == res1["spoken_text"]
+        for forbidden_meta in (
+            "friendly, knowledgeable agricultural advisor",
+            "warm, lively female voice",
+            "avoid robotic narration",
+            "read the following",
+            "say the following",
+        ):
+            assert forbidden_meta not in prompt_sent.lower()
         assert "6,353 litres per day" in prompt_sent
         assert "3.27 deci-siemens per meter" in prompt_sent
         assert "Specialist review is required" in prompt_sent
@@ -169,8 +176,11 @@ def test_gemini_tts_pcm_to_wav_conversion_verbatim_prompt_and_synthetic_demo_cac
         assert res_ar["cached"] is False
         assert len(captured_requests) == 2
         ar_prompt = captured_requests[1]["contents"][0]["parts"][0]["text"]
-        # English stage-direction syntax prevents Gemini TTS from reading Arabic meta-instructions aloud
-        assert "warm, lively female arabic agricultural advisor voice" in ar_prompt.lower()
+        # Minimal text-only transcript prevents Gemini TTS from reading any EN or AR meta-instructions aloud
+        assert ar_prompt == res_ar["spoken_text"]
+        assert "systemInstruction" not in captured_requests[1]
+        assert "say the following" not in ar_prompt.lower()
+        assert "warm, lively female" not in ar_prompt.lower()
         assert "اقرأ الملخص الزراعي" not in ar_prompt
         assert "6,353 لتر يومياً" in ar_prompt
         assert "ديسي سيمنز لكل متر" in ar_prompt
@@ -438,9 +448,14 @@ def test_tts_prebuilt_voices_charon_aoede_sulafat_preview_and_model_fallback(tmp
         assert len(seen_voices) == before_calls
 
     assert [v for v, _ in seen_voices[:6]] == ["Charon", "Charon", "Aoede", "Aoede", "Sulafat", "Sulafat"]
-    # Charon uses calm knowledgeable advisor framing; Aoede/Sulafat use warm lively female advisor framing
-    assert "warm, calm, clear advisor voice" in seen_voices[0][1].lower()
-    assert "warm, lively female voice" in seen_voices[2][1].lower()
+    # Minimal text-only transcript for all prebuilt voices — zero inline style instructions that could be spoken aloud
+    for _, sent_text in seen_voices[:6]:
+        low = sent_text.lower()
+        assert "speak like" not in low
+        assert "say the following" not in low
+        assert "warm, calm, clear" not in low
+        assert "warm, lively female" not in low
+        assert "avoid robotic" not in low
     assert "6,353 litres per day" in seen_voices[0][1]
     assert "3.27 deci-siemens per meter" in seen_voices[0][1]
     assert "Specialist review is required" in seen_voices[0][1]
@@ -636,3 +651,137 @@ def test_tts_bounded_retries_respect_quotas_and_isolate_dynamic_answers(tmp_path
     assert p2["audio_origin"] == "cached_demo_audio" and p2["cached"] is True
     assert dyn["audio_origin"] == "live_cloud_tts" and dyn["cached"] is False
     assert p_calls == 2  # 1 for p1 + 1 fresh live call for dyn (p2 hit cache)
+
+
+def test_tts_no_prompt_bleed_across_all_surfaces_and_cache_invalidation(tmp_path: Path) -> None:
+    """Critical regression test:
+    1. Dedicated Gemini TTS models receive minimal text-only transcript in contents (zero inline instructions).
+    2. Models supporting separated systemInstruction place style guidance ONLY in top-level systemInstruction,
+       never concatenated into contents[0].parts[0].text.
+    3. Covers EN & AR across Home briefings (demo_summary), Assistant replies (dynamic_answer), and voice previews.
+    4. Legacy unversioned v1 cache entries are invalidated by TTS_CACHE_SCHEMA_VERSION.
+    """
+    import hashlib
+    from app.tts import (
+        TTS_CACHE_SCHEMA_VERSION,
+        build_tts_request_body,
+        model_supports_separated_system_instruction,
+        synthesize_tts_preview,
+    )
+
+    get_demo_audio_cache().clear()
+    get_tts_rate_limiter(40).reset()
+
+    # 1. Model capability & request body separation check
+    for tts_model in ("gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"):
+        assert model_supports_separated_system_instruction(tts_model) is False
+        body = build_tts_request_body("Daily need is 6,353 litres per day.", voice_name="Charon", model=tts_model, lang="en")
+        assert body["contents"][0]["parts"][0]["text"] == "Daily need is 6,353 litres per day."
+        assert "systemInstruction" not in body
+        assert body["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Charon"
+
+    # Non-TTS conversational/multimodal model gets separated top-level systemInstruction (NEVER in contents)
+    assert model_supports_separated_system_instruction("gemini-2.5-flash") is True
+    sep_body = build_tts_request_body("Daily need is 6,353 litres per day.", voice_name="Charon", model="gemini-2.5-flash", lang="en")
+    assert sep_body["contents"][0]["parts"][0]["text"] == "Daily need is 6,353 litres per day."
+    assert "systemInstruction" in sep_body
+    assert "verbatim" in sep_body["systemInstruction"]["parts"][0]["text"].lower()
+
+    # 2. End-to-end check across EN & AR, Home briefings, Assistant replies, and voice previews
+    settings = _make_settings(tmp_path, gemini_tts_model="gemini-3.8-flash-lite-tts", tts_rate_limit_rpm=40)
+    pcm_b64 = base64.b64encode(_fake_pcm_bytes()).decode("ascii")
+    ok_payload = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;rate=24000", "data": pcm_b64}}]}}]}
+    captured: list[dict] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(req.content.decode("utf-8")))
+        return httpx.Response(200, json=ok_payload)
+
+    forbidden_phrases = (
+        "speak like",
+        "say the following",
+        "read the following",
+        "avoid robotic",
+        "agricultural advisor voice",
+        "natural conversation",
+        "without altering any numbers",
+        "اقرأ الملخص",
+    )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        # Home briefing (EN + AR)
+        home_en = synthesize_tts_audio(
+            "Estimated crop water need is 6,353 L/day for 50 palms. Specialist review is required before reducing irrigation.",
+            lang="en",
+            settings=settings,
+            voice_name="Charon",
+            source_kind="synthetic_demo",
+            content_kind="demo_summary",
+            http_client=client,
+        )
+        home_ar = synthesize_tts_audio(
+            "الاحتياج اليومي المقدر 6,353 لتر/يوم لخمسين نخلة. يلزم تأكيد مهندس زراعي قبل خفض الري.",
+            lang="ar",
+            settings=settings,
+            voice_name="Charon",
+            source_kind="synthetic_demo",
+            content_kind="demo_summary",
+            http_client=client,
+        )
+        # Assistant reply (EN + AR)
+        asst_en = synthesize_tts_audio(
+            "Modeled soil salinity is 3.27 dS/m, which is modeled screening only, not confirmed field safety.",
+            lang="en",
+            settings=settings,
+            voice_name="Aoede",
+            source_kind="synthetic_demo",
+            content_kind="dynamic_answer",
+            http_client=client,
+        )
+        asst_ar = synthesize_tts_audio(
+            "ملوحة التربة النموذجية 3.27 dS/m، وهو تقدير نموذجي وليس سلامة ميدانية مؤكدة.",
+            lang="ar",
+            settings=settings,
+            voice_name="Sulafat",
+            source_kind="synthetic_demo",
+            content_kind="dynamic_answer",
+            http_client=client,
+        )
+        # Voice previews (EN + AR)
+        prev_en = synthesize_tts_preview(lang="en", voice_name="Charon", settings=settings, http_client=client)
+        prev_ar = synthesize_tts_preview(lang="ar", voice_name="Charon", settings=settings, http_client=client)
+
+    assert len(captured) == 6
+    outputs = [home_en, home_ar, asst_en, asst_ar, prev_en, prev_ar]
+    for req_body, out in zip(captured, outputs):
+        assert "systemInstruction" not in req_body
+        sent = req_body["contents"][0]["parts"][0]["text"]
+        assert sent == out["spoken_text"]
+        low = sent.lower()
+        for phrase in forbidden_phrases:
+            assert phrase not in low, f"Prompt instruction '{phrase}' leaked into TTS transcript: {sent}"
+
+    # 3. Cache invalidation: legacy v1 unversioned cache key MUST NOT be served
+    get_demo_audio_cache().clear()
+    legacy_text = home_en["spoken_text"]
+    legacy_v1_key = hashlib.sha256(
+        f"demo_summary|gemini-3.8-flash-lite-tts|Charon|en|{legacy_text}".encode("utf-8")
+    ).hexdigest()
+    get_demo_audio_cache().put(
+        legacy_v1_key,
+        {"mime_type": "audio/wav", "audio_base64": "STALE_LEGACY_PROMPT_BLEED_AUDIO", "model": "gemini-3.8-flash-lite-tts"},
+    )
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        fresh = synthesize_tts_audio(
+            "Estimated crop water need is 6,353 L/day for 50 palms. Specialist review is required before reducing irrigation.",
+            lang="en",
+            settings=settings,
+            voice_name="Charon",
+            source_kind="synthetic_demo",
+            content_kind="demo_summary",
+            http_client=client,
+        )
+    assert fresh["cached"] is False
+    assert fresh["audio_base64"] != "STALE_LEGACY_PROMPT_BLEED_AUDIO"
+    assert tts_status_payload(settings)["cache_schema_version"] == TTS_CACHE_SCHEMA_VERSION
+

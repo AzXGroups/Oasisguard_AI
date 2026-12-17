@@ -23,6 +23,9 @@ from oasisguard.voice_accessibility import expand_scientific_text_for_speech
 
 LOGGER = logging.getLogger("oasisguard.tts")
 
+# Bump whenever synthesis request format changes so stale/prompt-bleed audio is never served.
+TTS_CACHE_SCHEMA_VERSION = "v2-clean-transcript"
+
 SUPPORTED_TTS_VOICES: tuple[dict[str, str], ...] = (
     {
         "id": "Charon",
@@ -300,40 +303,89 @@ def normalize_audio_to_wav(raw_bytes: bytes, mime_type: str) -> tuple[bytes, str
     return raw_bytes, mime_type
 
 
+def model_supports_separated_system_instruction(model: str) -> bool:
+    """Return True only for models that accept a separate top-level systemInstruction for speech style.
+
+    Dedicated Gemini TTS models (*-tts, *-tts-preview) treat user text strictly as a verbatim
+    transcript and do not reliably separate inline instructions; they MUST receive a minimal
+    text-only synthesis request and rely on the selected prebuilt voice's default style.
+    """
+    low = (model or "").strip().lower()
+    if not low:
+        return False
+    if low.endswith("-tts") or "-tts-" in low or low.endswith("_tts"):
+        return False
+    return True
+
+
+def build_tts_speaking_instruction(
+    lang: Literal["en", "ar"],
+    voice_name: str = "Charon",
+) -> str:
+    """Concise speaking style instruction used ONLY in a separated systemInstruction field when supported."""
+    if lang == "ar":
+        return (
+            "Deliver the Arabic agricultural summary naturally and clearly in a calm advisor tone. "
+            "Read only the provided transcript verbatim without altering numbers, units, or warnings."
+        )
+    return (
+        "Deliver the agricultural summary naturally and clearly in a calm advisor tone. "
+        "Read only the provided transcript verbatim without altering numbers, units, or warnings."
+    )
+
+
 def build_tts_prompt(
     spoken_text: str,
     lang: Literal["en", "ar"],
     voice_name: str = "Charon",
 ) -> str:
-    """Wrap expanded spoken text with warm, natural advisor delivery preserving exact numbers & warnings.
+    """Return ONLY the clean verbatim transcript to be spoken.
 
-    Uses English stage-direction syntax before the colon for both EN and AR so Gemini TTS never
-    reads Arabic meta-instructions aloud (empirically caught via gemini-transcribe-live-1 benchmark).
+    CRITICAL REGRESSION GUARD: Never prepend speaking instructions, stage directions, or
+    meta-prompts to the transcript text, because Gemini TTS models can read inline
+    instructions aloud before the intended narration.
     """
-    is_female = voice_name in {"Aoede", "Sulafat"}
-    if lang == "ar":
-        tone_ar = (
-            "a warm, lively female Arabic agricultural advisor voice with expressive intonation and natural pauses"
-            if is_female
-            else "a warm, calm, clear Arabic agricultural advisor voice with natural conversational intonation and measured pauses"
-        )
-        return (
-            f"Say the following Arabic agricultural summary aloud verbatim in {tone_ar}, "
-            "without altering any numbers, units, or safety warnings:\n\n"
-            f"{spoken_text}"
-        )
-    voice_desc_en = (
-        "a warm, lively female voice with expressive intonation, natural pauses, and a reassuring tone"
-        if is_female
-        else "a warm, calm, clear advisor voice with natural conversational intonation, measured pauses, and a reassuring tone"
-    )
-    return (
-        f"Speak like a friendly, knowledgeable agricultural advisor having a natural conversation. "
-        f"Use {voice_desc_en}. "
-        "Avoid robotic narration, monotonous pacing, and exaggerated enthusiasm. "
-        "Read the following agricultural summary aloud accurately without adding, removing, or altering any numbers, units, conclusions, or safety warnings:\n\n"
-        f"{spoken_text}"
-    )
+    return (spoken_text or "").strip()
+
+
+def build_tts_request_body(
+    spoken_text: str,
+    *,
+    voice_name: str,
+    model: str,
+    lang: Literal["en", "ar"] = "en",
+) -> dict[str, Any]:
+    """Build a Gemini generateContent TTS request with strict transcript isolation.
+
+    - `contents[0].parts[0].text` ALWAYS contains ONLY the clean spoken transcript.
+    - If the selected model supports separated `systemInstruction`, attach style guidance there.
+    - Otherwise (all dedicated Gemini *-tts models), send a minimal text-only request relying
+      on `speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName`.
+    """
+    clean_transcript = build_tts_prompt(spoken_text, lang=lang, voice_name=voice_name)
+    body: dict[str, Any] = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [{"text": clean_transcript}],
+            }
+        ],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {
+                        "voiceName": voice_name,
+                    }
+                }
+            },
+        },
+    }
+    if model_supports_separated_system_instruction(model):
+        body["systemInstruction"] = {
+            "parts": [{"text": build_tts_speaking_instruction(lang=lang, voice_name=voice_name)}]
+        }
+    return body
 
 
 class GeminiTtsProvider:
@@ -359,27 +411,16 @@ class GeminiTtsProvider:
         prompt_text: str,
         voice_name: str,
         timeout_s: float,
+        lang: Literal["en", "ar"] = "en",
     ) -> tuple[bytes, str]:
         self.last_http_status = None
         url = f"{self.base_url}/v1beta/models/{self.model}:generateContent"
-        body = {
-            "contents": [
-                {
-                    "role": "user",
-                    "parts": [{"text": prompt_text}],
-                }
-            ],
-            "generationConfig": {
-                "responseModalities": ["AUDIO"],
-                "speechConfig": {
-                    "voiceConfig": {
-                        "prebuiltVoiceConfig": {
-                            "voiceName": voice_name,
-                        }
-                    }
-                },
-            },
-        }
+        body = build_tts_request_body(
+            prompt_text,
+            voice_name=voice_name,
+            model=self.model,
+            lang=lang,
+        )
         headers = {
             "Content-Type": "application/json",
             "x-goog-api-key": self._api_key,
@@ -479,6 +520,12 @@ def tts_status_payload(settings: Settings) -> dict[str, Any]:
         "arabic_english_voice_blocked": True,
         "rate_limit_rpm": settings.tts_rate_limit_rpm,
         "max_chars": settings.tts_max_chars,
+        "cache_schema_version": TTS_CACHE_SCHEMA_VERSION,
+        "prompt_isolation_mode": (
+            "separated_system_instruction"
+            if model_supports_separated_system_instruction(settings.gemini_tts_model)
+            else "minimal_text_only"
+        ),
         "demo_cache_entries": get_demo_audio_cache().size(),
         "private_farm_requires_consent": True,
         "billing_note": (
@@ -595,7 +642,7 @@ def synthesize_tts_audio(
     cache_key: str | None = None
     if source_kind == "synthetic_demo" and content_kind in ("voice_preview", "demo_summary"):
         digest = hashlib.sha256(
-            f"{content_kind}|{provider.model}|{selected_voice}|{lang}|{expanded}".encode("utf-8")
+            f"{TTS_CACHE_SCHEMA_VERSION}|{content_kind}|{provider.model}|{selected_voice}|{lang}|{expanded}".encode("utf-8")
         ).hexdigest()
         cache_key = digest
         hit = get_demo_audio_cache().get(digest)
@@ -678,6 +725,20 @@ def synthesize_tts_audio(
     max_retries = max(0, min(2, int(getattr(settings, "tts_max_retries", 1))))
     max_retry_wait_s = max(0.0, min(5.0, float(getattr(settings, "tts_retry_max_wait_seconds", 4.0))))
 
+    def _invoke_provider(prov: TtsProvider) -> tuple[bytes, str]:
+        if isinstance(prov, GeminiTtsProvider):
+            return prov.synthesize(
+                prompt_text=prompt_text,
+                voice_name=selected_voice,
+                timeout_s=settings.tts_timeout_seconds,
+                lang=lang,
+            )
+        return prov.synthesize(
+            prompt_text=prompt_text,
+            voice_name=selected_voice,
+            timeout_s=settings.tts_timeout_seconds,
+        )
+
     attempts = 0
     audio_bytes: bytes = b""
     mime_type: str = "audio/wav"
@@ -686,11 +747,7 @@ def synthesize_tts_audio(
     while attempts <= max_retries:
         attempts += 1
         try:
-            audio_bytes, mime_type = active_provider.synthesize(
-                prompt_text=prompt_text,
-                voice_name=selected_voice,
-                timeout_s=settings.tts_timeout_seconds,
-            )
+            audio_bytes, mime_type = _invoke_provider(active_provider)
             last_exc = None
             break
         except TtsError as exc:
@@ -718,11 +775,7 @@ def synthesize_tts_audio(
                         active_provider = alt_provider
                         attempts += 1
                         try:
-                            audio_bytes, mime_type = active_provider.synthesize(
-                                prompt_text=prompt_text,
-                                voice_name=selected_voice,
-                                timeout_s=settings.tts_timeout_seconds,
-                            )
+                            audio_bytes, mime_type = _invoke_provider(active_provider)
                             last_exc = None
                             break
                         except TtsError as exc2:

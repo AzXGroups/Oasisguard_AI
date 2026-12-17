@@ -714,66 +714,66 @@
 
     const rules = isAr
       ? [
-          [/\bECe_ss\b/g, "ملوحة التربة النموذجية"],
-          [/\bECe\b/g, "ملوحة التربة"],
-          [/\bECw\b/g, "ملوحة مياه الري"],
-          [/\bEC_bulk\b/g, "القراءة الخام لمستشعر ملوحة التربة"],
-          [/\bET(?:₀|0\b)/g, "التبخر والنتح المرجعي"],
-          [/\bETc\b/g, "الاحتياج المائي للمحصول"],
-          [/\bdS\/m\b/g, "ديسي سيمنز لكل متر"],
-          [/\bL\/palm\/day\b/g, "لتر لكل نخلة يومياً"],
-          [/\bL\/palm\b/g, "لتر لكل نخلة"],
-          [/\bL\/day\b|\bL\/d\b|لتر\/يوم/g, "لتر يومياً"],
-          [/\bmm\/day\b|\bmm\/d\b|مم\/يوم/g, "مليمتر يومياً"],
-          [/m³\/year|m³\/yr|م³\/سنة/g, "متر مكعب سنوياً"],
-          [/m³|م³/g, "متر مكعب"],
-          [/m²|م²/g, "متر مربع"],
-          [/\bLF\b/g, "نسبة الغسيل"],
-          [/\bLR\b/g, "متطلب الغسيل"],
-          [/\bKc\b/g, "معامل المحصول"],
-          [/\bEa\b/g, "كفاءة تطبيق الري"],
-          [/\bIg\b/g, "إجمالي عمق الري"],
-          [/\bIn\b/g, "صافي احتياج الري"],
-          [/\bFAO-56\b/g, "منظمة الأغذية والزراعة ستة وخمسون"],
-          [/\bFAO-29\b/g, "منظمة الأغذية والزراعة تسعة وعشرون"],
-          [/\bS2_target\b/g, "بديل الغسيل المستهدف"],
-          [/\bS0\b/g, "الجدول المرجعي الحالي"],
-          [/\bS1\b/g, "بديل احتياج المحصول فقط"],
-          [/\bS2\b/g, "بديل الغسيل المرجعي"],
-          [/\bOasisGuard\b/g, "أويسس جارد"],
-        ]
+        [/\bECe_ss\b/g, "ملوحة التربة النموذجية"],
+        [/\bECe\b/g, "ملوحة التربة"],
+        [/\bECw\b/g, "ملوحة مياه الري"],
+        [/\bEC_bulk\b/g, "القراءة الخام لمستشعر ملوحة التربة"],
+        [/\bET(?:₀|0\b)/g, "التبخر والنتح المرجعي"],
+        [/\bETc\b/g, "الاحتياج المائي للمحصول"],
+        [/\bdS\/m\b/g, "ديسي سيمنز لكل متر"],
+        [/\bL\/palm\/day\b/g, "لتر لكل نخلة يومياً"],
+        [/\bL\/palm\b/g, "لتر لكل نخلة"],
+        [/\bL\/day\b|\bL\/d\b|لتر\/يوم/g, "لتر يومياً"],
+        [/\bmm\/day\b|\bmm\/d\b|مم\/يوم/g, "مليمتر يومياً"],
+        [/m³\/year|m³\/yr|م³\/سنة/g, "متر مكعب سنوياً"],
+        [/m³|م³/g, "متر مكعب"],
+        [/m²|م²/g, "متر مربع"],
+        [/\bLF\b/g, "نسبة الغسيل"],
+        [/\bLR\b/g, "متطلب الغسيل"],
+        [/\bKc\b/g, "معامل المحصول"],
+        [/\bEa\b/g, "كفاءة تطبيق الري"],
+        [/\bIg\b/g, "إجمالي عمق الري"],
+        [/\bIn\b/g, "صافي احتياج الري"],
+        [/\bFAO-56\b/g, "منظمة الأغذية والزراعة ستة وخمسون"],
+        [/\bFAO-29\b/g, "منظمة الأغذية والزراعة تسعة وعشرون"],
+        [/\bS2_target\b/g, "بديل الغسيل المستهدف"],
+        [/\bS0\b/g, "الجدول المرجعي الحالي"],
+        [/\bS1\b/g, "بديل احتياج المحصول فقط"],
+        [/\bS2\b/g, "بديل الغسيل المرجعي"],
+        [/\bOasisGuard\b/g, "أويسس جارد"],
+      ]
       : [
-          [/\bECe_ss\b/g, "modeled soil salinity"],
-          [/\bECe\b/g, "soil salinity"],
-          [/\bECw\b/g, "irrigation water salinity"],
-          [/\bEC_bulk\b/g, "raw bulk soil sensor conductivity"],
-          [/\bET(?:₀|0\b)/g, "reference evapotranspiration"],
-          [/\bETc\b/g, "crop water demand"],
-          [/\bdS\/m\b/g, "deci-siemens per meter"],
-          [/\bL\/palm\/day\b/g, "litres per palm per day"],
-          [/\bL\/palm\b/g, "litres per palm"],
-          [/\bL\/day\b|\bL\/d\b/g, "litres per day"],
-          [/\bmm\/day\b|\bmm\/d\b/g, "millimeters per day"],
-          [/m³\/year|m³\/yr/g, "cubic meters per year"],
-          [/m³/g, "cubic meters"],
-          [/m²/g, "square meters"],
-          [/\bLF\b/g, "leaching fraction"],
-          [/\bLR\b/g, "leaching requirement"],
-          [/\bKc\b/g, "crop coefficient"],
-          [/\bEa\b/g, "application efficiency"],
-          [/\bIg\b/g, "gross irrigation depth"],
-          [/\bIn\b/g, "net irrigation requirement"],
-          [/\bFAO-56\b/g, "F A O 56"],
-          [/\bFAO-29\b/g, "F A O 29"],
-          [/\bp05[–-]p95\b/gi, "5th to 95th percentile range"],
-          [/\bp50\b/gi, "median"],
-          [/\bp95\b/gi, "95th percentile"],
-          [/\bS2_target\b/g, "target leaching schedule"],
-          [/\bS0\b/g, "current baseline schedule"],
-          [/\bS1\b/g, "crop-only schedule"],
-          [/\bS2\b/g, "reference leaching schedule"],
-          [/\bOasisGuard\b/g, "Oasis Guard"],
-        ];
+        [/\bECe_ss\b/g, "modeled soil salinity"],
+        [/\bECe\b/g, "soil salinity"],
+        [/\bECw\b/g, "irrigation water salinity"],
+        [/\bEC_bulk\b/g, "raw bulk soil sensor conductivity"],
+        [/\bET(?:₀|0\b)/g, "reference evapotranspiration"],
+        [/\bETc\b/g, "crop water demand"],
+        [/\bdS\/m\b/g, "deci-siemens per meter"],
+        [/\bL\/palm\/day\b/g, "litres per palm per day"],
+        [/\bL\/palm\b/g, "litres per palm"],
+        [/\bL\/day\b|\bL\/d\b/g, "litres per day"],
+        [/\bmm\/day\b|\bmm\/d\b/g, "millimeters per day"],
+        [/m³\/year|m³\/yr/g, "cubic meters per year"],
+        [/m³/g, "cubic meters"],
+        [/m²/g, "square meters"],
+        [/\bLF\b/g, "leaching fraction"],
+        [/\bLR\b/g, "leaching requirement"],
+        [/\bKc\b/g, "crop coefficient"],
+        [/\bEa\b/g, "application efficiency"],
+        [/\bIg\b/g, "gross irrigation depth"],
+        [/\bIn\b/g, "net irrigation requirement"],
+        [/\bFAO-56\b/g, "F A O 56"],
+        [/\bFAO-29\b/g, "F A O 29"],
+        [/\bp05[–-]p95\b/gi, "5th to 95th percentile range"],
+        [/\bp50\b/gi, "median"],
+        [/\bp95\b/gi, "95th percentile"],
+        [/\bS2_target\b/g, "target leaching schedule"],
+        [/\bS0\b/g, "current baseline schedule"],
+        [/\bS1\b/g, "crop-only schedule"],
+        [/\bS2\b/g, "reference leaching schedule"],
+        [/\bOasisGuard\b/g, "Oasis Guard"],
+      ];
 
     for (const [pat, rep] of rules) {
       s = s.replace(pat, rep);
@@ -831,21 +831,21 @@
     const isAr = lang === "ar";
     const parts = isAr
       ? [
-          `مرحباً، إليك نظرة سريعة على حالة مزرعة ${farmName} اليوم.`,
-          `يُقدّر احتياج النخيل اليومي بنحو ${fmtNum(cropL, 0)} لتر يومياً، أي حوالي ${fmtNum(perPalmL, 0)} لتر لكل نخلة، مقارنة بالري الحالي البالغ ${fmtNum(baseL, 0)} لتر يومياً.`,
-          `وبالنسبة للملوحة النموذجية، فالحالة الحالية هي: ${riskLabel}.`,
-          `${cautionTitle}.`,
-          topCheckTitle ? `أهم خطوة ميدانية مفيدة تالياً هي: ${topCheckTitle}.` : "",
-          "وتذكّر أن هذه تقديرات نموذجية إرشادية وليست قياسات ميدانية أو وفورات مياه موثقة، ويلزم تأكيد ملوحة التربة والصرف مع مختص قبل خفض الري.",
-        ]
+        `مرحباً، إليك نظرة سريعة على حالة مزرعة ${farmName} اليوم.`,
+        `يُقدّر احتياج النخيل اليومي بنحو ${fmtNum(cropL, 0)} لتر يومياً، أي حوالي ${fmtNum(perPalmL, 0)} لتر لكل نخلة، مقارنة بالري الحالي البالغ ${fmtNum(baseL, 0)} لتر يومياً.`,
+        `وبالنسبة للملوحة النموذجية، فالحالة الحالية هي: ${riskLabel}.`,
+        `${cautionTitle}.`,
+        topCheckTitle ? `أهم خطوة ميدانية مفيدة تالياً هي: ${topCheckTitle}.` : "",
+        "وتذكّر أن هذه تقديرات نموذجية إرشادية وليست قياسات ميدانية أو وفورات مياه موثقة، ويلزم تأكيد ملوحة التربة والصرف مع مختص قبل خفض الري.",
+      ]
       : [
-          `Here is a quick check-in on ${farmName} today.`,
-          `Your palms' estimated crop water need is ${fmtNum(cropL, 0)} litres per day in total, or about ${fmtNum(perPalmL, 0)} litres per palm, compared with current watering of ${fmtNum(baseL, 0)} litres per day.`,
-          `On salt balance, the modeled status is ${riskLabel}.`,
-          `${cautionTitle}.`,
-          topCheckTitle ? `For your most helpful next step, consider checking ${topCheckTitle}.` : "",
-          "Just keep in mind that these are modeled advisory estimates, not verified field measurements or sensor readings, and specialist confirmation is required before reducing irrigation.",
-        ];
+        `Here is a quick check-in on ${farmName} today.`,
+        `Your palms' estimated crop water need is ${fmtNum(cropL, 0)} litres per day in total, or about ${fmtNum(perPalmL, 0)} litres per palm, compared with current watering of ${fmtNum(baseL, 0)} litres per day.`,
+        `On salt balance, the modeled status is ${riskLabel}.`,
+        `${cautionTitle}.`,
+        topCheckTitle ? `For your most helpful next step, consider checking ${topCheckTitle}.` : "",
+        "Just keep in mind that these are modeled advisory estimates, not verified field measurements or sensor readings, and specialist confirmation is required before reducing irrigation.",
+      ];
     return expandScientificTextForSpeech(parts.filter(Boolean).join(" "), lang);
   }
 
@@ -871,7 +871,7 @@
     if (state.ttsAbortController) {
       try {
         state.ttsAbortController.abort();
-      } catch (_) {}
+      } catch (_) { }
       state.ttsAbortController = null;
     }
     state.ttsBusy = false;
@@ -879,13 +879,13 @@
       try {
         state.ttsAudioEl.pause();
         state.ttsAudioEl.currentTime = 0;
-      } catch (_) {}
+      } catch (_) { }
       state.ttsAudioEl = null;
     }
     if (state.ttsAudioUrl) {
       try {
         URL.revokeObjectURL(state.ttsAudioUrl);
-      } catch (_) {}
+      } catch (_) { }
       state.ttsAudioUrl = null;
     }
     document.querySelectorAll("[data-pause-speech], #btn-home-pause, #btn-chat-voice-pause").forEach((b) => {
@@ -902,7 +902,7 @@
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 
@@ -913,7 +913,7 @@
   function togglePauseAudio(pauseBtn) {
     if (state.ttsAudioEl) {
       if (state.ttsAudioEl.paused) {
-        state.ttsAudioEl.play().catch(() => {});
+        state.ttsAudioEl.play().catch(() => { });
         if (pauseBtn) pauseBtn.textContent = `⏸ ${tr("voice_pause")}`;
       } else {
         state.ttsAudioEl.pause();
@@ -930,7 +930,7 @@
           window.speechSynthesis.pause();
           if (pauseBtn) pauseBtn.textContent = `▶ ${tr("voice_resume")}`;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 
@@ -971,7 +971,7 @@
     state.selectedVoice = voiceId;
     try {
       localStorage.setItem("og_tts_voice", voiceId);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function createPrimedAudio() {
@@ -1108,10 +1108,11 @@
 
     const voiceName = state.selectedVoice || "Charon";
     const voiceLabel = voiceDisplayName(voiceName);
+    const ttsCacheVer = (state.ttsStatus && state.ttsStatus.cache_schema_version) || "v2-clean-transcript";
 
     // 1. Dynamic AI Assistant answers NEVER read from the demo cache; only exact per-message replays reuse their own clip
     if (resolvedContentKind === "dynamic_answer" && replayKey) {
-      const fullReplayKey = `${replayKey}|${targetLang}|${voiceName}|${spoken}`;
+      const fullReplayKey = `${ttsCacheVer}|${replayKey}|${targetLang}|${voiceName}|${spoken}`;
       if (state.ttsAnswerReplayCache.has(fullReplayKey)) {
         const replayed = state.ttsAnswerReplayCache.get(fullReplayKey);
         return playGeminiAudio({
@@ -1128,7 +1129,7 @@
     // 2. Fixed synthetic demo summaries may reuse their exact scoped demo cache entry
     const demoCacheKey =
       sourceKind === "synthetic_demo" && resolvedContentKind === "demo_summary"
-        ? `demo_summary|${targetLang}|${voiceName}|${spoken}`
+        ? `${ttsCacheVer}|demo_summary|${targetLang}|${voiceName}|${spoken}`
         : null;
     if (demoCacheKey && state.ttsDemoCache.has(demoCacheKey)) {
       const cached = state.ttsDemoCache.get(demoCacheKey);
@@ -1190,7 +1191,7 @@
             const firstKey = state.ttsAnswerReplayCache.keys().next().value;
             if (firstKey !== undefined) state.ttsAnswerReplayCache.delete(firstKey);
           }
-          state.ttsAnswerReplayCache.set(`${replayKey}|${targetLang}|${voiceName}|${spoken}`, {
+          state.ttsAnswerReplayCache.set(`${ttsCacheVer}|${replayKey}|${targetLang}|${voiceName}|${spoken}`, {
             audio_base64: resp.audio_base64,
             mime_type: resp.mime_type || "audio/wav",
           });
@@ -1261,7 +1262,8 @@
       return speakNaturally(fallbackText, targetLang, statusEl);
     }
 
-    const previewCacheKey = `preview|${targetLang}|${voiceName}`;
+    const ttsCacheVer = (state.ttsStatus && state.ttsStatus.cache_schema_version) || "v2-clean-transcript";
+    const previewCacheKey = `${ttsCacheVer}|preview|${targetLang}|${voiceName}`;
     if (state.ttsDemoCache.has(previewCacheKey)) {
       const cached = state.ttsDemoCache.get(previewCacheKey);
       return playGeminiAudio({
@@ -1383,7 +1385,7 @@
     if (voice) {
       try {
         u.voice = voice;
-      } catch (_) {}
+      } catch (_) { }
       u.lang = voice.lang || (targetLang === "ar" ? "ar-AE" : "en-US");
       if (statusEl) {
         statusEl.textContent = tr("voice_playing_device", { voice: voice.name || (targetLang === "ar" ? "Arabic" : "English") });
@@ -1460,7 +1462,7 @@
   function isStandaloneMode() {
     return Boolean(
       (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
-        window.navigator.standalone === true
+      window.navigator.standalone === true
     );
   }
 
@@ -1520,9 +1522,9 @@
     }
     const timer = controller
       ? setTimeout(() => {
-          timedOut = true;
-          controller.abort();
-        }, timeoutMs)
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs)
       : null;
     const fetchOpts = {
       ...options,
@@ -1564,7 +1566,7 @@
       try {
         const body = await resp.json();
         detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body.error || body);
-      } catch (_) {}
+      } catch (_) { }
       throw new Error(detail);
     }
     if (state.isOffline) {
@@ -1606,10 +1608,10 @@
     const et0Origin = playback
       ? "weather_model"
       : state.weatherMeta && (state.weatherMeta.provenance === "open_meteo_api" || state.weatherMeta.provenance === "open_meteo_cache")
-      ? "weather_model"
-      : isDemo
-      ? "synthetic_demonstration"
-      : "measured";
+        ? "weather_model"
+        : isDemo
+          ? "synthetic_demonstration"
+          : "measured";
     const originVal = vfsSync ? "simulated_telemetry" : isDemo ? "synthetic_demonstration" : "measured";
 
     // P0 #4: Never fabricate previous_ece_ds_m; keep null unless explicitly entered by the user
@@ -1621,23 +1623,23 @@
 
     const salObj = vfsSync
       ? {
-          kind: "ecw",
-          value_ds_m: Number(vfsSync.ecw_ds_m),
-          origin: "simulated_telemetry",
-          measured_at: vfsSync.timestamp || null,
-          ece_alert_ds_m: null,
-          ecw_alert_ds_m: Number(c.ecw_alert_ds_m || 2.7),
-          previous_ece_ds_m: null,
-        }
+        kind: "ecw",
+        value_ds_m: Number(vfsSync.ecw_ds_m),
+        origin: "simulated_telemetry",
+        measured_at: vfsSync.timestamp || null,
+        ece_alert_ds_m: null,
+        ecw_alert_ds_m: Number(c.ecw_alert_ds_m || 2.7),
+        previous_ece_ds_m: null,
+      }
       : {
-          kind: c.salinity_kind || "ecw",
-          value_ds_m: Number(c.ec_value_ds_m ?? 2.5),
-          origin: originVal,
-          measured_at: c.salinity_kind === "ece" && c.measured_at ? c.measured_at : null,
-          ece_alert_ds_m: c.salinity_kind === "ece" ? Number(c.ece_alert_ds_m || 5.0) : null,
-          ecw_alert_ds_m: c.salinity_kind === "ecw" ? Number(c.ecw_alert_ds_m || 2.7) : null,
-          previous_ece_ds_m: prevEceVal,
-        };
+        kind: c.salinity_kind || "ecw",
+        value_ds_m: Number(c.ec_value_ds_m ?? 2.5),
+        origin: originVal,
+        measured_at: c.salinity_kind === "ece" && c.measured_at ? c.measured_at : null,
+        ece_alert_ds_m: c.salinity_kind === "ece" ? Number(c.ece_alert_ds_m || 5.0) : null,
+        ecw_alert_ds_m: c.salinity_kind === "ecw" ? Number(c.ecw_alert_ds_m || 2.7) : null,
+        previous_ece_ds_m: prevEceVal,
+      };
 
     return {
       area_m2: Math.max(1, Number(c.area_m2 || 1000)),
@@ -1683,7 +1685,7 @@
     if (state.analysisAbort) {
       try {
         state.analysisAbort.abort();
-      } catch (_) {}
+      } catch (_) { }
     }
     const reqId = ++state.analysisSeq;
     const abortCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -1704,9 +1706,9 @@
         apiJson("/analyze", reqOpts),
         needVf
           ? apiJson(
-              `/virtual-farm/state?alternative_mode=${encodeURIComponent(state.simAltMode)}&lang=${reqLang}&farm_name=${encodeURIComponent(activeFarmName())}`,
-              reqOpts
-            )
+            `/virtual-farm/state?alternative_mode=${encodeURIComponent(state.simAltMode)}&lang=${reqLang}&farm_name=${encodeURIComponent(activeFarmName())}`,
+            reqOpts
+          )
           : Promise.resolve(null),
       ]);
       if (reqId !== state.analysisSeq || reqLang !== state.lang) return;
@@ -1763,7 +1765,7 @@
     if (state.histSimAbort) {
       try {
         state.histSimAbort.abort();
-      } catch (_) {}
+      } catch (_) { }
       state.histSimAbort = null;
     }
     state.histSimSeq++;
@@ -1991,14 +1993,13 @@
             </div>
           </div>
 
-          ${
-            topMeas
-              ? `<div class="card next-check-card" style="padding:14px 16px;">
+          ${topMeas
+        ? `<div class="card next-check-card" style="padding:14px 16px;">
                   <div style="font-weight:800;color:var(--forest);margin-bottom:4px;">🧭 ${esc(tr("next_check_title"))}: ${esc(nextTitle)}</div>
                   <p class="muted">${esc(nextPlain)}</p>
                 </div>`
-              : ""
-          }
+        : ""
+      }
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <button type="button" class="btn btn-soft" id="btn-home-speak" style="flex:1 1 160px;">🔊 ${esc(tr("voice_listen"))}</button>
@@ -2011,54 +2012,48 @@
             </select>
             <button type="button" class="btn btn-outline" id="btn-home-voice-preview" style="flex:0 1 auto;min-height:40px;padding:6px 12px;font-size:0.84rem;">🎧 ${esc(tr("voice_preview"))}</button>
           </div>
-          ${
-            state.ttsStatus && state.ttsStatus.ready && !isSyntheticVoiceSource()
-              ? `<label class="muted" style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-top:6px;cursor:pointer;">
+          ${state.ttsStatus && state.ttsStatus.ready && !isSyntheticVoiceSource()
+        ? `<label class="muted" style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-top:6px;cursor:pointer;">
                    <input type="checkbox" id="chk-home-tts-consent" ${state.ttsExternalConsent ? "checked" : ""} />
                    <span>${esc(tr("voice_private_consent_label"))}</span>
                  </label>`
-              : ""
-          }
+        : ""
+      }
           <p class="voice-status-note" id="home-voice-status" hidden role="status" aria-live="polite"></p>
 
           <details class="og-details">
             <summary>💧 ${esc(tr("why_diff_title"))}</summary>
             <ul class="bullet-list">
-              <li>${
-                state.lang === "ar"
-                  ? `<strong>احتياج المحصول (${fmtNum(cropL)} لتر/يوم):</strong> المياه اللازمة للنخيل لتعويض الحرارة والبخر فقط.`
-                  : `<strong>Crop water need (${fmtNum(cropL)} L/day):</strong> water palms need for heat and transpiration alone (without extra salt rinsing).`
-              }</li>
-              <li>${
-                state.lang === "ar"
-                  ? `<strong>الري الحالي / المرجعي (${fmtNum(baseL)} لتر/يوم):</strong> الكمية اليومية المطبقة حالياً في المزرعة.`
-                  : `<strong>Current irrigation / baseline (${fmtNum(baseL)} L/day):</strong> the daily volume currently applied to the farm.`
-              }</li>
-              <li>${
-                bestAlt
-                  ? state.lang === "ar"
-                    ? `<strong>البديل الآمن للملوحة (${fmtNum(bestAlt.daily_liters)} لتر/يوم):</strong> يشمل مياه غسل إضافية لدفع الأملاح أسفل الجذور.`
-                    : `<strong>Salt-safe alternative (${fmtNum(bestAlt.daily_liters)} L/day):</strong> adds extra leaching water to rinse salts below the root zone.`
-                  : state.lang === "ar"
-                  ? `<strong>البديل الآمن للملوحة:</strong> لا يوجد خيار مؤكد ضمن الملوحة أو البيانات الحالية.`
-                  : `<strong>Salt-safe alternative:</strong> none confirmed under current salinity or evidence limits.`
-              }</li>
+              <li>${state.lang === "ar"
+        ? `<strong>احتياج المحصول (${fmtNum(cropL)} لتر/يوم):</strong> المياه اللازمة للنخيل لتعويض الحرارة والبخر فقط.`
+        : `<strong>Crop water need (${fmtNum(cropL)} L/day):</strong> water palms need for heat and transpiration alone (without extra salt rinsing).`
+      }</li>
+              <li>${state.lang === "ar"
+        ? `<strong>الري الحالي / المرجعي (${fmtNum(baseL)} لتر/يوم):</strong> الكمية اليومية المطبقة حالياً في المزرعة.`
+        : `<strong>Current irrigation / baseline (${fmtNum(baseL)} L/day):</strong> the daily volume currently applied to the farm.`
+      }</li>
+              <li>${bestAlt
+        ? state.lang === "ar"
+          ? `<strong>البديل الآمن للملوحة (${fmtNum(bestAlt.daily_liters)} لتر/يوم):</strong> يشمل مياه غسل إضافية لدفع الأملاح أسفل الجذور.`
+          : `<strong>Salt-safe alternative (${fmtNum(bestAlt.daily_liters)} L/day):</strong> adds extra leaching water to rinse salts below the root zone.`
+        : state.lang === "ar"
+          ? `<strong>البديل الآمن للملوحة:</strong> لا يوجد خيار مؤكد ضمن الملوحة أو البيانات الحالية.`
+          : `<strong>Salt-safe alternative:</strong> none confirmed under current salinity or evidence limits.`
+      }</li>
             </ul>
           </details>
 
           <details class="og-details">
             <summary>🔎 ${esc(tr("why_review_low_title"))}</summary>
             <ul class="bullet-list">
-              <li>${
-                state.lang === "ar"
-                  ? "تقليل الري يقلل مياه غسل الأملاح وقد يرفع ملوحة الجذور تدريجياً."
-                  : "Reducing irrigation lowers salt flushing and can gradually raise root-zone salinity."
-              }</li>
-              <li>${
-                state.lang === "ar"
-                  ? "النموذج لا يقيس مباشرة فحص التربة المخبري (ECe) أو الصرف تحت السطحي."
-                  : "The steady-state model cannot directly measure laboratory soil salinity (ECe) or subsurface drainage."
-              }</li>
+              <li>${state.lang === "ar"
+        ? "تقليل الري يقلل مياه غسل الأملاح وقد يرفع ملوحة الجذور تدريجياً."
+        : "Reducing irrigation lowers salt flushing and can gradually raise root-zone salinity."
+      }</li>
+              <li>${state.lang === "ar"
+        ? "النموذج لا يقيس مباشرة فحص التربة المخبري (ECe) أو الصرف تحت السطحي."
+        : "The steady-state model cannot directly measure laboratory soil salinity (ECe) or subsurface drainage."
+      }</li>
             </ul>
           </details>
 
@@ -2315,25 +2310,23 @@
             <button type="button" class="btn btn-primary" id="btn-fetch-om">🌐 ${esc(tr("weather_fetch_btn"))}</button>
             <button type="button" class="btn btn-soft" id="btn-fetch-hg">🌡️ ${esc(tr("weather_harg_btn"))}</button>
           </div>
-          <p class="muted" id="weather-note" style="margin-top:10px;">${
-            state.weatherMeta
-              ? `${esc(state.weatherMeta.attribution || state.weatherMeta.provenance)} · ET₀ = ${fmtNum(c.et0_mm_per_day, 2)} mm/day`
-              : isAr
-              ? "مطر نموذج الطقس لا يُطرح تلقائياً كأمطار فعالة."
-              : "Open-Meteo model precipitation is never automatically subtracted as effective rainfall."
-          }</p>
-          ${
-            wDays.length
-              ? `<div class="table-wrap" style="margin-top:10px;"><table class="og-table">
+          <p class="muted" id="weather-note" style="margin-top:10px;">${state.weatherMeta
+        ? `${esc(state.weatherMeta.attribution || state.weatherMeta.provenance)} · ET₀ = ${fmtNum(c.et0_mm_per_day, 2)} mm/day`
+        : isAr
+          ? "مطر نموذج الطقس لا يُطرح تلقائياً كأمطار فعالة."
+          : "Open-Meteo model precipitation is never automatically subtracted as effective rainfall."
+      }</p>
+          ${wDays.length
+        ? `<div class="table-wrap" style="margin-top:10px;"><table class="og-table">
                   <thead><tr><th>${isAr ? "التاريخ" : "Date"}</th><th>ET₀ (mm/d)</th><th>Tmax (°C)</th><th>Tmin (°C)</th><th>${isAr ? "مطر النموذج (مم)" : "Model Rain (mm)"}</th></tr></thead>
                   <tbody>${wDays
-                    .map(
-                      (d) =>
-                        `<tr><td class="ltr-num">${esc(d.date)}</td><td class="ltr-num">${fmtNum(d.et0_fao_evapotranspiration_mm, 2)}</td><td class="ltr-num">${d.temperature_2m_max_c ?? "—"}</td><td class="ltr-num">${d.temperature_2m_min_c ?? "—"}</td><td class="ltr-num">${d.precipitation_sum_mm ?? "—"}</td></tr>`
-                    )
-                    .join("")}</tbody></table></div>`
-              : ""
-          }
+          .map(
+            (d) =>
+              `<tr><td class="ltr-num">${esc(d.date)}</td><td class="ltr-num">${fmtNum(d.et0_fao_evapotranspiration_mm, 2)}</td><td class="ltr-num">${d.temperature_2m_max_c ?? "—"}</td><td class="ltr-num">${d.temperature_2m_min_c ?? "—"}</td><td class="ltr-num">${d.precipitation_sum_mm ?? "—"}</td></tr>`
+          )
+          .join("")}</tbody></table></div>`
+        : ""
+      }
         </div>
 
         <div class="card">
@@ -2347,13 +2340,12 @@
               <button type="submit" class="btn btn-primary">+ ${esc(tr("create_farm_btn"))}</button>
             </div>
           </form>
-          ${
-            state.farms.length
-              ? `<div class="table-wrap" style="margin-top:14px;"><table class="og-table">
+          ${state.farms.length
+        ? `<div class="table-wrap" style="margin-top:14px;"><table class="og-table">
                   <thead><tr><th>${isAr ? "الاسم" : "Name"}</th><th>m²</th><th>${isAr ? "النخيل" : "Palms"}</th><th>${isAr ? "الري المرجعي" : "Baseline"}</th><th>${isAr ? "المصدر" : "Origin"}</th><th></th></tr></thead>
                   <tbody>${state.farms
-                    .map(
-                      (f) => `<tr>
+          .map(
+            (f) => `<tr>
                         <td><strong>${esc(f.name)}</strong></td>
                         <td class="ltr-num">${fmtNum(f.area_m2)}</td>
                         <td class="ltr-num">${fmtNum(f.tree_count || 50)}</td>
@@ -2361,17 +2353,16 @@
                         <td>${esc(f.origin)}</td>
                         <td>
                           <button type="button" class="btn btn-soft" data-load-farm="${esc(f.id)}" style="min-height:38px;padding:4px 10px;font-size:0.8rem;">${isAr ? "تحميل" : "Load"}</button>
-                          ${
-                            f.id !== "demo-al-dhafra"
-                              ? `<button type="button" class="btn btn-danger" data-del-farm="${esc(f.id)}" style="min-height:38px;padding:4px 10px;font-size:0.8rem;">✕</button>`
-                              : ""
-                          }
+                          ${f.id !== "demo-al-dhafra"
+                ? `<button type="button" class="btn btn-danger" data-del-farm="${esc(f.id)}" style="min-height:38px;padding:4px 10px;font-size:0.8rem;">✕</button>`
+                : ""
+              }
                         </td>
                       </tr>`
-                    )
-                    .join("")}</tbody></table></div>`
-              : ""
-          }
+          )
+          .join("")}</tbody></table></div>`
+        : ""
+      }
         </div>
       </div>
     `;
@@ -2559,16 +2550,14 @@
 
           <details class="og-details" style="margin-top:12px;" ${state.simPlaybackOverride ? "open" : ""}>
             <summary>🗓️ ${esc(tr("sim_playback_title"))}</summary>
-            ${
-              playDays.length
-                ? `<p class="muted">${esc(
-                    hist
-                      ? tr("sim_playback_hist", { range: hist.date_range, attr: hist.attribution })
-                      : tr("sim_playback_live", { n: playDays.length })
-                  )}</p>
-                  ${
-                    state.simPlaybackOverride
-                      ? `<div class="caution-banner" style="margin-top:8px;padding:10px 12px;font-size:0.84rem;">
+            ${playDays.length
+        ? `<p class="muted">${esc(
+          hist
+            ? tr("sim_playback_hist", { range: hist.date_range, attr: hist.attribution })
+            : tr("sim_playback_live", { n: playDays.length })
+        )}</p>
+                  ${state.simPlaybackOverride
+          ? `<div class="caution-banner" style="margin-top:8px;padding:10px 12px;font-size:0.84rem;">
                            <span aria-hidden="true">📅</span>
                            <div style="flex:1;">
                              <strong>${isAr ? "وضع إعادة تشغيل الطقس التاريخي مفعّل" : "Historical Weather Reanalysis Playback Active"}:</strong>
@@ -2577,21 +2566,21 @@
                            </div>
                            <button type="button" class="btn btn-outline" id="btn-exit-playback" style="min-height:38px;padding:4px 10px;font-size:0.8rem;">${isAr ? "إنهاء العرض" : "Exit playback"}</button>
                          </div>`
-                      : ""
-                  }
+          : ""
+        }
                   <div class="field" style="margin-top:8px;">
                     <label for="sim-day-slider">${esc(playDays[Math.min(state.simPlaybackIdx, playDays.length - 1)].date)} · ET₀ = ${playDays[Math.min(state.simPlaybackIdx, playDays.length - 1)].et0_fao_evapotranspiration_mm} mm/d</label>
                     <input id="sim-day-slider" type="range" min="0" max="${playDays.length - 1}" step="1" value="${Math.min(state.simPlaybackIdx, playDays.length - 1)}" />
                   </div>`
-                : `<p class="muted">${esc(tr("sim_playback_none"))}</p>`
-            }
+        : `<p class="muted">${esc(tr("sim_playback_none"))}</p>`
+      }
           </details>
         </div>
 
         <div class="dual-sim-grid">
           ${panels
-            .map(
-              (p, i) => `
+        .map(
+          (p, i) => `
             <article class="sim-canvas-card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                 <strong>${esc(p.title)}</strong>
@@ -2606,8 +2595,8 @@
                 <span class="chip">🎲 MC: <span class="ltr-num">${p.mc_satisfaction_pct != null ? fmtNum(p.mc_satisfaction_pct, 0) + "%" : "—"}</span></span>
               </div>
             </article>`
-            )
-            .join("")}
+        )
+        .join("")}
         </div>
 
         <div class="card">
@@ -2627,8 +2616,8 @@
               </thead>
               <tbody>
                 ${panels
-                  .map(
-                    (p) => `<tr>
+        .map(
+          (p) => `<tr>
                       <td><strong>${esc(p.title)}</strong></td>
                       <td class="ltr-num">${fmtNum(p.daily_liters, 1)}</td>
                       <td class="ltr-num">${fmtNum(p.per_palm_liters, 1)}</td>
@@ -2637,8 +2626,8 @@
                       <td class="ltr-num">${p.mc_satisfaction_pct != null ? fmtNum(p.mc_satisfaction_pct, 1) + "%" : "—"}</td>
                       <td>${p.expert_review_required ? "⚠️" : "✓"}</td>
                     </tr>`
-                  )
-                  .join("")}
+        )
+        .join("")}
               </tbody>
             </table>
           </div>
@@ -2817,8 +2806,8 @@
       state.weatherMeta && (state.weatherMeta.provenance === "open_meteo_api" || state.weatherMeta.provenance === "open_meteo_cache")
         ? "weather_model"
         : isDemo
-        ? "synthetic_demonstration"
-        : "measured";
+          ? "synthetic_demonstration"
+          : "measured";
     const baseOrigin = isDemo ? "synthetic_demonstration" : "measured";
 
     if (!silent) state.vfsBusy = true;
@@ -2897,8 +2886,8 @@
       sensors.soil_moisture === "fault" || sensors.bulk_soil_ec === "fault"
         ? "#b91c1c"
         : sensors.bulk_soil_ec === "warning"
-        ? "#b45309"
-        : "#15803d";
+          ? "#b45309"
+          : "#15803d";
 
     const tSolar = isAr ? "لوح شمسي + بطارية LiFePO4" : "Solar Panel + LiFePO4 Battery";
     const tEsp = isAr ? "وحدة ESP32-S3 (صندوق IP65)" : "ESP32-S3 Enclosure (IP65)";
@@ -2910,10 +2899,10 @@
 
     return `
       <svg class="vfs-diagram-svg" viewBox="0 0 760 310" role="img" aria-label="${esc(
-        isAr
-          ? "مخطط مفهومي للمحطة الحقلية الافتراضية ESP32 مع اللوح الشمسي ومجسات التربة وحساسات أنبوب الري"
-          : "Virtual Field Station hardware concept diagram showing solar panel, ESP32 enclosure, soil probes, and irrigation-pipe sensors"
-      )}">
+      isAr
+        ? "مخطط مفهومي للمحطة الحقلية الافتراضية ESP32 مع اللوح الشمسي ومجسات التربة وحساسات أنبوب الري"
+        : "Virtual Field Station hardware concept diagram showing solar panel, ESP32 enclosure, soil probes, and irrigation-pipe sensors"
+    )}">
         <rect x="0" y="0" width="760" height="310" fill="#fbfdfb"/>
         <!-- Sky & Soil Layers -->
         <rect x="0" y="198" width="760" height="112" fill="#efe6d5"/>
@@ -3043,8 +3032,8 @@
           ${buildPolyline((f) => f.soil_moisture_pct, 60, "#15803d")}
           ${buildPolyline((f) => f.water_flow_l_min, 60, "#144d75")}
           <text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="#475569">${esc(
-            isAr ? `الخطوات المحاكاة (${pts.length} قراءة)` : `Simulated Telemetry Steps (${pts.length} frames)`
-          )}</text>
+      isAr ? `الخطوات المحاكاة (${pts.length} قراءة)` : `Simulated Telemetry Steps (${pts.length} frames)`
+    )}</text>
         </svg>
       </div>`;
 
@@ -3066,8 +3055,8 @@
           ${buildPolyline((f) => f.irrigation_water_ec25_ds_m, 12, "#b45309")}
           ${buildPolyline((f) => f.bulk_soil_ec25_ds_m, 12, "#6d28d9")}
           <text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="#475569">${esc(
-            isAr ? "ECw يُرسل للمحرك · EC الظاهري للمراقبة فقط" : "ECw feeds pipeline · Bulk EC is uncalibrated"
-          )}</text>
+      isAr ? "ECw يُرسل للمحرك · EC الظاهري للمراقبة فقط" : "ECw feeds pipeline · Bulk EC is uncalibrated"
+    )}</text>
         </svg>
       </div>`;
 
@@ -3131,33 +3120,33 @@
             </h3>
             <p class="muted" style="margin:4px 0 0;">
               ${esc(
-                isAr
-                  ? "نموذج محاكاة حتمي يوضح تكامل الحساسات المستقبلية مع محرك FastAPI العلمي المعتمد دون بناء جهاز فعلي أو تفعيل أي صمامات أو مضخات."
-                  : "Deterministic hardware simulation prototype demonstrating future sensor integration with the validated FastAPI engine — not a physically constructed device and no pump/valve actuation."
-              )}
+      isAr
+        ? "نموذج محاكاة حتمي يوضح تكامل الحساسات المستقبلية مع محرك FastAPI العلمي المعتمد دون بناء جهاز فعلي أو تفعيل أي صمامات أو مضخات."
+        : "Deterministic hardware simulation prototype demonstrating future sensor integration with the validated FastAPI engine — not a physically constructed device and no pump/valve actuation."
+    )}
             </p>
           </div>
           <div class="vfs-badge-row">
             <span class="pill pill-telemetry" id="vfs-sim-badge">● SIMULATED TELEMETRY</span>
             <span class="pill ${isBlocked ? "pill-high" : "pill-low"}" id="vfs-conn-badge">${esc(
-              connLabels[f.connection_status] || f.connection_status
-            )}</span>
+      connLabels[f.connection_status] || f.connection_status
+    )}</span>
           </div>
         </div>
 
         <div class="vfs-controls-bar" role="region" aria-label="${esc(isAr ? "تحكم المحطة الحقلية الافتراضية" : "Virtual Field Station controls")}">
           <div class="vfs-scenario-group" role="group" aria-label="${esc(isAr ? "سيناريوهات الحساسات" : "Telemetry scenarios")}">
             ${scenarios
-              .map(
-                (s) => `
+        .map(
+          (s) => `
               <button type="button"
                 class="vfs-scenario-btn ${vfs.scenario === s.id ? "active" : ""}"
                 data-vfs-scenario="${s.id}"
                 aria-pressed="${vfs.scenario === s.id ? "true" : "false"}">
                 ${esc(isAr ? s.ar : s.en)}
               </button>`
-              )
-              .join("")}
+        )
+        .join("")}
           </div>
           <div class="vfs-playback-group" role="group" aria-label="${esc(isAr ? "التشغيل والإيقاف وإعادة الضبط" : "Start, pause, step, and reset controls")}">
             <button type="button" class="btn btn-primary" id="btn-vfs-start" style="min-height:42px;" ${vfs.running ? "disabled" : ""}>
@@ -3197,34 +3186,29 @@
             </div>
             <div class="${metricCardClass("bulk_soil_ec")}">
               <div class="vfs-metric-label"><span>🧂 ${isAr ? "EC الظاهري للتربة" : "Bulk Soil EC (25°C)"}</span><span>bulk_sensor</span></div>
-              <div class="vfs-metric-val ltr-num" id="vfs-val-bulk-ec">${
-                f.bulk_soil_ec25_ds_m != null ? `${fmtNum(f.bulk_soil_ec25_ds_m, 2)} dS/m` : isAr ? "قراءة غير صالحة" : "INVALID"
-              }</div>
+              <div class="vfs-metric-val ltr-num" id="vfs-val-bulk-ec">${f.bulk_soil_ec25_ds_m != null ? `${fmtNum(f.bulk_soil_ec25_ds_m, 2)} dS/m` : isAr ? "قراءة غير صالحة" : "INVALID"
+      }</div>
               <div class="vfs-metric-sub" style="color:var(--red-ink);font-weight:700;">
                 ${isAr ? "ليس ECe مخبرياً · يتطلب معايرة ميدانية" : "NOT Lab ECe · Calibration required"}
               </div>
             </div>
             <div class="${metricCardClass("irrigation_water_ec")}">
               <div class="vfs-metric-label"><span>💧 ${isAr ? "ملوحة مياه الري ECw" : "Irrigation Water ECw"}</span><span>ecw</span></div>
-              <div class="vfs-metric-val ltr-num" id="vfs-val-water-ec">${
-                f.irrigation_water_ec25_ds_m != null ? `${fmtNum(f.irrigation_water_ec25_ds_m, 2)} dS/m` : isAr ? "قراءة غير صالحة" : "INVALID"
-              }</div>
-              <div class="vfs-metric-sub ltr-num">${
-                f.irrigation_water_ec_us_cm != null ? `${fmtNum(f.irrigation_water_ec_us_cm, 0)} µS/cm (EC25)` : "—"
-              }</div>
+              <div class="vfs-metric-val ltr-num" id="vfs-val-water-ec">${f.irrigation_water_ec25_ds_m != null ? `${fmtNum(f.irrigation_water_ec25_ds_m, 2)} dS/m` : isAr ? "قراءة غير صالحة" : "INVALID"
+      }</div>
+              <div class="vfs-metric-sub ltr-num">${f.irrigation_water_ec_us_cm != null ? `${fmtNum(f.irrigation_water_ec_us_cm, 0)} µS/cm (EC25)` : "—"
+      }</div>
             </div>
             <div class="${metricCardClass("water_flow")}">
               <div class="vfs-metric-label"><span>🚰 ${isAr ? "تدفق المياه" : "Water Flow Rate"}</span><span>SIM</span></div>
-              <div class="vfs-metric-val ltr-num" id="vfs-val-flow">${
-                f.water_flow_l_min != null ? `${fmtNum(f.water_flow_l_min, 1)} L/min` : "INVALID"
-              }</div>
+              <div class="vfs-metric-val ltr-num" id="vfs-val-flow">${f.water_flow_l_min != null ? `${fmtNum(f.water_flow_l_min, 1)} L/min` : "INVALID"
+      }</div>
               <div class="vfs-metric-sub ltr-num">${f.water_flow_m3_hr != null ? `${fmtNum(f.water_flow_m3_hr, 2)} m³/hr` : "—"}</div>
             </div>
             <div class="${metricCardClass("water_flow")}">
               <div class="vfs-metric-label"><span>🪣 ${isAr ? "حجم الري اليومي" : "Delivered Volume"}</span><span>SIM</span></div>
-              <div class="vfs-metric-val ltr-num" id="vfs-val-volume">${
-                f.delivered_irrigation_volume_l != null ? `${fmtNum(f.delivered_irrigation_volume_l, 0)} L/day` : "INVALID"
-              }</div>
+              <div class="vfs-metric-val ltr-num" id="vfs-val-volume">${f.delivered_irrigation_volume_l != null ? `${fmtNum(f.delivered_irrigation_volume_l, 0)} L/day` : "INVALID"
+      }</div>
               <div class="vfs-metric-sub ltr-num">${isAr ? `تشغيل ${f.daily_irrigation_runtime_hours} س/يوم` : `${f.daily_irrigation_runtime_hours} h/day drip runtime`}</div>
             </div>
           </div>
@@ -3237,11 +3221,11 @@
           <span class="ltr-num">📶 ${esc(String(health.rssi_dbm ?? "—"))} dBm</span>
           <span class="ltr-num">⏱ ${isAr ? `عمر القراءة ${f.age_seconds ?? 0} ث` : `Age ${f.age_seconds ?? 0}s`}</span>
           ${Object.entries(sensors)
-            .map(
-              ([k, st]) =>
-                `<span class="vfs-probe-pill vfs-probe-${esc(st)}">${esc(probeNames[k] || k)}: ${esc(String(st).toUpperCase())}</span>`
-            )
-            .join("")}
+        .map(
+          ([k, st]) =>
+            `<span class="vfs-probe-pill vfs-probe-${esc(st)}">${esc(probeNames[k] || k)}: ${esc(String(st).toUpperCase())}</span>`
+        )
+        .join("")}
         </div>
 
         ${buildVfsTrendChartsHtml(vfs.history, isAr)}
@@ -3250,54 +3234,50 @@
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
             <div>
               <strong>
-                ${
-                  isBlocked
-                    ? isAr
-                      ? "🛡️ تم حجب القراءة غير الصالحة عن محرك التحليل العلمي"
-                      : "🛡️ Invalid / Stale Telemetry Safely Blocked from Analysis Pipeline"
-                    : isSynced
-                    ? isAr
-                      ? "✅ القراءات المحاكاة الصالحة متصلة بمحرك التحليل العلمي (SIMULATED TELEMETRY)"
-                      : "✅ Valid Simulated Telemetry Connected to FastAPI Analysis Pipeline (SIMULATED TELEMETRY)"
-                    : isAr
-                    ? "🔗 ربط القراءات المحاكاة الصالحة بمحرك التحليل العلمي الحالي"
-                    : "🔗 Connect Valid Simulated Telemetry to Existing FastAPI Analysis Pipeline"
-                }
+                ${isBlocked
+        ? isAr
+          ? "🛡️ تم حجب القراءة غير الصالحة عن محرك التحليل العلمي"
+          : "🛡️ Invalid / Stale Telemetry Safely Blocked from Analysis Pipeline"
+        : isSynced
+          ? isAr
+            ? "✅ القراءات المحاكاة الصالحة متصلة بمحرك التحليل العلمي (SIMULATED TELEMETRY)"
+            : "✅ Valid Simulated Telemetry Connected to FastAPI Analysis Pipeline (SIMULATED TELEMETRY)"
+          : isAr
+            ? "🔗 ربط القراءات المحاكاة الصالحة بمحرك التحليل العلمي الحالي"
+            : "🔗 Connect Valid Simulated Telemetry to Existing FastAPI Analysis Pipeline"
+      }
               </strong>
               <p class="muted" style="margin:4px 0 0;font-size:0.83rem;">
                 ${esc(
-                  isBlocked
-                    ? (val.issues || []).join(" ")
-                    : isAr
-                    ? "يتم تمرير ملوحة مياه الري (ECw) وحجم الري اليومي فقط بوسم SIMULATED TELEMETRY. لا تُستخدم الموصلية الظاهرية للتربة كـ ECe مخبري أبداً، وتبقى كافة ضوابط مراجعة المختص وعدم اليقين فعّالة."
-                    : "Forwards ONLY valid irrigation-water ECw (EC25) and delivered volume (L/day) tagged as SIMULATED TELEMETRY. Bulk soil EC is NEVER treated as laboratory ECe, and all specialist-review & uncertainty guardrails remain intact."
-                )}
+        isBlocked
+          ? (val.issues || []).join(" ")
+          : isAr
+            ? "يتم تمرير ملوحة مياه الري (ECw) وحجم الري اليومي فقط بوسم SIMULATED TELEMETRY. لا تُستخدم الموصلية الظاهرية للتربة كـ ECe مخبري أبداً، وتبقى كافة ضوابط مراجعة المختص وعدم اليقين فعّالة."
+            : "Forwards ONLY valid irrigation-water ECw (EC25) and delivered volume (L/day) tagged as SIMULATED TELEMETRY. Bulk soil EC is NEVER treated as laboratory ECe, and all specialist-review & uncertainty guardrails remain intact."
+      )}
               </p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-primary" id="btn-vfs-analyze" style="min-height:42px;" ${state.vfsBusy ? "disabled" : ""}>
                 ${isAr ? "تحليل البيانات المحاكاة عبر المحرك" : "Analyze Simulated Telemetry"}
               </button>
-              ${
-                isSynced
-                  ? `<button type="button" class="btn btn-outline" id="btn-vfs-disconnect" style="min-height:42px;">${
-                      isAr ? "فصل المحاكاة" : "Exit Simulated Telemetry"
-                    }</button>`
-                  : ""
-              }
+              ${isSynced
+        ? `<button type="button" class="btn btn-outline" id="btn-vfs-disconnect" style="min-height:42px;">${isAr ? "فصل المحاكاة" : "Exit Simulated Telemetry"
+        }</button>`
+        : ""
+      }
             </div>
           </div>
-          ${
-            pipeRes && pipeRes.pipeline_status === "analyzed_simulated_telemetry" && pipeRes.analysis
-              ? `<div class="chip-row" style="margin-top:4px;">
+          ${pipeRes && pipeRes.pipeline_status === "analyzed_simulated_telemetry" && pipeRes.analysis
+        ? `<div class="chip-row" style="margin-top:4px;">
                    <span class="chip">🏷️ SIMULATED TELEMETRY</span>
                    <span class="chip">💧 ECw → Engine: <span class="ltr-num">${fmtNum(pipeRes.mapped_inputs?.salinity_value_ds_m, 2)} dS/m</span></span>
                    <span class="chip">🪣 Applied → Engine: <span class="ltr-num">${fmtNum(pipeRes.mapped_inputs?.reported_irrigation_l_per_day, 0)} L/day</span></span>
                    <span class="chip">🧪 Bulk EC as Lab ECe: <strong>No (Blocked)</strong></span>
                    <span class="chip">⚖️ Status: <strong>${esc(pipeRes.analysis.v04_optimization?.recommendation_status || "—")}</strong></span>
                  </div>`
-              : ""
-          }
+        : ""
+      }
           ${state.vfsError ? `<p style="color:var(--red-ink);margin:0;font-size:0.82rem;">${esc(state.vfsError)}</p>` : ""}
         </div>
       </section>`;
@@ -3378,23 +3358,23 @@
           </thead>
           <tbody>
             ${rows
-              .map(({ name, p }) => {
-                if (!p) return "";
-                const infeas = p.infeasible_days > 0;
-                const volStr = infeas
-                  ? (isAr ? `محجوب (${p.infeasible_days} يوم غير ممكن)` : `Withheld (${p.infeasible_days}d infeasible)`)
-                  : p.annual_volume_m3 != null
-                  ? fmtNum(p.annual_volume_m3, 1)
-                  : "—";
-                const diffStr = infeas
-                  ? (isAr ? "غير محسوب" : "Withheld")
-                  : p.water_difference_vs_baseline_pct != null
-                  ? `${p.water_difference_vs_baseline_pct > 0 ? "-" : "+"}${fmtNum(Math.abs(p.water_difference_vs_baseline_pct), 2)}%`
-                  : "—";
-                const satStr = p.mean_assumed_satisfaction_fraction != null
-                  ? `${fmtNum(p.mean_assumed_satisfaction_fraction * 100, 1)}%`
-                  : "—";
-                return `<tr>
+        .map(({ name, p }) => {
+          if (!p) return "";
+          const infeas = p.infeasible_days > 0;
+          const volStr = infeas
+            ? (isAr ? `محجوب (${p.infeasible_days} يوم غير ممكن)` : `Withheld (${p.infeasible_days}d infeasible)`)
+            : p.annual_volume_m3 != null
+              ? fmtNum(p.annual_volume_m3, 1)
+              : "—";
+          const diffStr = infeas
+            ? (isAr ? "غير محسوب" : "Withheld")
+            : p.water_difference_vs_baseline_pct != null
+              ? `${p.water_difference_vs_baseline_pct > 0 ? "-" : "+"}${fmtNum(Math.abs(p.water_difference_vs_baseline_pct), 2)}%`
+              : "—";
+          const satStr = p.mean_assumed_satisfaction_fraction != null
+            ? `${fmtNum(p.mean_assumed_satisfaction_fraction * 100, 1)}%`
+            : "—";
+          return `<tr>
                   <td><strong>${esc(name)}</strong></td>
                   <td class="ltr-num">${esc(volStr)}</td>
                   <td class="ltr-num">${p.per_palm_annual_m3 != null ? fmtNum(p.per_palm_annual_m3, 2) : "—"}</td>
@@ -3403,8 +3383,8 @@
                   <td class="ltr-num">${fmtNum(p.nominal_salinity_exceedance_days ?? p.salinity_exceedance_days)}</td>
                   <td class="ltr-num">${esc(satStr)}</td>
                 </tr>`;
-              })
-              .join("")}
+        })
+        .join("")}
           </tbody>
         </table>
       </div>
@@ -3422,20 +3402,20 @@
           </thead>
           <tbody>
             ${["winter", "spring", "summer", "autumn"]
-              .map((sk) => {
-                const sw = ws.seasonal?.[sk] || {};
-                const s0s = pols.fixed_baseline?.seasonal?.[sk] || {};
-                const s1s = pols.crop_only?.seasonal?.[sk] || {};
-                const rs = pols.uncertainty_aware?.seasonal?.[sk] || {};
-                return `<tr>
+        .map((sk) => {
+          const sw = ws.seasonal?.[sk] || {};
+          const s0s = pols.fixed_baseline?.seasonal?.[sk] || {};
+          const s1s = pols.crop_only?.seasonal?.[sk] || {};
+          const rs = pols.uncertainty_aware?.seasonal?.[sk] || {};
+          return `<tr>
                   <td><strong>${esc(seasonNames[sk])}</strong></td>
                   <td class="ltr-num">${sw.mean_et0_mm != null ? fmtNum(sw.mean_et0_mm, 2) : "—"}</td>
                   <td class="ltr-num">${s0s.volume_m3 != null ? fmtNum(s0s.volume_m3, 1) : "—"}</td>
                   <td class="ltr-num">${s1s.volume_m3 != null ? fmtNum(s1s.volume_m3, 1) : "—"}</td>
                   <td class="ltr-num">${rs.volume_m3 != null ? fmtNum(rs.volume_m3, 1) : (isAr ? "محجوب" : "Withheld")}</td>
                 </tr>`;
-              })
-              .join("")}
+        })
+        .join("")}
           </tbody>
         </table>
       </div>
@@ -3453,7 +3433,7 @@
     if (state.histSimAbort) {
       try {
         state.histSimAbort.abort();
-      } catch (_) {}
+      } catch (_) { }
     }
     const hReqId = ++state.histSimSeq;
     const hAbort = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -3665,17 +3645,17 @@
     const cp = state.copilotStatus || { api_key_configured: false, provider: "gemini", model: "gemini-2.5-flash" };
     const quickQs = isAr
       ? [
-          "كم يحتاج النخيل من المياه اليوم؟",
-          "هل مستوى الملوحة آمن للنخيل حالياً؟",
-          "هل يمكنني تقليل كمية المياه بأمان في هذه المزرعة؟",
-          "ما أهم فحص ميداني يجب أن أبدأ به؟",
-        ]
+        "كم يحتاج النخيل من المياه اليوم؟",
+        "هل مستوى الملوحة آمن للنخيل حالياً؟",
+        "هل يمكنني تقليل كمية المياه بأمان في هذه المزرعة؟",
+        "ما أهم فحص ميداني يجب أن أبدأ به؟",
+      ]
       : [
-          "How much water do my date palms need today?",
-          "Is the salt level safe for my palms right now?",
-          "Can I safely use less water on this farm?",
-          "What is the most helpful measurement to check next?",
-        ];
+        "How much water do my date palms need today?",
+        "Is the salt level safe for my palms right now?",
+        "Can I safely use less water on this farm?",
+        "What is the most helpful measurement to check next?",
+      ];
 
     const formatProviderBadge = (m) => {
       if (m.role !== "assistant") return "";
@@ -3686,12 +3666,12 @@
           ? "المساعد الذكي متصل"
           : "AI Online"
         : isNetOffline
-        ? isAr
-          ? "لا يوجد اتصال بالإنترنت"
-          : "No Internet Connection"
-        : isAr
-        ? "الإرشاد غير المتصل"
-        : "Offline Guidance";
+          ? isAr
+            ? "لا يوجد اتصال بالإنترنت"
+            : "No Internet Connection"
+          : isAr
+            ? "الإرشاد غير المتصل"
+            : "Offline Guidance";
       const badgeClass = isLive ? "is-live" : isNetOffline ? "is-offline-net" : "is-fallback";
       const statusSub = !isLive && !isNetOffline
         ? isAr
@@ -3710,31 +3690,31 @@
       const isNetOffline = m.fallback_category === "network_offline" || Boolean(m.network_offline);
       const catLabels = isAr
         ? {
-            quota_exceeded: "تجاوز حصة مزود الذكاء الاصطناعي",
-            timeout: "انتهت مهلة استجابة المزود",
-            authentication_error: "مفتاح أو مصادقة المزود غير متاحة",
-            provider_error: "خطأ مؤقت من مزود الذكاء الاصطناعي",
-            guardrail_rejection: "تحويل احتياطي لحماية الضوابط",
-            offline_only_requested: "تم طلب الوضع الحتمي غير المتصل",
-            network_offline: "الجهاز غير متصل بالإنترنت",
-            client_error: "تعذر الوصول إلى الخادم",
-          }
+          quota_exceeded: "تجاوز حصة مزود الذكاء الاصطناعي",
+          timeout: "انتهت مهلة استجابة المزود",
+          authentication_error: "مفتاح أو مصادقة المزود غير متاحة",
+          provider_error: "خطأ مؤقت من مزود الذكاء الاصطناعي",
+          guardrail_rejection: "تحويل احتياطي لحماية الضوابط",
+          offline_only_requested: "تم طلب الوضع الحتمي غير المتصل",
+          network_offline: "الجهاز غير متصل بالإنترنت",
+          client_error: "تعذر الوصول إلى الخادم",
+        }
         : {
-            quota_exceeded: "AI provider quota exceeded",
-            timeout: "AI provider request timed out",
-            authentication_error: "AI credentials unavailable",
-            provider_error: "Temporary AI provider error",
-            guardrail_rejection: "Guardrail fallback triggered",
-            offline_only_requested: "Deterministic offline mode requested",
-            network_offline: "Device has no internet connection",
-            client_error: "Backend connection error",
-          };
+          quota_exceeded: "AI provider quota exceeded",
+          timeout: "AI provider request timed out",
+          authentication_error: "AI credentials unavailable",
+          provider_error: "Temporary AI provider error",
+          guardrail_rejection: "Guardrail fallback triggered",
+          offline_only_requested: "Deterministic offline mode requested",
+          network_offline: "Device has no internet connection",
+          client_error: "Backend connection error",
+        };
       const rows = [];
       const providerVal = isLive
         ? `${m.provider || "gemini"}${m.model ? ` (${m.model})` : ""}`
         : isAr
-        ? `المحرك الحتمي الاحتياطي${m.provider ? ` (المزود المهيّأ: ${m.provider})` : ""}`
-        : `Deterministic fallback${m.provider ? ` (configured: ${m.provider})` : ""}`;
+          ? `المحرك الحتمي الاحتياطي${m.provider ? ` (المزود المهيّأ: ${m.provider})` : ""}`
+          : `Deterministic fallback${m.provider ? ` (configured: ${m.provider})` : ""}`;
       rows.push(`<div><strong>${isAr ? "المزود" : "Provider"}:</strong> <span class="ltr-num">${esc(providerVal)}</span></div>`);
       rows.push(
         `<div><strong>${isAr ? "الاتصال" : "Connectivity"}:</strong> ${esc(
@@ -3743,12 +3723,12 @@
               ? "الجهاز غير متصل بالإنترنت"
               : "Internet disconnected"
             : isLive
-            ? isAr
-              ? "متصل بالإنترنت وخدمة الذكاء الاصطناعي متاحة"
-              : "Internet connected · AI service available"
-            : isAr
-            ? "متصل بالإنترنت · خدمة الذكاء الاصطناعي غير متاحة حالياً"
-            : "Internet connected · AI service unavailable"
+              ? isAr
+                ? "متصل بالإنترنت وخدمة الذكاء الاصطناعي متاحة"
+                : "Internet connected · AI service available"
+              : isAr
+                ? "متصل بالإنترنت · خدمة الذكاء الاصطناعي غير متاحة حالياً"
+                : "Internet connected · AI service unavailable"
         )}</div>`
       );
       if (!isLive && m.fallback_category) {
@@ -3770,30 +3750,30 @@
     const headerStatusClass = state.isOffline
       ? "is-offline-net"
       : cp.api_key_configured
-      ? "is-live"
-      : "is-fallback";
+        ? "is-live"
+        : "is-fallback";
     const headerStatusLabel = state.isOffline
       ? isAr
         ? "لا يوجد اتصال بالإنترنت"
         : "No Internet Connection"
       : cp.api_key_configured
-      ? isAr
-        ? "المساعد الذكي متصل"
-        : "AI Online"
-      : isAr
-      ? "الإرشاد غير المتصل"
-      : "Offline Guidance";
+        ? isAr
+          ? "المساعد الذكي متصل"
+          : "AI Online"
+        : isAr
+          ? "الإرشاد غير المتصل"
+          : "Offline Guidance";
     const headerStatusTitle = state.isOffline
       ? isAr
         ? "الجهاز غير متصل بالإنترنت حالياً"
         : "Your device is offline"
       : cp.api_key_configured
-      ? isAr
-        ? "خدمة الذكاء الاصطناعي متاحة مع تحويل تلقائي للإرشاد الحتمي عند الحاجة"
-        : "Live AI available with automatic deterministic fallback"
-      : isAr
-      ? "متصل بالإنترنت، لكن خدمة الذكاء الاصطناعي غير مهيّأة — يتم استخدام الإرشاد الحتمي"
-      : "Internet connected, AI service unconfigured — using deterministic guidance";
+        ? isAr
+          ? "خدمة الذكاء الاصطناعي متاحة مع تحويل تلقائي للإرشاد الحتمي عند الحاجة"
+          : "Live AI available with automatic deterministic fallback"
+        : isAr
+          ? "متصل بالإنترنت، لكن خدمة الذكاء الاصطناعي غير مهيّأة — يتم استخدام الإرشاد الحتمي"
+          : "Internet connected, AI service unconfigured — using deterministic guidance";
 
     root.innerHTML = `
       <div class="section-stack">
@@ -3819,34 +3799,32 @@
 
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-bottom:14px;">
             ${quickQs
-              .map((q) => `<button type="button" class="btn btn-soft" data-quick-q="${esc(q)}" style="justify-content:flex-start;text-align:start;font-size:0.86rem;">${esc(q)}</button>`)
-              .join("")}
+        .map((q) => `<button type="button" class="btn btn-soft" data-quick-q="${esc(q)}" style="justify-content:flex-start;text-align:start;font-size:0.86rem;">${esc(q)}</button>`)
+        .join("")}
           </div>
 
           <div class="chat-thread" id="chat-thread" aria-live="polite">
-            ${
-              state.chatMessages.length
-                ? state.chatMessages
-                    .map(
-                      (m, idx) =>
-                        `<div class="chat-bubble ${esc(m.role)}">
+            ${state.chatMessages.length
+        ? state.chatMessages
+          .map(
+            (m, idx) =>
+              `<div class="chat-bubble ${esc(m.role)}">
                           ${formatProviderBadge(m)}
                           <div class="${m.role === "assistant" ? "chat-md" : ""}">${m.role === "assistant" ? renderSafeMarkdown(m.content) : esc(m.content)}</div>
-                          ${
-                            m.role === "assistant"
-                              ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
+                          ${m.role === "assistant"
+                ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
                                    <button type="button" class="btn btn-soft" data-speak-msg="${idx}" style="min-height:36px;padding:4px 10px;font-size:0.78rem;">🔊 ${isAr ? "استمع" : "Listen"}</button>
                                    <button type="button" class="btn btn-outline" data-pause-speech="${idx}" style="min-height:36px;padding:4px 10px;font-size:0.78rem;" hidden>⏸ ${esc(tr("voice_pause"))}</button>
                                    <button type="button" class="btn btn-outline" data-stop-speech style="min-height:36px;padding:4px 10px;font-size:0.78rem;">⏹ ${isAr ? "إيقاف" : "Stop"}</button>
                                  </div>
                                  ${formatTechDetails(m)}`
-                              : ""
-                          }
+                : ""
+              }
                         </div>`
-                    )
-                    .join("")
-                : `<p class="muted">${isAr ? "ابدأ بطرح سؤال عن ري النخيل أو الملوحة أو بدائل الترشيد لمزرعتك النشطة." : "Ask a question about today's palm water demand, salt risk, or irrigation options for your active farm."}</p>`
-            }
+          )
+          .join("")
+        : `<p class="muted">${isAr ? "ابدأ بطرح سؤال عن ري النخيل أو الملوحة أو بدائل الترشيد لمزرعتك النشطة." : "Ask a question about today's palm water demand, salt risk, or irrigation options for your active farm."}</p>`
+      }
           </div>
 
           <form class="ai-input-bar" id="chat-form" style="margin-top:12px;">
@@ -3857,14 +3835,13 @@
             <button type="submit" class="btn btn-primary" style="min-height:42px;padding:6px 16px;" ${state.chatBusy ? "disabled" : ""}>${state.chatBusy ? "…" : esc(tr("ai_send"))}</button>
           </form>
           <p class="voice-status-note" id="chat-voice-status" ${state.voiceNotice ? "" : "hidden"} role="status" aria-live="polite">${esc(state.voiceNotice)}</p>
-          ${
-            state.ttsStatus && state.ttsStatus.ready && !isSyntheticVoiceSource()
-              ? `<label class="muted" style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-top:6px;cursor:pointer;">
+          ${state.ttsStatus && state.ttsStatus.ready && !isSyntheticVoiceSource()
+        ? `<label class="muted" style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-top:6px;cursor:pointer;">
                    <input type="checkbox" id="chk-chat-tts-consent" ${state.ttsExternalConsent ? "checked" : ""} />
                    <span>${esc(tr("voice_private_consent_label"))}</span>
                  </label>`
-              : ""
-          }
+        : ""
+      }
         </div>
       </div>
     `;
@@ -3976,8 +3953,8 @@
             source_mode: state.vfsSyncedOverride
               ? "simulated_telemetry"
               : state.sourceId.startsWith("demo:")
-              ? "synthetic"
-              : "saved_farm",
+                ? "synthetic"
+                : "saved_farm",
             active_scenario: activeFarmName(),
             virtual_station_active: Boolean(state.vfsSyncedOverride),
             virtual_station: state.vfsSyncedOverride ? state.vfsState?.latest || null : null,
@@ -4080,18 +4057,16 @@
     const isSimTelem = Boolean(state.vfsSyncedOverride || state.analysis?.input_provenance?.is_simulated_telemetry);
     root.innerHTML = `
       <div class="section-stack">
-        ${
-          isSimTelem
-            ? `<div class="caution-banner" role="note">
+        ${isSimTelem
+        ? `<div class="caution-banner" role="note">
                  <span aria-hidden="true">📡</span>
-                 <div><strong>${isAr ? "بيانات استشعار محاكاة (SIMULATED TELEMETRY)" : "SIMULATED TELEMETRY Active"}:</strong> ${
-                   isAr
-                     ? "التقارير المصدّرة حالياً تتضمن بيانات نموذج المحطة الحقلية الافتراضية (ESP32) وليست قياسات حساسات حقيقية."
-                     : "Exported reports currently reflect Virtual Field Station ESP32 simulated telemetry — NOT physical field sensor measurements."
-                 }</div>
+                 <div><strong>${isAr ? "بيانات استشعار محاكاة (SIMULATED TELEMETRY)" : "SIMULATED TELEMETRY Active"}:</strong> ${isAr
+          ? "التقارير المصدّرة حالياً تتضمن بيانات نموذج المحطة الحقلية الافتراضية (ESP32) وليست قياسات حساسات حقيقية."
+          : "Exported reports currently reflect Virtual Field Station ESP32 simulated telemetry — NOT physical field sensor measurements."
+        }</div>
                </div>`
-            : ""
-        }
+        : ""
+      }
         <div class="card">
           <h2 class="section-title">📄 ${esc(tr("nav_reports"))}</h2>
           <p class="muted">${esc(tr("reports_intro"))}</p>
@@ -4113,31 +4088,27 @@
           <div class="form-grid" style="margin-top:10px;">
             <div class="mini-metric">
               <span>${isAr ? "أندرويد (Google Chrome)" : "Android (Google Chrome)"}</span>
-              <p class="muted" style="margin-top:6px;">${
-                isAr
-                  ? "1) افتح التطبيق عبر Chrome. 2) اضغط قائمة (⋮) ثم «تثبيت التطبيق / الإضافة إلى الشاشة الرئيسية». 3) أكّد التثبيت لفتحه بملء الشاشة."
-                  : "1) Open OasisGuard AI in Chrome over HTTPS. 2) Tap Menu (⋮) → Install app / Add to Home screen. 3) Confirm Install for standalone full-screen mode."
-              }</p>
+              <p class="muted" style="margin-top:6px;">${isAr
+        ? "1) افتح التطبيق عبر Chrome. 2) اضغط قائمة (⋮) ثم «تثبيت التطبيق / الإضافة إلى الشاشة الرئيسية». 3) أكّد التثبيت لفتحه بملء الشاشة."
+        : "1) Open OasisGuard AI in Chrome over HTTPS. 2) Tap Menu (⋮) → Install app / Add to Home screen. 3) Confirm Install for standalone full-screen mode."
+      }</p>
             </div>
             <div class="mini-metric">
               <span>${isAr ? "آيفون / آيباد (iOS Safari)" : "iPhone / iPad (iOS Safari)"}</span>
-              <p class="muted" style="margin-top:6px;">${
-                isAr
-                  ? "1) افتح التطبيق عبر Safari. 2) اضغط زر المشاركة (↑) أسفل الشاشة. 3) اختر «الإضافة إلى الشاشة الرئيسية» ثم «إضافة»."
-                  : "1) Open OasisGuard AI in Safari over HTTPS. 2) Tap Share (↑) at the bottom. 3) Tap Add to Home Screen → Add."
-              }</p>
+              <p class="muted" style="margin-top:6px;">${isAr
+        ? "1) افتح التطبيق عبر Safari. 2) اضغط زر المشاركة (↑) أسفل الشاشة. 3) اختر «الإضافة إلى الشاشة الرئيسية» ثم «إضافة»."
+        : "1) Open OasisGuard AI in Safari over HTTPS. 2) Tap Share (↑) at the bottom. 3) Tap Add to Home Screen → Add."
+      }</p>
             </div>
           </div>
-          ${
-            state.deferredInstallPrompt
-              ? `<div style="margin-top:12px;"><button type="button" class="btn btn-primary" id="btn-reports-install-pwa">📲 ${esc(tr("install_pwa_btn"))}</button></div>`
-              : ""
-          }
-          <p class="muted" style="margin-top:10px;">${
-            isAr
-              ? "ملاحظة العمل دون إنترنت: يتم تخزين واجهة التطبيق والأيقونات فقط مؤقتاً؛ لا تُخزن أي مفاتيح API أو بيانات سرية، وتتطلب الحسابات المباشرة اتصالاً بالخادم."
-              : "Offline note: only the static app shell and icons are cached locally; no API keys or credentials are ever cached, and live calculations require server connectivity."
-          }</p>
+          ${state.deferredInstallPrompt
+        ? `<div style="margin-top:12px;"><button type="button" class="btn btn-primary" id="btn-reports-install-pwa">📲 ${esc(tr("install_pwa_btn"))}</button></div>`
+        : ""
+      }
+          <p class="muted" style="margin-top:10px;">${isAr
+        ? "ملاحظة العمل دون إنترنت: يتم تخزين واجهة التطبيق والأيقونات فقط مؤقتاً؛ لا تُخزن أي مفاتيح API أو بيانات سرية، وتتطلب الحسابات المباشرة اتصالاً بالخادم."
+        : "Offline note: only the static app shell and icons are cached locally; no API keys or credentials are ever cached, and live calculations require server connectivity."
+      }</p>
         </div>
       </div>
     `;
@@ -4218,11 +4189,11 @@
         <line x1="${padL}" y1="${y68}" x2="${W - padR}" y2="${y68}" stroke="#B91C1C" stroke-dasharray="3,3" stroke-width="1.4"/>
         <polyline fill="none" stroke="#12372A" stroke-width="2.8" points="${pts}"/>
         ${frontier
-          .map(
-            (p) =>
-              `<circle cx="${sx(p.daily_liters).toFixed(1)}" cy="${sy(p.modeled_ece_ss || 0).toFixed(1)}" r="4" fill="${p.feasible ? "#16A34A" : "#94A3B8"}"/>`
-          )
-          .join("")}
+        .map(
+          (p) =>
+            `<circle cx="${sx(p.daily_liters).toFixed(1)}" cy="${sy(p.modeled_ece_ss || 0).toFixed(1)}" r="4" fill="${p.feasible ? "#16A34A" : "#94A3B8"}"/>`
+        )
+        .join("")}
         <text x="${padL + 6}" y="${Number(y4) - 4}" font-size="11" fill="#166534" font-weight="700">ECe_t = 4.0 dS/m</text>
         <text x="${padL + 6}" y="${Number(y68) - 4}" font-size="11" fill="#991B1B" font-weight="700">ECe_90 = 6.8 dS/m</text>
         <text x="${W / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#334155">Applied irrigation water (L/day)</text>
@@ -4265,8 +4236,8 @@
                   <td>${baseA.risk?.expert_review_required ? "⚠️" : "✓"}</td>
                 </tr>
                 ${comps
-                  .map(
-                    (c) => `<tr>
+        .map(
+          (c) => `<tr>
                       <td><strong>${esc(c.candidate_id)}</strong></td>
                       <td class="ltr-num">${fmtNum(c.daily_liters_candidate, 1)}</td>
                       <td class="ltr-num">${c.risk?.lf != null ? fmtNum(c.risk.lf * 100, 1) + "%" : "—"}</td>
@@ -4274,16 +4245,15 @@
                       <td><span class="pill pill-${esc(c.risk?.level || "insufficient_evidence")}">${esc(tr("risk_" + (c.risk?.level || "insufficient_evidence")))}</span></td>
                       <td>${c.risk?.expert_review_required ? "⚠️" : "✓"}</td>
                     </tr>`
-                  )
-                  .join("")}
+        )
+        .join("")}
               </tbody>
             </table>
           </div>
         </div>
 
-        ${
-          refL
-            ? `<div class="card">
+        ${refL
+        ? `<div class="card">
                 <h2 class="section-title">⚖️ ${esc(tr("analytics_ref"))}</h2>
                 <div class="table-wrap"><table class="og-table">
                   <thead><tr><th>Formula</th><th>LR</th><th>Modeled ECe_ss (dS/m)</th></tr></thead>
@@ -4293,8 +4263,8 @@
                   </tbody></table></div>
                 <p class="muted" style="margin-top:10px;">${esc(refL.localized_drip_limitation)}</p>
               </div>`
-            : ""
-        }
+        : ""
+      }
 
         <div class="card">
           <h2 class="section-title">🌱 ${esc(tr("analytics_mh"))}</h2>
@@ -4303,16 +4273,16 @@
               <thead><tr><th>Target ECe (dS/m)</th><th>Theoretical Rel. Yield (%)</th><th>LF</th><th>L/day</th><th>Governance</th></tr></thead>
               <tbody>
                 ${ypRows
-                  .map(
-                    (y) => `<tr>
+        .map(
+          (y) => `<tr>
                       <td class="ltr-num">${fmtNum(y.target_ece_ds_m, 1)}</td>
                       <td class="ltr-num">${y.fao29_table4_yield_pct}% (${y.maas_hoffman_relative_yield_pct}%)</td>
                       <td class="ltr-num">${y.lf_required != null ? fmtNum(y.lf_required * 100, 1) + "%" : "—"}</td>
                       <td class="ltr-num">${y.daily_liters != null ? fmtNum(y.daily_liters, 1) : "—"}</td>
                       <td>${y.is_default_target ? "Conservative default target" : "Exploratory (review-only, never actionable)"}</td>
                     </tr>`
-                  )
-                  .join("")}
+        )
+        .join("")}
               </tbody>
             </table>
           </div>
@@ -4334,31 +4304,28 @@
               </select>
             </div>
           </div>
-          ${
-            mc.available
-              ? `<p style="font-weight:700;color:var(--forest);margin:0 0 8px;">
-                  ${
-                    mc.min_water_robust_alternative
-                      ? `${mc.min_water_robust_alternative.option_id}: ${fmtNum(mc.min_water_robust_alternative.daily_liters, 0)} L/day · Assumed satisfaction ${fmtNum(mc.min_water_robust_alternative.constraint_satisfaction_fraction * 100, 1)}% · ECe p50 ${fmtNum(mc.min_water_robust_alternative.ece_ss_p50_ds_m, 2)} dS/m [p05–p95: ${fmtNum(mc.min_water_robust_alternative.ece_ss_p05_ds_m, 2)}–${fmtNum(mc.min_water_robust_alternative.ece_ss_p95_ds_m, 2)}]`
-                      : isAr
-                      ? "لم يستوفِ أي بديل ثابت قيود المتانة ضمن نطاقات عدم اليقين المفترضة."
-                      : "No fixed candidate met the configured assumed-model satisfaction target."
-                  }
+          ${mc.available
+        ? `<p style="font-weight:700;color:var(--forest);margin:0 0 8px;">
+                  ${mc.min_water_robust_alternative
+          ? `${mc.min_water_robust_alternative.option_id}: ${fmtNum(mc.min_water_robust_alternative.daily_liters, 0)} L/day · Assumed satisfaction ${fmtNum(mc.min_water_robust_alternative.constraint_satisfaction_fraction * 100, 1)}% · ECe p50 ${fmtNum(mc.min_water_robust_alternative.ece_ss_p50_ds_m, 2)} dS/m [p05–p95: ${fmtNum(mc.min_water_robust_alternative.ece_ss_p05_ds_m, 2)}–${fmtNum(mc.min_water_robust_alternative.ece_ss_p95_ds_m, 2)}]`
+          : isAr
+            ? "لم يستوفِ أي بديل ثابت قيود المتانة ضمن نطاقات عدم اليقين المفترضة."
+            : "No fixed candidate met the configured assumed-model satisfaction target."
+        }
                 </p>
                 <p class="muted">${esc(mc.probability_disclaimer)}</p>`
-              : `<p class="muted">${esc(mc.reason || "Monte Carlo unavailable for current inputs.")}</p>`
-          }
+        : `<p class="muted">${esc(mc.reason || "Monte Carlo unavailable for current inputs.")}</p>`
+      }
         </div>
 
         <div class="card">
           <h2 class="section-title">🧭 ${esc(tr("analytics_mi"))}</h2>
-          ${
-            (mi.parameter_sensitivity_ranking || []).length
-              ? `<div class="table-wrap"><table class="og-table">
+          ${(mi.parameter_sensitivity_ranking || []).length
+        ? `<div class="table-wrap"><table class="og-table">
                   <thead><tr><th>#</th><th>Parameter</th><th>Sensitivity Score</th><th>Robust Vol. Reduction (L/d)</th><th>Satisfaction Gain (%)</th><th>ECe Narrowing (dS/m)</th></tr></thead>
                   <tbody>${mi.parameter_sensitivity_ranking
-                    .map(
-                      (r) => `<tr>
+          .map(
+            (r) => `<tr>
                         <td class="ltr-num"><strong>${r.rank}</strong></td>
                         <td>${esc(isAr ? r.label_ar : r.label_en)}</td>
                         <td class="ltr-num">${fmtNum(r.decision_sensitivity_score, 2)}</td>
@@ -4366,10 +4333,10 @@
                         <td class="ltr-num">${fmtNum(r.satisfaction_gain_pct, 2)}%</td>
                         <td class="ltr-num">${fmtNum(r.ece_band_width_reduction_ds_m, 3)}</td>
                       </tr>`
-                    )
-                    .join("")}</tbody></table></div>`
-              : `<p class="muted">${esc(mi.top_priority_measurement ? (isAr ? mi.top_priority_measurement.plain_ar : mi.top_priority_measurement.plain_en) : "")}</p>`
-          }
+          )
+          .join("")}</tbody></table></div>`
+        : `<p class="muted">${esc(mi.top_priority_measurement ? (isAr ? mi.top_priority_measurement.plain_ar : mi.top_priority_measurement.plain_en) : "")}</p>`
+      }
           <p class="muted" style="margin-top:8px;">${esc(mi.methodology_disclaimer || "")}</p>
         </div>
 
@@ -4494,7 +4461,7 @@
 
     // PWA Service Worker & install prompt
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      navigator.serviceWorker.register("/sw.js").catch(() => { });
     }
     window.addEventListener("beforeinstallprompt", (ev) => {
       ev.preventDefault();
@@ -4530,7 +4497,7 @@
         if (!savedVoice && ttsStatus && ttsStatus.default_voice && ["Charon", "Aoede", "Sulafat"].includes(ttsStatus.default_voice)) {
           state.selectedVoice = ttsStatus.default_voice;
         }
-      } catch (_) {}
+      } catch (_) { }
       state.forecastStatus = fcStatus;
       state.iotContract = iotContract;
       // P0 #2: Establish server-signed HttpOnly public-demo session cookie + CSRF token in parallel with initial read-only analysis
