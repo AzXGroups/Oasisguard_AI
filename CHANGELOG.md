@@ -1,5 +1,12 @@
 # Changelog - OasisGuard AI
 
+## [v0.8.0-rc (dev)] - 2026-12-17 — Live Staging Verification (19/19) & Final Release Reliability Hardening
+### Verified & Hardened
+- **Live Render HTTPS Verification (`https://oasisguard-ai-staging.onrender.com` @ `86d5895`)**: Verified **19 / 19** live HTTPS API + Playwright browser smoke checks passing in `35s`, confirming the 365-day historical timeout is fully resolved on Render Free (`1.42s` cold, `0.30s–0.31s` warm cached, `2.32s` cold with full 365-day daily timeline, live browser 365d tables rendered in `0.40s`; exact benchmark `3,744.373 m³/year`).
+- **Single-Flight Session Initialization & Cold-Start Wake Resilience (`backend/app/static/app.js`)**: Deduplicated concurrent `ensureDemoSession()` calls with `state.demoSessionPromise`, ensured protected mutations await any in-flight startup session handshake (preventing transient `401` races under parallel bootstrap), added a `45s` wake-up timeout for initial Render Free cold-start `/health` & `/meta` calls, and added dedicated `#hist-sim-panel` container ID.
+- **Unambiguous Commit Visibility (`backend/app/main.py`)**: Exposed optional `git_commit` (`RENDER_GIT_COMMIT[:7]` / `OASISGUARD_GIT_COMMIT[:7]`) on `GET /api/v1/health` and `GET /api/v1/meta` without exposing secrets.
+- **Regression Coverage (`tests/test_v080_phase8_staging_hardening.py`, `tests/e2e/test_phase8_ui_resilience.py`)**: Added parallel-startup single-flight session handshake test (`session_calls == 1`, `copilot_statuses == [200]`), `#hist-sim-panel` 365d table check, and `git_commit` endpoint test — expanding the complete release gate to **178 / 178 passing tests** (`148` Pytest + `30` Playwright).
+
 ## [v0.8.0-phase-8.1 (dev)] - 2026-12-16 — High-Resolution Responsive Scaling (Up to 5K UHD)
 ### Improved & Added
 - **Fluid High-Resolution Scaling (`backend/app/static/styles.css`, `app.js`)**: Eliminated the rigid `max-width: 1440px` bottleneck, fixed `232px` sidebar, and fixed `16px` root typography on high-resolution monitors (`>= 1600px`). Implemented fluid root scaling (`16px` → `27.6px` at 5K), adaptive sidebar rail (`248px` → `500px`), adaptive workspace width (`min(94%, 4320px)` lifting 5K horizontal utilization from `32.7%` to `94.1%` and QHD/Ultrawide/4K to `100.0%`), `78ch` readable prose measure, responsive SVG chart bounds, and dynamic HiDPI (`devicePixelRatio`) height/width backing buffers on the dual root-zone simulation canvases while preserving mobile, tablet, laptop, and Arabic RTL layouts.

@@ -1,16 +1,17 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.0` (Phase 8.1 — High-Resolution Responsive Scaling up to 5K UHD + 176-Test 3-Browser QA)
+## Release Record: `v0.8.0` (Final Pre-Release Reliability Hardening — Live Staging 19/19 + 178-Test QA Gate)
 
-- **Date**: 2026-12-16
+- **Date**: 2026-12-17
 - **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`)
-- **Isolated Staging URL**: `https://oasisguard-ai-staging.onrender.com` (Linux Docker Free-tier; production `oasisguard-ai-demo` untouched)
+- **Isolated Staging URL**: `https://oasisguard-ai-staging.onrender.com` (verified live on Linux Docker Free-tier at `86d5895`; production `oasisguard-ai-demo` untouched)
 - **Host Environment**: Windows (`win32`), Python `3.14.5`, Pytest `9.1.1`, Playwright `1.57.0`
 - **Browser Engines Audited**: Chromium `143.0.7499.4`, Firefox `144.0.2`, WebKit `26.0`
 - **Resolutions Audited**: Mobile (`390×844`), Tablet (`768×1024`), High-Res Android Tablet (`2560×1600 @ 2x → 1280×800 / 800×1280` + split-screen), iPad Air (`2360×1640 @ 2x → 1180×820 / 820×1180` + split/Slide Over), 11-inch iPad Pro (`2420×1668 @ 2x → 1210×834 / 834×1210` + split/Slide Over), 13-inch iPad Pro (`2752×2064 @ 2x → 1376×1032 / 1032×1376` + 2/3, 50/50, 1/3 split), Laptop (`1366×768`), Desktop (`1440×900`), Full HD (`1920×1080`), QHD (`2560×1440`), Ultrawide (`3440×1440`), 4K (`3840×2160`), and 5K (`5120×2880`), plus `100%`, `125%`, `150%`, and `200%` display scaling / browser zoom — in both **English (LTR)** and **Arabic (RTL)**
-- **Execution Mode**: **Headless Browser Viewport Emulation (`physical_device_tested = false`)** — NOT physical smartphone/tablet/5K-display hardware testing
+- **Execution Mode**: **Live HTTPS Render Linux Container Smoke (`19/19`) + Headless Browser Viewport Emulation (`physical_device_tested = false`)** — NOT physical smartphone/tablet/5K-display hardware testing
 - **Workflow Standard**: [`docs/TDD_WORKFLOW.md`](docs/TDD_WORKFLOW.md)
 - **Staging Validation Report**: [`docs/STAGING_VALIDATION_REPORT.md`](docs/STAGING_VALIDATION_REPORT.md)
+- **Live Staging Smoke JSON**: [`docs/staging_smoke_live_86d5895.json`](docs/staging_smoke_live_86d5895.json)
 - **Physical-Device Checklist**: [`docs/PHYSICAL_DEVICE_CHECKLIST.md`](docs/PHYSICAL_DEVICE_CHECKLIST.md)
 - **Mobile Installation Guide**: [`docs/MOBILE_INSTALL_GUIDE.md`](docs/MOBILE_INSTALL_GUIDE.md)
 - **Raw Measured JSON Output**: [`docs/qa_audit_latest.json`](docs/qa_audit_latest.json)
@@ -21,11 +22,12 @@
 
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
-| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **148 / 148** | `0` failed, `0` skipped guardrails (all scientific, Monte Carlo, historical, security, Copilot, and Phase 7/8 checks preserved) |
-| **Cross-Browser Playwright + Mobile PWA + High-Resolution (4K/5K + Tablets) Suite** | **PASSED** | **29 / 29** (`322.78s`) | 18 WCAG 2.1 AA / performance matrix cells + 3 interactive/503 recovery tests + 2 Android Chrome & iOS WebKit mobile PWA tests + 1 Phase 8 race-safety/Markdown/XSS test + 4 Phase 8.1 desktop/5K/zoom tests + 1 Phase 8.1 17-cell high-resolution tablet matrix (Android `2560×1600`, iPad Air, 11-inch & 13-inch iPad Pro across portrait, landscape, split-screen, touch `.tap()`, DPR `2.0`, safe areas & Arabic RTL) |
-| **Total Automated Release Gate** | **PASSED** | **177 / 177** | Executed via `python scripts/run_qa_audit.py` (`6m07s`, exit code `0`); all 176 prior tests preserved |
-| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 177 automated tests |
-| **Pending Verification Items** | **PENDING** | **3** | 1-click Render Manual Deploy of latest `dev/v0.8-phase-a` commit on `oasisguard-ai-staging` + live `smoke_staging.py`, physical handset & physical 5K display verification, and Al Dhafra field/sensor + external `v0.8` usability validation |
+| **Live HTTPS Staging Smoke (`https://oasisguard-ai-staging.onrender.com` @ `86d5895`)** | **PASSED** | **19 / 19** (`35s`) | All 12 HTTPS API checks + 7 live Playwright browser checks passed: cold 365-day historical sim `1.42s`, warm `0.30s–0.31s`, full daily timeline `2.32s`, live 365d tables rendered in `0.40s`, `HttpOnly; Secure` cookie + CSRF, cross-session isolation (`201`/`403`/`200`), offline Copilot, SHA-256 report download (`oasisguard_farmer_en.html`), Arabic RTL, offline banner, SW `0` API cache, `0` browser errors |
+| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **148 / 148** | `0` failed, `0` skipped guardrails (all scientific, Monte Carlo, historical, security, Copilot, `git_commit` visibility, and Phase 7/8 checks preserved) |
+| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Reliability Suite** | **PASSED** | **30 / 30** (`263.06s`) | 18 WCAG 2.1 AA / performance cells (`KPI = 976ms–1660ms` across all 3 engines) + 3 interactive/503 recovery + 2 Mobile PWA + 2 Phase 8 resilience/XSS/parallel-startup session single-flight tests + 4 Phase 8.1 8-resolution/zoom/5K tests + 1 Phase 8.1 17-cell high-res tablet matrix |
+| **Total Automated Release Gate** | **PASSED** | **178 / 178** | Executed via `python scripts/run_qa_audit.py` (`4m55s`, exit code `0`); all 177 prior tests preserved |
+| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 178 automated tests and all 19 live HTTPS staging checks |
+| **Pending Verification Items** | **PENDING** | **3** | Optional Render staging manual deploy to pick up the single-flight session lock + `45s` cold-start wake timeout + `git_commit` field, physical Android/iOS handset & tablet checklist (`docs/PHYSICAL_DEVICE_CHECKLIST.md`), and formal approval before merging `dev/v0.8-phase-a` into `main` |
 
 ---
 
@@ -100,7 +102,7 @@ python -m pytest -v tests backend/tests
 
 ---
 
-## 3. Passed Tests — Cross-Browser Playwright, Accessibility, Performance, Mobile PWA & High-Res Matrix (`29 passed`, `0 failed`)
+## 3. Passed Tests — Cross-Browser Playwright, Accessibility, Performance, Mobile PWA & High-Res Matrix (`30 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -156,7 +158,7 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`177/177` passing).
+- **Current Automated Failures**: **`0`** (`178/178` passing + `19/19` live HTTPS staging checks passing).
 - **Documented Version-Sync Expectation Update**: `backend/tests/test_v071_cloud_security.py:85` updated from `version == "0.7.1"` to `version == "0.8.0"` per P2 #10 version synchronization across all health/meta/report/UI surfaces.
 
 ---

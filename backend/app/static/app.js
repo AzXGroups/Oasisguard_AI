@@ -357,6 +357,7 @@
     histSimSeq: 0,
     histSimAbort: null,
     demoCsrfToken: null,
+    demoSessionPromise: null,
     isOffline: typeof navigator !== "undefined" ? !navigator.onLine : false,
     voiceNotice: "",
     apiTimeoutMs: 15000,
@@ -479,20 +480,31 @@
     return Number(v).toLocaleString("en-US", { maximumFractionDigits: maxFrac });
   }
 
-  async function ensureDemoSession() {
+  async function ensureDemoSession(force = false) {
     if (!state.meta || !state.meta.public_demo_mode) return;
-    try {
-      const resp = await fetch("/api/v1/session/demo", {
-        method: "POST",
-        credentials: "same-origin",
-      });
-      if (resp.ok) {
-        const body = await resp.json();
-        state.demoCsrfToken = body.csrf_token || null;
-      }
-    } catch (_) {
-      state.demoCsrfToken = null;
+    if (!force && state.demoSessionPromise) {
+      return state.demoSessionPromise;
     }
+    const run = (async () => {
+      try {
+        const resp = await fetch("/api/v1/session/demo", {
+          method: "POST",
+          credentials: "same-origin",
+        });
+        if (resp.ok) {
+          const body = await resp.json();
+          state.demoCsrfToken = body.csrf_token || null;
+        }
+      } catch (_) {
+        state.demoCsrfToken = null;
+      } finally {
+        if (state.demoSessionPromise === run) {
+          state.demoSessionPromise = null;
+        }
+      }
+    })();
+    state.demoSessionPromise = run;
+    return run;
   }
 
   function isStandaloneMode() {
@@ -523,13 +535,26 @@
       updateNetworkBanner();
       throw new Error(tr("offline_banner_msg"));
     }
+    const method = String(options.method || "GET").toUpperCase();
+    const needsSession =
+      state.meta &&
+      state.meta.public_demo_mode &&
+      method !== "GET" &&
+      (path.startsWith("/farms") || path.startsWith("/copilot/chat") || path.startsWith("/feedback"));
+    if (needsSession) {
+      if (state.demoSessionPromise) {
+        await state.demoSessionPromise;
+      } else if (!state.demoCsrfToken) {
+        await ensureDemoSession();
+      }
+    }
     const headers = Object.assign({}, options.headers || {});
     if (state.demoCsrfToken) {
       headers["X-OasisGuard-CSRF-Token"] = state.demoCsrfToken;
     } else if (!state.meta || !state.meta.public_demo_mode) {
       headers["X-OasisGuard-Session-Id"] = SESSION_ID;
     }
-    const timeoutMs = Number(options.timeoutMs || window.__OG_API_TIMEOUT_MS__ || state.apiTimeoutMs || 15000);
+    const timeoutMs = Number(window.__OG_API_TIMEOUT_MS__ || options.timeoutMs || state.apiTimeoutMs || 15000);
     const externalSignal = options.signal || null;
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     let timedOut = false;
@@ -578,7 +603,8 @@
       if (externalSignal && onExtAbort) externalSignal.removeEventListener("abort", onExtAbort);
     }
     if (resp.status === 401 && !_retried && state.meta && state.meta.public_demo_mode) {
-      await ensureDemoSession();
+      state.demoCsrfToken = null;
+      await ensureDemoSession(true);
       if (state.demoCsrfToken) {
         return apiFetch(path, options, true);
       }
@@ -1586,7 +1612,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" id="hist-sim-panel">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
             <div>
               <h3 class="section-title" style="margin:0;">📅 ${isAr ? "مقارنة العام التاريخي والمواسم — ليوا، الظفرة (2025)" : "2025 Al Dhafra Historical Annual & Seasonal Comparison"}</h3>
@@ -2618,12 +2644,13 @@
     // Connect to live FastAPI endpoints
     const dot = document.getElementById("api-status-dot");
     try {
+      const wakeOpts = { timeoutMs: 45000 };
       const [health, meta, cpStatus, fcStatus, iotContract] = await Promise.all([
-        apiJson("/health"),
-        apiJson("/meta"),
-        apiJson("/copilot/status"),
-        apiJson("/forecast/status"),
-        apiJson("/iot/contract"),
+        apiJson("/health", wakeOpts),
+        apiJson("/meta", wakeOpts),
+        apiJson("/copilot/status", wakeOpts),
+        apiJson("/forecast/status", wakeOpts),
+        apiJson("/iot/contract", wakeOpts),
       ]);
       state.meta = meta;
       state.copilotStatus = cpStatus;

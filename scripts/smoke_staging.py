@@ -416,7 +416,10 @@ def run_browser_smoke(base_url: str, shots_dir: Path | None = None) -> list[dict
                 t_ui0 = time.perf_counter()
                 page.click("#btn-run-hist-sim")
                 try:
-                    page.wait_for_selector("#view-root table.og-table", timeout=35000)
+                    page.wait_for_function(
+                        "() => { const b = document.getElementById('btn-run-hist-sim'); const t = document.getElementById('view-root')?.innerText || ''; return b && !b.disabled && (t.includes('365d') || t.includes('365 يوم')) && document.querySelectorAll('#view-root table.og-table').length >= 3; }",
+                        timeout=35000,
+                    )
                     hist_ui_ok = True
                 except Exception:
                     hist_ui_ok = False
@@ -424,7 +427,7 @@ def run_browser_smoke(base_url: str, shots_dir: Path | None = None) -> list[dict
                 _check(
                     "browser_historical_simulation_ui",
                     hist_ui_ok,
-                    f"rendered_table={hist_ui_ok} in {hist_ui_dt:.2f}s",
+                    f"rendered_365d_tables={hist_ui_ok} in {hist_ui_dt:.2f}s",
                     results,
                 )
                 if shots_dir:

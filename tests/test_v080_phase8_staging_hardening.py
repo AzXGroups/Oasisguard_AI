@@ -114,9 +114,14 @@ def test_phase8_async_historical_endpoint_and_staging_hardening_assets(tmp_path,
     monkeypatch.setenv("OASISGUARD_PUBLIC_DEMO_MODE", "true")
     monkeypatch.setenv("OASISGUARD_INTERNAL_API_TOKEN", "phase8-token")
     monkeypatch.setenv("OASISGUARD_SESSION_SECRET", "phase8-secret")
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "86d58951804f2bca624ad02737548d296c18631f")
     get_settings.cache_clear()
     app = create_app()
     client = TestClient(app)
+    health_body = client.get("/api/v1/health").json()
+    meta_body = client.get("/api/v1/meta").json()
+    assert health_body["git_commit"] == "86d5895"
+    assert meta_body["git_commit"] == "86d5895"
     resp = client.post(
         "/api/v1/historical/simulate",
         json={

@@ -4,6 +4,7 @@ from collections import deque
 from functools import partial
 import hashlib
 import hmac
+import os
 import re
 import secrets
 import time
@@ -312,12 +313,20 @@ def create_app() -> FastAPI:
 
     @app.get("/api/v1/health", tags=["health"])
     def health() -> dict:
-        return {"status": "ok", "service": "oasisguard", "version": APP_VERSION}
+        raw_sha = (os.getenv("RENDER_GIT_COMMIT") or os.getenv("OASISGUARD_GIT_COMMIT") or "").strip()
+        return {
+            "status": "ok",
+            "service": "oasisguard",
+            "version": APP_VERSION,
+            "git_commit": raw_sha[:7] if raw_sha else None,
+        }
 
     @app.get("/api/v1/meta", tags=["health"])
     def meta(active: Settings = Depends(current_settings)) -> dict:
+        raw_sha = (os.getenv("RENDER_GIT_COMMIT") or os.getenv("OASISGUARD_GIT_COMMIT") or "").strip()
         return {
             "version": APP_VERSION,
+            "git_commit": raw_sha[:7] if raw_sha else None,
             "database": "sqlite",
             "supabase_configured": False,
             "supabase_migration": (

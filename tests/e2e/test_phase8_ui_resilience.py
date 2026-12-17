@@ -166,3 +166,51 @@ def test_phase8_no_stale_overwrite_no_mixed_language_and_xss_safe_markdown(phase
         browser.close()
 
     assert errors == [], f"Phase 8 E2E browser errors: {errors}"
+
+
+@pytest.mark.e2e
+def test_phase8_parallel_startup_has_no_session_race_and_hist_sim_renders_365d_tables(phase8_server: str):
+    """Delay /session/demo during parallel bootstrap while user immediately submits Copilot chat -> single handshake, zero 401s."""
+    errors: list[str] = []
+    session_calls = {"count": 0}
+    copilot_statuses: list[int] = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        ctx = browser.new_context(viewport={"width": 1280, "height": 860})
+        page = ctx.new_page()
+        page.on("pageerror", lambda err: errors.append(f"pageerror: {err}"))
+        page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text}") if msg.type == "error" else None)
+
+        def _delay_session(route):
+            session_calls["count"] += 1
+            time.sleep(0.55)
+            route.continue_()
+
+        page.on("response", lambda r: copilot_statuses.append(r.status) if "/api/v1/copilot/chat" in r.url else None)
+        page.route("**/api/v1/session/demo", _delay_session)
+
+        page.goto(f"{phase8_server}/", wait_until="domcontentloaded")
+        # Immediately switch to AI Assistant and submit while /session/demo is still delayed in parallel bootstrap!
+        page.wait_for_selector("#desktop-nav button[data-page='assistant']", timeout=8000)
+        page.click("#desktop-nav button[data-page='assistant']")
+        page.wait_for_selector("#chat-input", timeout=8000)
+        page.fill("#chat-input", "How much water do my date palms need today?")
+        page.click("#chat-form button[type='submit']")
+        page.wait_for_selector(".chat-bubble.assistant .chat-md strong", timeout=15000)
+
+        assert session_calls["count"] == 1, f"Expected single-flight session handshake, got {session_calls['count']}"
+        assert copilot_statuses == [200], f"Expected zero 401 races on Copilot during parallel startup, got {copilot_statuses}"
+
+        # Also verify Simulation page renders the genuine 365-day historical comparison tables inside #hist-sim-panel
+        page.click("#desktop-nav button[data-page='simulation']")
+        page.wait_for_selector("#btn-run-hist-sim", timeout=10000)
+        page.click("#btn-run-hist-sim")
+        page.wait_for_selector("#hist-sim-panel table.og-table", timeout=15000)
+        panel_txt = page.inner_text("#hist-sim-panel")
+        assert "365d" in panel_txt and "Fixed Baseline" in panel_txt and "Uncertainty-Aware" in panel_txt
+
+        ctx.close()
+        browser.close()
+
+    assert errors == [], f"Parallel startup / historical UI errors: {errors}"
