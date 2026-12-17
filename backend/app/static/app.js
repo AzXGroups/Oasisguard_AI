@@ -2764,6 +2764,7 @@
       const resp = await apiJson("/copilot/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        timeoutMs: 32000,
         body: JSON.stringify({
           question,
           lang: state.lang,

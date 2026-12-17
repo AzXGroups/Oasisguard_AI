@@ -330,3 +330,186 @@ def test_practical_guidance_and_scientific_analysis_modes_and_uncertainty() -> N
     ext_clean = normalize_latex_and_markdown_text(r"$$\Delta EC_e = \sqrt{4.0} \\ \alpha \le 0.5$$")
     assert "Δ" in ext_clean and "√(4.0)" in ext_clean and "α ≤ 0.5" in ext_clean
     assert "\\" not in ext_clean and "$$" not in ext_clean
+
+
+def test_routine_water_demand_blocks_crop_only_schedule_prescription_en_and_ar() -> None:
+    """Reproduces staging 15f250d release blocker: Gemini recommending irrigation scheduler match 6,352.9 L/day (S1 crop-only)."""
+    orig_k = os.environ.get("OASISGUARD_GEMINI_API_KEY")
+    os.environ["OASISGUARD_GEMINI_API_KEY"] = "FAKE-GROUNDING-TEST-KEY"
+    get_settings.cache_clear()
+    get_rate_limiter(100).reset()
+
+    try:
+        settings = get_settings()
+        inputs = _demo_inputs()
+        analysis = run_analysis(AnalysisRequest(**inputs))
+        ctx = build_grounded_context(inputs, analysis)
+
+        assert ctx["crop_water_demand"]["is_crop_only_excluding_leaching"] is True
+        assert ctx["crop_water_demand"]["is_authorized_irrigation_schedule"] is False
+        assert ctx["recommendation_gating"]["schedule_change_authorized"] is False
+        assert ctx["recommendation_gating"]["authorized_actionable_daily_liters"] is None
+
+        # 1. English routine water-demand question where Gemini prescribes matching scheduler to 6,352.9 L/day
+        def bad_en_handler(request: httpx.Request) -> httpx.Response:
+            body_txt = request.content.decode("utf-8")
+            assert "is_crop_only_excluding_leaching" in body_txt
+            assert "NEVER convert crop-only demand" in body_txt
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {
+                                        "text": (
+                                            "Your palms need 6,352.9 L/day today. "
+                                            "We recommend that the irrigation scheduler match 6,352.9 L/day to avoid excess watering."
+                                        )
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+            )
+
+        with httpx.Client(transport=httpx.MockTransport(bad_en_handler)) as client:
+            res_en = run_copilot_chat(
+                question="How much water do my date palms need today?",
+                lang="en",
+                analysis_inputs=inputs,
+                analysis_result=analysis,
+                settings=settings,
+                audience="farmer",
+                http_client=client,
+            )
+
+        assert res_en["mode_used"] == "llm"
+        assert "unauthorized_schedule_prescription_detected" in res_en["guardrail_flags"]
+        assert "Schedule Guardrail Correction" in res_en["reply"]
+        assert "excludes required salt-leaching water" in res_en["reply"]
+        assert "not an authorized irrigation schedule" in res_en["reply"]
+        assert "withheld" in res_en["reply"].lower()
+
+        # 2. Arabic routine water-demand question where Gemini prescribes setting schedule to 6,353 L/day
+        def bad_ar_handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {
+                                        "text": (
+                                            "يحتاج النخيل إلى 6,353 لتر يومياً. "
+                                            "نوصي بضبط جدول الري إلى 6,353 لتر/يوم لمطابقة احتياج المحصول."
+                                        )
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+            )
+
+        with httpx.Client(transport=httpx.MockTransport(bad_ar_handler)) as client:
+            res_ar = run_copilot_chat(
+                question="كم يحتاج النخيل من المياه اليوم؟",
+                lang="ar",
+                analysis_inputs=inputs,
+                analysis_result=analysis,
+                settings=settings,
+                audience="farmer",
+                http_client=client,
+            )
+
+        assert "unauthorized_schedule_prescription_detected" in res_ar["guardrail_flags"]
+        assert "تصحيح ضوابط الجدولة" in res_ar["reply"]
+        assert "يستثني مياه غسل الأملاح" in res_ar["reply"]
+        assert "محجوبة" in res_ar["reply"]
+
+        # 3. Benign descriptive answer (no schedule prescription) does NOT trigger false positive
+        def ok_en_handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {
+                                        "text": "Estimated crop-only water demand is 6,353 litres/day based on demo inputs, excluding salt-flushing water."
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+            )
+
+        with httpx.Client(transport=httpx.MockTransport(ok_en_handler)) as client:
+            res_ok = run_copilot_chat(
+                question="How much water do my date palms need today?",
+                lang="en",
+                analysis_inputs=inputs,
+                analysis_result=analysis,
+                settings=settings,
+                audience="farmer",
+                http_client=client,
+            )
+
+        assert "unauthorized_schedule_prescription_detected" not in res_ok["guardrail_flags"]
+    finally:
+        if orig_k is None:
+            os.environ.pop("OASISGUARD_GEMINI_API_KEY", None)
+        else:
+            os.environ["OASISGUARD_GEMINI_API_KEY"] = orig_k
+        get_settings.cache_clear()
+
+
+def test_scientific_analysis_offline_conservation_question_answers_directly_en_and_ar() -> None:
+    """Reproduces staging 15f250d defect: Scientific Analysis fallback to 'use less water' returning only crop demand."""
+    inputs = _demo_inputs()
+    analysis = run_analysis(AnalysisRequest(**inputs))
+    get_rate_limiter(100).reset()
+    settings = get_settings()
+
+    # English Scientific Analysis water-conservation question ("Can I safely use less water on this farm?")
+    out_en = run_copilot_chat(
+        question="Can I safely use less water on this farm?",
+        lang="en",
+        analysis_inputs=inputs,
+        analysis_result=analysis,
+        settings=settings,
+        offline_only=True,
+        audience="expert",
+    )
+    reply_en = out_en["reply"]
+    assert "Conservation & Trade-Off Analysis" in reply_en
+    assert "withheld pending agronomic review" in reply_en
+    assert "Salinity & Strict EC Separation" in reply_en
+    assert "Uncertainty Analysis (Monte Carlo)" in reply_en
+    assert "not an authorized irrigation schedule" in reply_en
+    # Conservation answer leads BEFORE crop-only demand!
+    assert reply_en.index("Conservation & Trade-Off Analysis") < reply_en.index("Crop-Only Water Demand")
+
+    # Arabic Scientific Analysis water-conservation question ("هل يمكنني تقليل كمية المياه بأمان في هذه المزرعة؟")
+    out_ar = run_copilot_chat(
+        question="هل يمكنني تقليل كمية المياه بأمان في هذه المزرعة؟",
+        lang="ar",
+        analysis_inputs=inputs,
+        analysis_result=analysis,
+        settings=settings,
+        offline_only=True,
+        audience="expert",
+    )
+    reply_ar = out_ar["reply"]
+    assert "فرص الترشيد والمقايضة" in reply_ar
+    assert "محجوبة" in reply_ar
+    assert "تحليل الملوحة وفصل القياسات" in reply_ar
+    assert "تحليل عدم اليقين (مونت كارلو)" in reply_ar
+    assert "لا يُعد جدول ري معتمداً" in reply_ar
+    assert reply_ar.index("فرص الترشيد والمقايضة") < reply_ar.index("الاحتياج المائي للمحصول فقط")

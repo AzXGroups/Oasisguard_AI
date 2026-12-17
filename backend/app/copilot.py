@@ -296,7 +296,7 @@ class GeminiProvider:
             "contents": contents,
             "generationConfig": {
                 "temperature": 0.2,
-                "maxOutputTokens": 1200,
+                "maxOutputTokens": 2048,
             },
         }
         headers = {
@@ -405,6 +405,20 @@ def build_grounded_context(
     dash = dashboard_context or {}
     sal_in = analysis_result.get("salinity")
 
+    raw_crop = analysis_result.get("crop")
+    crop_ctx = dict(raw_crop) if isinstance(raw_crop, dict) else raw_crop
+    rec_status = opt.get("recommendation_status")
+    rec_cand_id = opt.get("recommended_candidate_id")
+    actionable_rec = opt.get("actionable_recommendation")
+    if isinstance(crop_ctx, dict):
+        crop_ctx["is_crop_only_excluding_leaching"] = True
+        crop_ctx["is_authorized_irrigation_schedule"] = bool(rec_status == "actionable" and rec_cand_id == "S1")
+        crop_ctx["schedule_constraint_note"] = (
+            "Crop-only gross demand (S1) covers palm evapotranspiration only (LF = 0%) and EXCLUDES salt-leaching water. "
+            "NEVER advise matching, setting, or scheduling irrigation to crop-only demand unless "
+            "recommendation_gating.schedule_change_authorized is true and recommended_candidate_id == 'S1'."
+        )
+
     context = {
         "dashboard_state": {
             "workspace": dash.get("workspace", "Advanced Analytics"),
@@ -438,7 +452,7 @@ def build_grounded_context(
             "effective_rain_mm_per_day": analysis_inputs.get("effective_rain_mm_per_day"),
             "rain_origin": analysis_inputs.get("rain_origin"),
         },
-        "crop_water_demand": analysis_result.get("crop"),
+        "crop_water_demand": crop_ctx,
         "salinity_input_screening": analysis_result.get("salinity"),
         "baseline_s0": {
             "daily_liters": baseline.get("daily_liters"),
@@ -459,10 +473,16 @@ def build_grounded_context(
             for c in comparisons
         ],
         "recommendation_gating": {
-            "recommendation_status": opt.get("recommendation_status"),
-            "recommended_candidate_id": opt.get("recommended_candidate_id"),
+            "recommendation_status": rec_status,
+            "recommended_candidate_id": rec_cand_id,
+            "schedule_change_authorized": bool(rec_status == "actionable"),
+            "authorized_actionable_daily_liters": (
+                actionable_rec.get("daily_liters")
+                if rec_status == "actionable" and isinstance(actionable_rec, dict)
+                else None
+            ),
             "best_feasible_alternative": opt.get("best_feasible_alternative"),
-            "actionable_recommendation": opt.get("actionable_recommendation"),
+            "actionable_recommendation": actionable_rec,
             "feasible_frontier_count": len(feasible),
             "feasible_liters_range": (
                 [round(feasible[0]["daily_liters"], 1), round(feasible[-1]["daily_liters"], 1)]
@@ -573,8 +593,9 @@ def build_system_prompt(
         "1. Use ONLY numbers, statuses, thresholds, and references present in the GROUNDED CONTEXT below. Do NOT compute new irrigation/salinity formulas or invent field measurements, yields, or citations.\n"
         "2. Distinguish data origins clearly: measured, synthetic_demonstration, weather_model (Open-Meteo), and modeled_rule/calculated. NEVER describe synthetic demonstration inputs as actual measured field data.\n"
         "3. Keep irrigation-water salinity (ECw), saturated-paste soil salinity (ECe), and raw bulk sensor readings (EC_bulk) strictly separate.\n"
-        "4. NEVER override recommendation_gating (`recommendation_status`, `recommended_candidate_id`, `expert_review_required`). "
-        "When advising on schedule changes or water reductions, if a recommendation is withheld, keep it withheld; require specialist review only when the engine flags it, and give concrete data/field next steps when evidence is insufficient.\n"
+        "4. NEVER override recommendation_gating (`recommendation_status`, `schedule_change_authorized`, `recommended_candidate_id`, `expert_review_required`) on ANY question—including routine daily water-demand questions. "
+        "NEVER convert crop-only demand (`crop_water_demand.gross_volume_l_per_day`, i.e., S1 with zero leaching) into an actionable irrigation schedule, and NEVER advise matching, setting, programming, or scheduling irrigation to that volume unless `recommendation_gating.schedule_change_authorized` is true and `recommended_candidate_id == 'S1'`. "
+        "Whenever you quote crop-only demand, state clearly that it covers palm water use alone and excludes extra salt-flushing/leaching water, and keep any withheld schedule recommendation withheld.\n"
         "5. NEVER represent modeled volume differences (`water_saving_pct`) as verified or guaranteed field water savings, and NEVER describe modeled low salinity risk as confirmed field safety.\n"
         "6. NEVER output raw LaTeX syntax (`$...$`, `$$...$$`, `\\(...\\)`, `\\[...\\]`, `\\frac`, `\\times`, `\\text`). Always write clean plain text or Unicode math symbols.\n"
         "7. NEVER present Maas-Hoffman relative yield-potential thresholds (4.0, 6.8, 10.9 dS/m) as actual crop yield forecasts; keep 4.0 dS/m as the conservative default target and treat 6.8 and 10.9 dS/m strictly as exploratory, review-only comparisons.\n"
@@ -582,6 +603,70 @@ def build_system_prompt(
         "9. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations (including uniform 40-30-20-10 root-zone screening vs. localized drip emitter bulbs) when giving technical irrigation advice.\n\n"
         f"GROUNDED CONTEXT:\n{ctx_json}"
     )
+
+
+def _detect_unauthorized_schedule_prescription(
+    text: str,
+    context: dict[str, Any],
+    lang: Literal["en", "ar"],
+) -> bool:
+    """
+    Detect when an LLM response converts crop-only demand (S1, LF=0%) or an unauthorized volume
+    into an actionable irrigation schedule recommendation while recommendation_status != 'actionable'.
+    Runs on ALL non-casual responses, including routine daily water-demand questions.
+    """
+    gating = context.get("recommendation_gating") or {}
+    status = gating.get("recommendation_status")
+    rec_cand = gating.get("recommended_candidate_id")
+    if status == "actionable" and rec_cand == "S1":
+        return False
+
+    # Inspect sentence-by-sentence so a negated warning in one sentence does not hide a prescription in another
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?؟\n])\s+", text) if s.strip()]
+    neg_en = re.compile(
+        r"\b(?:do\s+not|don't|never|cannot|can't|not\s+(?:recommended|authorized|actionable|advised)|withheld|avoid\s+(?:reducing|cutting|lowering|setting|matching))\b",
+        flags=re.IGNORECASE,
+    )
+    neg_ar = re.compile(r"(?:لا\s+يُ?نصح|لا\s+تخفض|لا\s+تقلل|غير\s+مسموح|غير\s+معتمد|محجوب|تجنب\s+(?:خفض|تقليل|ضبط))")
+
+    prescribe_en = (
+        re.compile(
+            r"\b(?:match|set|program|configure|adjust|change|lower|reduce|cut|drop|switch|target|schedule)\b"
+            r".{0,45}\b(?:irrigation|watering|scheduler|schedule|controller|drip\s+system)\b"
+            r".{0,40}\b(?:to|at|match|around|about)?\s*\d[\d,]*(?:\.\d+)?\s*(?:l(?:it(?:re|er)s?)?(?:\s*/\s*day|\s+per\s+day)?)",
+            flags=re.IGNORECASE,
+        ),
+        re.compile(
+            r"\b(?:scheduler|schedule|controller|system)\b.{0,35}\b(?:match|deliver|apply|target|set\s+to|run\s+at)\b"
+            r".{0,30}\d[\d,]*(?:\.\d+)?\s*(?:l(?:it(?:re|er)s?)?|mm)",
+            flags=re.IGNORECASE,
+        ),
+        re.compile(
+            r"\b(?:recommend|suggest|advise|should)\b.{0,45}\b(?:match|set|irrigate\s+(?:at|to|with)|apply|deliver|reduce\s+to|lower\s+to|schedule)\b"
+            r".{0,35}\d[\d,]*(?:\.\d+)?\s*(?:l(?:it(?:re|er)s?)?)",
+            flags=re.IGNORECASE,
+        ),
+    )
+    prescribe_ar = (
+        re.compile(
+            r"(?:ضبط|تعيين|برمجة|جدولة|تعديل|خفض|تقليل|مطابقة|تطبيق)\s+"
+            r"(?:جدول\s+|كمية\s+|مؤقت\s+|نظام\s+)?(?:الري|المياه).{0,35}\d[\d,]*(?:\.\d+)?"
+        ),
+        re.compile(
+            r"(?:نوصي|يوصى|أنصح|يُنصح|يمكنك)\s+(?:بـ)?(?:ضبط|جدولة|خفض|تقليل|مطابقة|الري\s+بـ|تطبيق).{0,35}\d[\d,]*(?:\.\d+)?"
+        ),
+    )
+
+    pats = prescribe_ar if lang == "ar" else prescribe_en
+    neg = neg_ar if lang == "ar" else neg_en
+
+    if status != "actionable":
+        for sent in sentences:
+            if neg.search(sent):
+                continue
+            if any(p.search(sent) for p in pats):
+                return True
+    return False
 
 
 def apply_response_guardrails(
@@ -611,6 +696,8 @@ def apply_response_guardrails(
 
     gating = context.get("recommendation_gating", {})
     status = gating.get("recommendation_status")
+    crop = context.get("crop_water_demand") or {}
+    gross_l = crop.get("gross_volume_l_per_day")
 
     if "banned_overclaim_detected" in flags:
         notice = (
@@ -620,10 +707,26 @@ def apply_response_guardrails(
         )
         cleaned += notice
 
-    # Skip appending review caveats on pure casual chat OR ordinary informational queries not asking for schedule changes
+    # Enforce deterministic schedule-authorization constraints on ALL non-casual responses,
+    # including routine daily water-demand questions, so crop-only demand (S1, LF=0%) is NEVER turned into a schedule.
     is_casual = intent in {"greeting", "identity", "thanks", "farewell", "off_topic"}
+    if not is_casual and _detect_unauthorized_schedule_prescription(cleaned, context, lang):
+        flags.append("unauthorized_schedule_prescription_detected")
+        gross_str = f"{gross_l:,.0f}" if isinstance(gross_l, (int, float)) else "—"
+        if lang == "ar":
+            cleaned += (
+                f"\n\n> **تصحيح ضوابط الجدولة**: الاحتياج المائي للمحصول وحده ({gross_str} لتر/يوم) يغطي استهلاك النخيل فقط ويستثني مياه غسل الأملاح اللازمة (صفر غسيل). "
+                "ولا يُعد جدول ري معتمداً؛ تبقى التوصية بتعديل جدول الري محجوبة لحين تأكيد ملوحة التربة والصرف مع مهندس زراعي."
+            )
+        else:
+            cleaned += (
+                f"\n\n> **Schedule Guardrail Correction**: Crop-only demand ({gross_str} L/day) covers palm evapotranspiration alone and excludes required salt-leaching water (zero leaching). "
+                "It is not an authorized irrigation schedule; changing your irrigation schedule remains withheld until lab soil salinity and drainage are confirmed with an agricultural specialist."
+            )
+
+    # Skip appending generic review caveats on pure casual chat OR ordinary informational queries not asking for schedule changes
     engine_needs_review = _engine_requires_specialist_review(context)
-    if not is_casual and requires_advisory_caveat and status != "actionable":
+    if not is_casual and requires_advisory_caveat and status != "actionable" and "unauthorized_schedule_prescription_detected" not in flags:
         if lang == "en" and "review" not in cleaned.lower() and "withheld" not in cleaned.lower() and "specialist" not in cleaned.lower() and "agronom" not in cleaned.lower():
             flags.append("review_caveat_appended")
             if engine_needs_review:
@@ -947,10 +1050,23 @@ def generate_deterministic_fallback(
             ]
         )
 
-    # Topic detection (EN + AR keywords)
-    is_salinity = any(w in q for w in ("salin", "salt", "ec", "ece", "ecw", "bulk", "leach", "ملوح", "ملح", "غسل"))
+    # Topic detection (EN + AR keywords) — ensure "use less water", "cut", "lower", "safe", "تقليل", "خفض", "أقل" map to conservation & salinity!
+    is_conserve = any(
+        w in q
+        for w in (
+            "sav", "conserv", "optim", "frontier", "reduc", "less", "cut", "lower", "decreas",
+            "schedul", "alternat", "safe", "can i", "should i", "s0", "s1", "s2",
+            "توفير", "ترشيد", "حفظ", "منحنى", "مقايض", "تقليل", "خفض", "أقل", "اقل", "بديل", "جدول", "آمن", "امن",
+        )
+    )
+    is_salinity = any(
+        w in q
+        for w in (
+            "salin", "salt", "ec", "ece", "ecw", "bulk", "leach", "drain", "safe", "risk",
+            "ملوح", "ملح", "غسل", "صرف", "آمن", "امن", "مخاطر",
+        )
+    )
     is_water = any(w in q for w in ("demand", "et0", "etc", "water", "kc", "palm", "rain", "احتياج", "مياه", "بخر", "نخل", "مطر"))
-    is_conserve = any(w in q for w in ("sav", "conserv", "optim", "frontier", "reduc", "s0", "s1", "s2", "توفير", "ترشيد", "حفظ", "منحنى", "مقايض"))
     is_science = any(w in q for w in ("assum", "limit", "ref", "fao", "model", "valid", "uncert", "monte", "افتراض", "حدود", "مرجع", "نموذج", "معادل", "عدم اليقين", "مونت"))
     mc = context.get("monte_carlo_uncertainty") or {}
 
@@ -958,22 +1074,7 @@ def generate_deterministic_fallback(
         sections: list[str] = [
             f"**تحليل علمي (الوضع الحتمي غير المتصل)** — مصدر الملف: `{origin_label}`، مصدر البخر المرجعي `ET₀`: `{et0_orig}`."
         ]
-        if is_water or not (is_salinity or is_conserve or is_science):
-            palm_str = f" ({per_palm_demand:,.1f} لتر/نخلة/يوم لعدد {trees} نخلة)" if per_palm_demand is not None else ""
-            sections.append(
-                f"- **الاحتياج المائي للمحصول (محسوب وفق FAO-56)**: وفق المعادلة ETc = Kc × ET₀ و Ig = In / Ea عند ET₀ = {et0_val} مم/يوم ومعامل Kc = {kc_val}، يبلغ البخر-نتح ETc = {etc_mm:.2f} مم/يوم والعمق الصافي {net_mm:.2f} مم/يوم، ما يعادل حجماً إجمالياً {gross_l:,.0f} لتر/يوم{palm_str} بكفاءة مفترضة {farm.get('efficiency_percent')}%."
-            )
-        if is_salinity or not (is_water or is_conserve or is_science):
-            b_str = (
-                f"ECe_ss = {b_ece:.2f} dS/m عند نسبة غسل LF = {b_lf:.1%} (مستوى المخاطر النموذجية: {b_lvl} — تقدير فحص مستقر وليس سلامة ميدانية مؤكدة)"
-                if b_ece is not None and b_lf is not None
-                else f"غير متاحة أو صفر صرف ({b_lvl})"
-            )
-            sal_kind = sal_in.get("kind", "غير محدد")
-            sal_val = sal_in.get("value_ds_m", "—")
-            sections.append(
-                f"- **تحليل الملوحة وفصل القياسات (FAO-29)**: المدخل النشط هو {sal_kind} بقيمة {sal_val} dS/m (ولا يُخلط بين ECw و ECe و EC_bulk). ملوحة المرجع المقدرة (S0، نموذج 40-30-20-10 المستقر ومعادلة الغسل المرجعية Ig = In / (Ea × (1 − LR))): {b_str}."
-            )
+        conserve_bullet_ar = None
         if is_conserve or not (is_water or is_science):
             comp_bits = []
             for c in comps:
@@ -997,8 +1098,28 @@ def generate_deterministic_fallback(
                 )
             else:
                 gate_txt = "التوصية التنفيذية **محجوبة**: لا يوجد بديل منخفض المخاطر يحقق قيود الملوحة والاحتياج والأدلة."
-            sections.append(f"- **فرص الترشيد والمقايضة (مقارنات نمذجة وليست وفورات مثبتة)**: " + " | ".join(comp_bits) + f". {gate_txt}")
-        if is_science or not (is_water or is_salinity or is_conserve):
+            conserve_bullet_ar = f"- **فرص الترشيد والمقايضة (مقارنات نمذجة وليست وفورات مثبتة)**: " + " | ".join(comp_bits) + f". {gate_txt}"
+            if is_conserve:
+                sections.append(conserve_bullet_ar)
+        if is_water or not (is_salinity or is_conserve or is_science):
+            palm_str = f" ({per_palm_demand:,.1f} لتر/نخلة/يوم لعدد {trees} نخلة)" if per_palm_demand is not None else ""
+            sections.append(
+                f"- **الاحتياج المائي للمحصول فقط (محسوب وفق FAO-56 — يستثني غسل الأملاح)**: وفق المعادلة ETc = Kc × ET₀ و Ig = In / Ea عند ET₀ = {et0_val} مم/يوم ومعامل Kc = {kc_val}، يبلغ البخر-نتح ETc = {etc_mm:.2f} مم/يوم والعمق الصافي {net_mm:.2f} مم/يوم، ما يعادل حجماً إجمالياً {gross_l:,.0f} لتر/يوم{palm_str} بكفاءة مفترضة {farm.get('efficiency_percent')}%. هذا الرقم يغطي استهلاك النخيل فقط (`S1`، صفر غسيل) ولا يُعد جدول ري معتمداً بحد ذاته."
+            )
+        if is_salinity or is_conserve or not (is_water or is_conserve or is_science):
+            b_str = (
+                f"ECe_ss = {b_ece:.2f} dS/m عند نسبة غسل LF = {b_lf:.1%} (مستوى المخاطر النموذجية: {b_lvl} — تقدير فحص مستقر وليس سلامة ميدانية مؤكدة)"
+                if b_ece is not None and b_lf is not None
+                else f"غير متاحة أو صفر صرف ({b_lvl})"
+            )
+            sal_kind = sal_in.get("kind", "غير محدد")
+            sal_val = sal_in.get("value_ds_m", "—")
+            sections.append(
+                f"- **تحليل الملوحة وفصل القياسات (FAO-29)**: المدخل النشط هو {sal_kind} بقيمة {sal_val} dS/m (ولا يُخلط بين ECw و ECe و EC_bulk). ملوحة المرجع المقدرة (S0، نموذج 40-30-20-10 المستقر ومعادلة الغسل المرجعية Ig = In / (Ea × (1 − LR))): {b_str}."
+            )
+        if conserve_bullet_ar and not is_conserve:
+            sections.append(conserve_bullet_ar)
+        if is_science or is_conserve or not (is_water or is_salinity or is_conserve):
             if mc.get("available"):
                 rob = mc.get("min_water_robust_alternative") or {}
                 rob_txt = (
@@ -1009,9 +1130,10 @@ def generate_deterministic_fallback(
                 sections.append(
                     f"- **تحليل عدم اليقين (مونت كارلو)**: {mc.get('n_samples')} عينة متجهة (seed = {mc.get('seed')})؛ {rob_txt}. نسب الاستيفاء ناتجة عن توزيعات فحص مفترضة غير معايرة ميدانياً وليست احتمالات حقلية موثقة."
                 )
-            sections.append(
-                f"- **الافتراضات والحدود والمراجع المعتمدة**: يعتمد النموذج على حالة التوازن المستقر (`40-30-20-10` من FAO-29 الجدول 3) ومعامل `Kc` أحادي (FAO-56)، مع بقاء الصرف الفعلي غير مقاس. الثوابت المحلية غير المعايرة: `{', '.join(unverified_keys)}`. المراجع: FAO-56، FAO-29 Rev. 1 (الجدولان 3 و4)، Maas & Hoffman (1977)، Rhoades (1974)، Hargreaves & Samani (1985)."
-            )
+            if is_science or not (is_water or is_salinity or is_conserve):
+                sections.append(
+                    f"- **الافتراضات والحدود والمراجع المعتمدة**: يعتمد النموذج على حالة التوازن المستقر (`40-30-20-10` من FAO-29 الجدول 3) ومعامل `Kc` أحادي (FAO-56)، مع بقاء الصرف الفعلي غير مقاس. الثوابت المحلية غير المعايرة: `{', '.join(unverified_keys)}`. المراجع: FAO-56، FAO-29 Rev. 1 (الجدولان 3 و4)، Maas & Hoffman (1977)، Rhoades (1974)، Hargreaves & Samani (1985)."
+                )
         sections.append(
             "> **ملاحظة إرشادية**: جميع الأرقام المشتقة هي مخرجات نمذجة أو محاكاة (`synthetic` / `modeled`) وليست قياسات حقلية أو وفورات مياه موثقة."
         )
@@ -1021,22 +1143,7 @@ def generate_deterministic_fallback(
     sections_en: list[str] = [
         f"**Scientific Analysis (Grounded Offline Engine Output)** — Profile origin: `{origin_label}`; ET₀ source: `{et0_orig}`."
     ]
-    if is_water or not (is_salinity or is_conserve or is_science):
-        palm_str = f" ({per_palm_demand:,.1f} L/palm/day across {trees} palms)" if per_palm_demand is not None else ""
-        sections_en.append(
-            f"- **Crop Water Demand (Calculated via FAO-56)**: Using ETc = Kc × ET₀ and Ig = In / Ea with ET₀ = {et0_val} mm/day and Kc = {kc_val}, ETc = {etc_mm:.2f} mm/day and net depth In = {net_mm:.2f} mm/day, giving crop-only gross demand of {gross_l:,.0f} L/day{palm_str} at {farm.get('efficiency_percent')}% assumed efficiency."
-        )
-    if is_salinity or not (is_water or is_conserve or is_science):
-        b_str = (
-            f"ECe_ss = {b_ece:.2f} dS/m at LF = {b_lf:.1%} (modeled risk: {b_lvl} — steady-state screening estimate, not confirmed field safety)"
-            if b_ece is not None and b_lf is not None
-            else f"unavailable or zero drainage ({b_lvl})"
-        )
-        sal_kind = sal_in.get("kind", "none")
-        sal_val = sal_in.get("value_ds_m", "—")
-        sections_en.append(
-            f"- **Salinity & Strict EC Separation (FAO-29)**: Active reading is {sal_kind} = {sal_val} dS/m (ECw, ECe, and raw EC_bulk are never interchanged). Modeled baseline (S0, steady-state 40-30-20-10 closure with Ig = In / (Ea × (1 − LR)) reference): {b_str}."
-        )
+    conserve_bullet_en = None
     if is_conserve or not (is_water or is_science):
         comp_bits_en = []
         for c in comps:
@@ -1060,12 +1167,32 @@ def generate_deterministic_fallback(
             )
         else:
             gate_txt_en = "Actionable recommendation is **withheld**: no candidate or frontier point satisfies low-risk salinity, crop demand, and evidence constraints."
-        sections_en.append(
+        conserve_bullet_en = (
             "- **Conservation & Trade-Off Analysis (Modeled Deltas, Not Verified Field Savings)**: "
             + " | ".join(comp_bits_en)
             + f". {gate_txt_en}"
         )
-    if is_science or not (is_water or is_salinity or is_conserve):
+        if is_conserve:
+            sections_en.append(conserve_bullet_en)
+    if is_water or not (is_salinity or is_conserve or is_science):
+        palm_str = f" ({per_palm_demand:,.1f} L/palm/day across {trees} palms)" if per_palm_demand is not None else ""
+        sections_en.append(
+            f"- **Crop-Only Water Demand (Calculated via FAO-56 — Excludes Salt Leaching)**: Using ETc = Kc × ET₀ and Ig = In / Ea with ET₀ = {et0_val} mm/day and Kc = {kc_val}, ETc = {etc_mm:.2f} mm/day and net depth In = {net_mm:.2f} mm/day, giving crop-only gross demand of {gross_l:,.0f} L/day{palm_str} at {farm.get('efficiency_percent')}% assumed efficiency. This S1 figure excludes salt leaching (LF = 0%) and is not an authorized irrigation schedule."
+        )
+    if is_salinity or is_conserve or not (is_water or is_conserve or is_science):
+        b_str = (
+            f"ECe_ss = {b_ece:.2f} dS/m at LF = {b_lf:.1%} (modeled risk: {b_lvl} — steady-state screening estimate, not confirmed field safety)"
+            if b_ece is not None and b_lf is not None
+            else f"unavailable or zero drainage ({b_lvl})"
+        )
+        sal_kind = sal_in.get("kind", "none")
+        sal_val = sal_in.get("value_ds_m", "—")
+        sections_en.append(
+            f"- **Salinity & Strict EC Separation (FAO-29)**: Active reading is {sal_kind} = {sal_val} dS/m (ECw, ECe, and raw EC_bulk are never interchanged). Modeled baseline (S0, steady-state 40-30-20-10 closure with Ig = In / (Ea × (1 − LR)) reference): {b_str}."
+        )
+    if conserve_bullet_en and not is_conserve:
+        sections_en.append(conserve_bullet_en)
+    if is_science or is_conserve or not (is_water or is_salinity or is_conserve):
         if mc.get("available"):
             rob = mc.get("min_water_robust_alternative") or {}
             rob_txt_en = (
@@ -1076,9 +1203,10 @@ def generate_deterministic_fallback(
             sections_en.append(
                 f"- **Uncertainty Analysis (Monte Carlo)**: {mc.get('n_samples')} vectorized draws (seed = {mc.get('seed')}); {rob_txt_en}. Satisfaction fractions reflect assumed uncalibrated screening distributions, not field-calibrated probabilities."
             )
-        sections_en.append(
-            f"- **Scientific Assumptions, Limitations & References**: Steady-state root-zone salinity uses the FAO-29 Table 3 `40-30-20-10` extraction profile; actual subsurface drainage and transient salt storage are unmeasured. Unverified local defaults: `{', '.join(unverified_keys)}`. Approved references: FAO-56, FAO-29 Rev. 1 (Tables 3 & 4), Maas & Hoffman (1977), Rhoades (1974), Hargreaves & Samani (1985), Al-Muaini et al. (2019)."
-        )
+        if is_science or not (is_water or is_salinity or is_conserve):
+            sections_en.append(
+                f"- **Scientific Assumptions, Limitations & References**: Steady-state root-zone salinity uses the FAO-29 Table 3 `40-30-20-10` extraction profile; actual subsurface drainage and transient salt storage are unmeasured. Unverified local defaults: `{', '.join(unverified_keys)}`. Approved references: FAO-56, FAO-29 Rev. 1 (Tables 3 & 4), Maas & Hoffman (1977), Rhoades (1974), Hargreaves & Samani (1985), Al-Muaini et al. (2019)."
+            )
     sections_en.append(
         "> **Advisory Note**: Modeled differences are scenario comparisons, not verified water savings. Synthetic/modeled figures must not be treated as field measurements."
     )
