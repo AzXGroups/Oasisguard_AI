@@ -55,8 +55,8 @@ def test_tts_disabled_by_default_and_status_exposes_zero_secrets(tmp_path: Path)
     status = tts_status_payload(settings)
     assert status["enabled"] is False
     assert status["ready"] is False
-    assert status["model"] == "gemini-2.5-flash-preview-tts"
-    assert status["fallback_model"] == "gemini-3.8-flash-lite-tts"
+    assert status["model"] == "gemini-3.8-flash-lite-tts"
+    assert status["fallback_model"] == "gemini-3.1-flash-tts-preview"
     assert status["default_voice"] == "Charon"
     assert status["voice_en"] == "Charon"
     assert status["voice_ar"] == "Charon"
@@ -169,8 +169,9 @@ def test_gemini_tts_pcm_to_wav_conversion_verbatim_prompt_and_synthetic_demo_cac
         assert res_ar["cached"] is False
         assert len(captured_requests) == 2
         ar_prompt = captured_requests[1]["contents"][0]["parts"][0]["text"]
-        assert "مستشارة زراعية ودودة وخبيرة" in ar_prompt
-        assert "بصوت نسائي دافئ وحيوي" in ar_prompt
+        # English stage-direction syntax prevents Gemini TTS from reading Arabic meta-instructions aloud
+        assert "warm, lively female arabic agricultural advisor voice" in ar_prompt.lower()
+        assert "اقرأ الملخص الزراعي" not in ar_prompt
         assert "6,353 لتر يومياً" in ar_prompt
         assert "ديسي سيمنز لكل متر" in ar_prompt
         assert "مهندس زراعي" in ar_prompt
@@ -548,7 +549,8 @@ def test_tts_bounded_retries_respect_quotas_and_isolate_dynamic_answers(tmp_path
     # Dynamic answer MUST NEVER populate the shared demo audio cache
     assert get_demo_audio_cache().size() == 0
 
-    # 2. HTTP 429 WITHOUT short retry-after -> strictly respects provider quota (0 retries, attempts == 1)
+    # 2. HTTP 429 WITHOUT short retry-after -> strictly respects provider quota (no retry loop on primary;
+    #    with fallback_model=None stays at attempts == 1)
     q_calls = 0
 
     def quota_long_429(req: httpx.Request) -> httpx.Response:
@@ -560,11 +562,19 @@ def test_tts_bounded_retries_respect_quotas_and_isolate_dynamic_answers(tmp_path
             json={"error": {"message": "Quota exceeded. Please retry in 45s."}},
         )
 
+    no_fb_settings = _make_settings(
+        tmp_path,
+        gemini_tts_model="gemini-3.8-flash-lite-tts",
+        gemini_tts_fallback_model=None,
+        tts_max_retries=1,
+        tts_retry_max_wait_seconds=0.1,
+        tts_rate_limit_rpm=50,
+    )
     with httpx.Client(transport=httpx.MockTransport(quota_long_429)) as client:
         r_q = synthesize_tts_audio(
             "Dynamic Arabic answer about salinity.",
             lang="ar",
-            settings=settings,
+            settings=no_fb_settings,
             voice_name="Charon",
             source_kind="synthetic_demo",
             content_kind="dynamic_answer",

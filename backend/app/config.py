@@ -52,8 +52,8 @@ class Settings(BaseSettings):
 
     # Optional Gemini Text-to-Speech settings (disabled by default; never enables paid billing)
     tts_enabled: bool = False
-    gemini_tts_model: str = "gemini-2.5-flash-preview-tts"
-    gemini_tts_fallback_model: str | None = "gemini-3.8-flash-lite-tts"
+    gemini_tts_model: str = "gemini-3.8-flash-lite-tts"
+    gemini_tts_fallback_model: str | None = "gemini-3.1-flash-tts-preview"
     gemini_tts_voice_en: str = "Charon"
     gemini_tts_voice_ar: str = "Charon"
     tts_timeout_seconds: float = 30.0

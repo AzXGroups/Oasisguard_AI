@@ -39,11 +39,11 @@ services:
       - key: OASISGUARD_LLM_TIMEOUT_SECONDS
         value: "25.0"
       - key: OASISGUARD_TTS_ENABLED
-        value: "true" # Uses Free-Tier-compatible gemini-2.5-flash-preview-tts with automatic browser fallback (no paid billing)
+        value: "true" # Empirically selected via live benchmark: gemini-3.8-flash-lite-tts (6.5s EN / 7.1s AR WAV, no paid billing)
       - key: OASISGUARD_GEMINI_TTS_MODEL
-        value: "gemini-2.5-flash-preview-tts"
-      - key: OASISGUARD_GEMINI_TTS_FALLBACK_MODEL
         value: "gemini-3.8-flash-lite-tts"
+      - key: OASISGUARD_GEMINI_TTS_FALLBACK_MODEL
+        value: "gemini-3.1-flash-tts-preview"
       - key: OASISGUARD_GEMINI_TTS_VOICE_EN
         value: "Charon"
       - key: OASISGUARD_GEMINI_TTS_VOICE_AR

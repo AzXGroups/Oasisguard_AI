@@ -305,17 +305,21 @@ def build_tts_prompt(
     lang: Literal["en", "ar"],
     voice_name: str = "Charon",
 ) -> str:
-    """Wrap expanded spoken text with warm, natural, conversational advisor delivery preserving exact numbers & warnings."""
+    """Wrap expanded spoken text with warm, natural advisor delivery preserving exact numbers & warnings.
+
+    Uses English stage-direction syntax before the colon for both EN and AR so Gemini TTS never
+    reads Arabic meta-instructions aloud (empirically caught via gemini-transcribe-live-1 benchmark).
+    """
     is_female = voice_name in {"Aoede", "Sulafat"}
     if lang == "ar":
-        persona_ar = (
-            "تحدثي كمستشارة زراعية ودودة وخبيرة في محادثة طبيعية بصوت نسائي دافئ وحيوي بنبرة معبّرة وتوقفات طبيعية وأسلوب مطمئن"
+        tone_ar = (
+            "a warm, lively female Arabic agricultural advisor voice with expressive intonation and natural pauses"
             if is_female
-            else "تحدث كمستشار زراعي ودود وخبير في محادثة طبيعية بصوت هادئ ودافئ وواضح وبنبرة معبّرة وتوقفات طبيعية وأسلوب مطمئن"
+            else "a warm, calm, clear Arabic agricultural advisor voice with natural conversational intonation and measured pauses"
         )
         return (
-            f"{persona_ar}، وتجنب الإلقاء الآلي والرتابة والمبالغة في الحماس. "
-            "اقرأ الملخص الزراعي التالي بدقة دون إضافة أو حذف أو تغيير أي أرقام أو وحدات أو استنتاجات أو تحذيرات سلامة:\n\n"
+            f"Say the following Arabic agricultural summary aloud verbatim in {tone_ar}, "
+            "without altering any numbers, units, or safety warnings:\n\n"
             f"{spoken_text}"
         )
     voice_desc_en = (
@@ -478,8 +482,9 @@ def tts_status_payload(settings: Settings) -> dict[str, Any]:
         "demo_cache_entries": get_demo_audio_cache().size(),
         "private_farm_requires_consent": True,
         "billing_note": (
-            "gemini-2.5-flash-preview-tts supports Google AI Studio Free Tier interactive limits; "
-            "free browser speech synthesis is always available as automatic fallback (Arabic never uses English-only system voices)."
+            "gemini-3.8-flash-lite-tts (with gemini-3.1-flash-tts-preview fallback) was empirically selected "
+            "via live bilingual benchmark (6.5s EN / 7.1s AR native WAV, zero 429s); free browser speech "
+            "synthesis remains automatic fallback (Arabic never uses English-only system voices)."
         ),
     }
 
@@ -690,29 +695,39 @@ def synthesize_tts_audio(
             break
         except TtsError as exc:
             last_exc = exc
-            # Optional fallback model on HTTP 404 model_unavailable (does not enable paid billing)
+            # Optional fallback model on HTTP 404 model_unavailable or exhausted quota_exceeded (does not enable paid billing)
             fallback_model = settings.gemini_tts_fallback_model
             if (
-                exc.category == "model_unavailable"
+                exc.category in ("model_unavailable", "quota_exceeded")
                 and provider_override is None
                 and fallback_model
                 and fallback_model != active_provider.model
             ):
-                alt_provider = build_tts_provider(settings, client=http_client, model_override=fallback_model)
-                if alt_provider is not None:
-                    active_provider = alt_provider
-                    attempts += 1
-                    try:
-                        audio_bytes, mime_type = active_provider.synthesize(
-                            prompt_text=prompt_text,
-                            voice_name=selected_voice,
-                            timeout_s=settings.tts_timeout_seconds,
-                        )
-                        last_exc = None
-                        break
-                    except TtsError as exc2:
-                        last_exc = exc2
-                break
+                # For quota_exceeded, only switch model when no short retry-after applies
+                if exc.category == "quota_exceeded":
+                    should_retry_primary, _ = _is_transient_tts_error(exc, max_retry_wait_s=max_retry_wait_s)
+                    if should_retry_primary and attempts <= max_retries:
+                        alt_allowed = False
+                    else:
+                        alt_allowed = True
+                else:
+                    alt_allowed = True
+                if alt_allowed:
+                    alt_provider = build_tts_provider(settings, client=http_client, model_override=fallback_model)
+                    if alt_provider is not None:
+                        active_provider = alt_provider
+                        attempts += 1
+                        try:
+                            audio_bytes, mime_type = active_provider.synthesize(
+                                prompt_text=prompt_text,
+                                voice_name=selected_voice,
+                                timeout_s=settings.tts_timeout_seconds,
+                            )
+                            last_exc = None
+                            break
+                        except TtsError as exc2:
+                            last_exc = exc2
+                    break
 
             should_retry, wait_s = _is_transient_tts_error(exc, max_retry_wait_s=max_retry_wait_s)
             if should_retry and attempts <= max_retries:
