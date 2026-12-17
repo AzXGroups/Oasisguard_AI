@@ -231,9 +231,18 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         page.click("#chat-form button[type='submit']")
         page.wait_for_selector("[data-speak-msg='3']", timeout=10000)
 
-        # Verify per-answer Live Gemini badge + correlation ID on the live LLM bubble
-        live_badge_txt = page.locator(".chat-bubble.assistant .chat-provider-bar").last.inner_text()
-        assert "Live Gemini" in live_badge_txt and "gemini-2.5-flash" in live_badge_txt and "#abc123def456" in live_badge_txt
+        # Verify simplified green "AI Online" indicator (no raw Gemini model name visible by default);
+        # provider, model, latency & correlation ID live inside expandable Technical details!
+        live_bar = page.locator(".chat-bubble.assistant .chat-provider-bar").last
+        live_badge_txt = live_bar.inner_text()
+        assert "AI Online" in live_badge_txt
+        assert "gemini-2.5-flash" not in live_badge_txt
+        assert "#abc123def456" not in live_badge_txt
+        tech_details = page.locator(".chat-bubble.assistant .chat-tech-details").last
+        assert tech_details.get_attribute("open") is None
+        tech_details.locator("summary").click()
+        tech_txt = tech_details.inner_text()
+        assert "gemini-2.5-flash" in tech_txt and "1421 ms" in tech_txt and "#abc123def456" in tech_txt
 
         rendered_text = page.locator(".chat-bubble.assistant .chat-md").last.inner_text()
         rendered_html = page.locator(".chat-bubble.assistant .chat-md").last.inner_html()
@@ -263,9 +272,16 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         page.fill("#chat-input", "هل مستوى الملوحة آمن للنخيل اليوم؟")
         page.click("#chat-form button[type='submit']")
         page.wait_for_selector("[data-speak-msg='1']", timeout=12000)
-        # Verify per-answer Deterministic Fallback badge in Arabic when Gemini key is absent
+        # Verify simplified amber "الإرشاد غير المتصل" (Offline Guidance) indicator in Arabic RTL
+        # while distinguishing AI service unavailability from internet disconnection, with details inside expandable section
         ar_fb_badge = page.locator(".chat-bubble.assistant .chat-provider-bar").last.inner_text()
-        assert "الوضع الحتمي الاحتياطي" in ar_fb_badge and "#" in ar_fb_badge
+        assert "الإرشاد غير المتصل" in ar_fb_badge
+        assert "خدمة الذكاء الاصطناعي غير متاحة" in ar_fb_badge
+        assert "gemini" not in ar_fb_badge.lower()
+        ar_tech = page.locator(".chat-bubble.assistant .chat-tech-details").last
+        ar_tech.locator("summary").click()
+        ar_tech_txt = ar_tech.inner_text()
+        assert "تفاصيل فنية" in ar_tech_txt and "#" in ar_tech_txt and "متصل بالإنترنت" in ar_tech_txt
         ar_farmer_text = page.locator(".chat-bubble.assistant .chat-md").last.inner_text()
         assert "ECe_ss" not in ar_farmer_text and "FAO-56" not in ar_farmer_text
         assert "سلامة ميدانية مؤكدة" in ar_farmer_text

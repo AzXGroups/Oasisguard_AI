@@ -2638,58 +2638,128 @@
     const formatProviderBadge = (m) => {
       if (m.role !== "assistant") return "";
       const isLive = m.mode_used === "llm";
-      const catLabels = isAr
-        ? {
-            quota_exceeded: "تجاوز الحصة",
-            timeout: "انتهت المهلة",
-            authentication_error: "مصادقة غير متاحة",
-            provider_error: "خطأ في المزود",
-            guardrail_rejection: "حماية الضوابط",
-            offline_only_requested: "الوضع غير المتصل",
-            client_error: "تعذر الاتصال",
-          }
-        : {
-            quota_exceeded: "Quota exceeded",
-            timeout: "Timed out",
-            authentication_error: "Auth/key unavailable",
-            provider_error: "Provider error",
-            guardrail_rejection: "Guardrail fallback",
-            offline_only_requested: "Offline mode",
-            client_error: "Connection error",
-          };
-      const label = isLive
+      const isNetOffline = m.fallback_category === "network_offline" || Boolean(m.network_offline);
+      const badgeLabel = isLive
         ? isAr
-          ? `✨ Gemini المباشر${m.model ? ` (${m.model})` : ""}`
-          : `✨ Live Gemini${m.model ? ` (${m.model})` : ""}`
+          ? "المساعد الذكي متصل"
+          : "AI Online"
+        : isNetOffline
+        ? isAr
+          ? "لا يوجد اتصال بالإنترنت"
+          : "No Internet Connection"
         : isAr
-        ? "🧭 الوضع الحتمي الاحتياطي"
-        : "🧭 Deterministic Fallback";
-      const reasonTag = !isLive && m.fallback_category ? catLabels[m.fallback_category] || m.fallback_category : "";
-      const metaBits = [];
-      if (m.latency_ms != null) metaBits.push(`${Math.round(Number(m.latency_ms))} ms`);
-      if (m.correlation_id) metaBits.push(`#${m.correlation_id}`);
+        ? "الإرشاد غير المتصل"
+        : "Offline Guidance";
+      const badgeClass = isLive ? "is-live" : isNetOffline ? "is-offline-net" : "is-fallback";
+      const statusSub = !isLive && !isNetOffline
+        ? isAr
+          ? "خدمة الذكاء الاصطناعي غير متاحة — تم استخدام الإرشاد الحتمي"
+          : "AI service unavailable — using deterministic guidance"
+        : "";
       return `<div class="chat-provider-bar" data-answer-mode="${esc(m.mode_used || "offline_deterministic_fallback")}" data-fallback-cat="${esc(m.fallback_category || "")}">
-        <span class="chat-provider-badge ${isLive ? "is-live" : "is-fallback"}">${esc(label)}</span>
-        ${reasonTag ? `<span class="chat-provider-reason">${esc(reasonTag)}</span>` : ""}
-        ${metaBits.length ? `<span class="chat-provider-meta ltr-num">${esc(metaBits.join(" · "))}</span>` : ""}
+        <span class="chat-provider-badge ${badgeClass}"><span class="status-dot-inline" aria-hidden="true"></span>${esc(badgeLabel)}</span>
+        ${statusSub ? `<span class="chat-provider-sub">${esc(statusSub)}</span>` : ""}
       </div>`;
     };
+
+    const formatTechDetails = (m) => {
+      if (m.role !== "assistant") return "";
+      const isLive = m.mode_used === "llm";
+      const isNetOffline = m.fallback_category === "network_offline" || Boolean(m.network_offline);
+      const catLabels = isAr
+        ? {
+            quota_exceeded: "تجاوز حصة مزود الذكاء الاصطناعي",
+            timeout: "انتهت مهلة استجابة المزود",
+            authentication_error: "مفتاح أو مصادقة المزود غير متاحة",
+            provider_error: "خطأ مؤقت من مزود الذكاء الاصطناعي",
+            guardrail_rejection: "تحويل احتياطي لحماية الضوابط",
+            offline_only_requested: "تم طلب الوضع الحتمي غير المتصل",
+            network_offline: "الجهاز غير متصل بالإنترنت",
+            client_error: "تعذر الوصول إلى الخادم",
+          }
+        : {
+            quota_exceeded: "AI provider quota exceeded",
+            timeout: "AI provider request timed out",
+            authentication_error: "AI credentials unavailable",
+            provider_error: "Temporary AI provider error",
+            guardrail_rejection: "Guardrail fallback triggered",
+            offline_only_requested: "Deterministic offline mode requested",
+            network_offline: "Device has no internet connection",
+            client_error: "Backend connection error",
+          };
+      const rows = [];
+      const providerVal = isLive
+        ? `${m.provider || "gemini"}${m.model ? ` (${m.model})` : ""}`
+        : isAr
+        ? `المحرك الحتمي الاحتياطي${m.provider ? ` (المزود المهيّأ: ${m.provider})` : ""}`
+        : `Deterministic fallback${m.provider ? ` (configured: ${m.provider})` : ""}`;
+      rows.push(`<div><strong>${isAr ? "المزود" : "Provider"}:</strong> <span class="ltr-num">${esc(providerVal)}</span></div>`);
+      rows.push(
+        `<div><strong>${isAr ? "الاتصال" : "Connectivity"}:</strong> ${esc(
+          isNetOffline
+            ? isAr
+              ? "الجهاز غير متصل بالإنترنت"
+              : "Internet disconnected"
+            : isLive
+            ? isAr
+              ? "متصل بالإنترنت وخدمة الذكاء الاصطناعي متاحة"
+              : "Internet connected · AI service available"
+            : isAr
+            ? "متصل بالإنترنت · خدمة الذكاء الاصطناعي غير متاحة حالياً"
+            : "Internet connected · AI service unavailable"
+        )}</div>`
+      );
+      if (!isLive && m.fallback_category) {
+        const reasonTxt = catLabels[m.fallback_category] || m.fallback_category;
+        rows.push(`<div><strong>${isAr ? "سبب التحويل الاحتياطي" : "Fallback reason"}:</strong> ${esc(reasonTxt)}</div>`);
+      }
+      if (m.latency_ms != null) {
+        rows.push(`<div><strong>${isAr ? "زمن الاستجابة" : "Latency"}:</strong> <span class="ltr-num">${Math.round(Number(m.latency_ms))} ms</span></div>`);
+      }
+      if (m.correlation_id) {
+        rows.push(`<div><strong>${isAr ? "معرّف التتبع" : "Correlation ID"}:</strong> <span class="ltr-num">#${esc(m.correlation_id)}</span></div>`);
+      }
+      return `<details class="chat-tech-details">
+        <summary>${isAr ? "تفاصيل فنية" : "Technical details"}</summary>
+        <div class="chat-tech-body">${rows.join("")}</div>
+      </details>`;
+    };
+
+    const headerStatusClass = state.isOffline
+      ? "is-offline-net"
+      : cp.api_key_configured
+      ? "is-live"
+      : "is-fallback";
+    const headerStatusLabel = state.isOffline
+      ? isAr
+        ? "لا يوجد اتصال بالإنترنت"
+        : "No Internet Connection"
+      : cp.api_key_configured
+      ? isAr
+        ? "المساعد الذكي متصل"
+        : "AI Online"
+      : isAr
+      ? "الإرشاد غير المتصل"
+      : "Offline Guidance";
+    const headerStatusTitle = state.isOffline
+      ? isAr
+        ? "الجهاز غير متصل بالإنترنت حالياً"
+        : "Your device is offline"
+      : cp.api_key_configured
+      ? isAr
+        ? "خدمة الذكاء الاصطناعي متاحة مع تحويل تلقائي للإرشاد الحتمي عند الحاجة"
+        : "Live AI available with automatic deterministic fallback"
+      : isAr
+      ? "متصل بالإنترنت، لكن خدمة الذكاء الاصطناعي غير مهيّأة — يتم استخدام الإرشاد الحتمي"
+      : "Internet connected, AI service unconfigured — using deterministic guidance";
 
     root.innerHTML = `
       <div class="section-stack">
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <span class="pill ${cp.api_key_configured ? "pill-live" : "pill-sim"}">
-                ${
-                  cp.api_key_configured
-                    ? isAr
-                      ? `Gemini مهيّأ (${esc(cp.model)})`
-                      : `Gemini Configured (${esc(cp.model)})`
-                    : isAr
-                    ? "الوضع الحتمي غير المتصل"
-                    : "Deterministic Offline Assistant"
-                }
+              <span id="ai-status-pill" class="chat-provider-badge ${headerStatusClass}" title="${esc(headerStatusTitle)}">
+                <span class="status-dot-inline" aria-hidden="true"></span>${esc(headerStatusLabel)}
               </span>
               <select id="ai-audience-sel" aria-label="Response style" style="min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);font:inherit;font-weight:700;">
                 <option value="farmer" ${state.chatAudience === "farmer" ? "selected" : ""}>${esc(tr("ai_audience_farmer"))}</option>
@@ -2720,7 +2790,8 @@
                                    <button type="button" class="btn btn-soft" data-speak-msg="${idx}" style="min-height:36px;padding:4px 10px;font-size:0.78rem;">🔊 ${isAr ? "استمع" : "Listen"}</button>
                                    <button type="button" class="btn btn-outline" data-pause-speech="${idx}" style="min-height:36px;padding:4px 10px;font-size:0.78rem;" hidden>⏸ ${esc(tr("voice_pause"))}</button>
                                    <button type="button" class="btn btn-outline" data-stop-speech style="min-height:36px;padding:4px 10px;font-size:0.78rem;">⏹ ${isAr ? "إيقاف" : "Stop"}</button>
-                                 </div>`
+                                 </div>
+                                 ${formatTechDetails(m)}`
                               : ""
                           }
                         </div>`
@@ -2851,7 +2922,8 @@
         role: "assistant",
         content: `${tr("api_offline")} (${err.message})`,
         mode_used: "offline_deterministic_fallback",
-        fallback_category: "client_error",
+        fallback_category: state.isOffline ? "network_offline" : "client_error",
+        network_offline: Boolean(state.isOffline),
       });
     } finally {
       state.chatBusy = false;
@@ -3260,11 +3332,13 @@
     window.addEventListener("offline", () => {
       state.isOffline = true;
       updateNetworkBanner();
+      if (state.page === "assistant") renderActiveView();
     });
     window.addEventListener("online", async () => {
       state.isOffline = false;
       updateNetworkBanner();
       setError(null);
+      if (state.page === "assistant") renderActiveView();
       if (state.meta && state.meta.public_demo_mode) {
         await ensureDemoSession();
       }
