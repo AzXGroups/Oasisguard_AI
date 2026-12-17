@@ -448,6 +448,7 @@
     vfsSyncedOverride: null,
     vfsPipelineResult: null,
     vfsStaleAnalysis: null,
+    activeSnapshot: null,
   };
 
   function tr(key, vars) {
@@ -1670,6 +1671,78 @@
     };
   }
 
+  function getEffectiveAnalysisPayload() {
+    if (state.activeSnapshot && state.activeSnapshot.analysisRequest && (state.vfsSyncedOverride || state.vfsStaleAnalysis)) {
+      return state.activeSnapshot.analysisRequest;
+    }
+    return buildAnalysisPayload();
+  }
+
+  function getEffectiveBaselineLiters() {
+    const fromAnalysis = state.analysis?.v04_optimization?.baseline_assessment?.daily_liters;
+    if (fromAnalysis != null && Number.isFinite(Number(fromAnalysis))) return Number(fromAnalysis);
+    const fromSnap = state.activeSnapshot?.analysisRequest?.reported_irrigation_l_per_day;
+    if (fromSnap != null && Number.isFinite(Number(fromSnap))) return Number(fromSnap);
+    return Number(state.activeConfig.reported_irrigation_l_per_day || 0);
+  }
+
+  function getEffectiveOrigin() {
+    if (state.vfsSyncedOverride || state.vfsStaleAnalysis) return "simulated_telemetry";
+    return state.activeSnapshot?.origin || state.activeConfig.origin || "synthetic_demonstration";
+  }
+
+  function formatWeatherNote(isAr) {
+    const w = state.weatherMeta;
+    const c = state.activeConfig;
+    if (!w) {
+      return isAr
+        ? "مطر نموذج الطقس لا يُطرح تلقائياً كأمطار فعالة."
+        : "Open-Meteo model precipitation is never automatically subtracted as effective rainfall.";
+    }
+    const days = w.days || [];
+    const dateRange =
+      days.length > 1
+        ? `${days[0].date} → ${days[days.length - 1].date}`
+        : days.length === 1
+          ? days[0].date
+          : "";
+    const provLabel =
+      w.provenance === "open_meteo_cache"
+        ? isAr
+          ? "بيانات طقس مخزنة مؤقتاً (Open-Meteo)"
+          : "Cached weather (Open-Meteo)"
+        : w.provenance === "open_meteo_api"
+          ? isAr
+            ? "طقس مباشر (Open-Meteo)"
+            : "Live weather (Open-Meteo)"
+          : isAr
+            ? "تقدير هارجريفز البديل"
+            : "Hargreaves fallback";
+    let ageStr = "";
+    const fetchedIso = w.fetched_at_utc || w.fetched_at || w.retrieved_at || null;
+    if (fetchedIso) {
+      const parsed = Date.parse(fetchedIso);
+      if (Number.isFinite(parsed)) {
+        const diffMin = Math.max(0, Math.round((Date.now() - parsed) / 60000));
+        const ageText =
+          diffMin < 60
+            ? isAr
+              ? `${diffMin} دقيقة`
+              : `${diffMin} min`
+            : isAr
+              ? `${Math.round(diffMin / 60)} ساعة`
+              : `${Math.round(diffMin / 60)} hr`;
+        ageStr = isAr ? ` · عمر البيانات: ${ageText}` : ` · Cache age: ${ageText}`;
+      }
+    }
+    const obsPart = dateRange
+      ? isAr
+        ? ` · تواريخ الرصد/التوقع: ${dateRange}`
+        : ` · Observation/forecast dates: ${dateRange}`
+      : "";
+    return `${provLabel} · ET₀ = ${fmtNum(c.et0_mm_per_day, 2)} mm/day${obsPart}${ageStr}`;
+  }
+
   function activeFarmName() {
     const c = state.activeConfig;
     if (c.name_en) return state.lang === "ar" ? c.name_ar : c.name_en;
@@ -1714,6 +1787,12 @@
       ]);
       if (reqId !== state.analysisSeq || reqLang !== state.lang) return;
       state.analysis = analysisRes;
+      state.activeSnapshot = {
+        analysisRequest: payload,
+        analysis: analysisRes,
+        origin: payload.scenario_origin || state.activeConfig.origin || "synthetic_demonstration",
+        capturedAt: new Date().toISOString(),
+      };
       if (needVf) state.vfState = vfRes;
       updateStatusStrip();
       renderActiveView();
@@ -1764,6 +1843,7 @@
     state.vfsSyncedOverride = null;
     state.vfsPipelineResult = null;
     state.vfsStaleAnalysis = null;
+    state.activeSnapshot = null;
     if (state.histSimAbort) {
       try {
         state.histSimAbort.abort();
@@ -1922,16 +2002,18 @@
     }
     const opt = res.v04_optimization || {};
     const crop = res.crop || {};
-    const trees = Math.max(1, Number(state.activeConfig.tree_count || 50));
+    const trees = Math.max(1, Number(state.activeSnapshot?.analysisRequest?.tree_count || state.activeConfig.tree_count || 50));
     const cropL = Number(crop.gross_volume_l_per_day || 0);
     const perPalmL = cropL / trees;
-    const baseL = Number(state.activeConfig.reported_irrigation_l_per_day || 0);
+    const baseL = getEffectiveBaselineLiters();
     const isDemo = Boolean(opt.is_synthetic_demo);
+    const isSimTelemActive = Boolean(state.vfsSyncedOverride);
+    const isStaleVfs = Boolean(state.vfsStaleAnalysis);
     const recStatus = opt.recommendation_status || "none_feasible";
-    const bestAlt = opt.actionable_recommendation || opt.best_feasible_alternative;
+    const bestAlt = isStaleVfs ? null : opt.actionable_recommendation || opt.best_feasible_alternative;
     const bRisk = opt.baseline_assessment?.risk || {};
     const bLvl = bRisk.level || "insufficient_evidence";
-    const topMeas = opt.measurement_intelligence?.top_priority_measurement || null;
+    const topMeas = isStaleVfs ? null : opt.measurement_intelligence?.top_priority_measurement || null;
 
     let cautionTone = "";
     let cautionTitle = tr("caution_review_title");
@@ -1960,7 +2042,17 @@
       cautionBody = tr("caution_insuff_body");
     }
 
-    const currTag = isDemo ? tr("kpi_curr_tag_demo") : tr("kpi_curr_tag_real");
+    const currTag = isStaleVfs
+      ? state.lang === "ar"
+        ? "آخر تحليل صالح — بيانات استشعار قديمة"
+        : "Last valid analysis — outdated telemetry"
+      : isSimTelemActive
+        ? state.lang === "ar"
+          ? "بيانات استشعار محاكاة (SIMULATED TELEMETRY)"
+          : "SIMULATED TELEMETRY"
+        : isDemo
+          ? tr("kpi_curr_tag_demo")
+          : tr("kpi_curr_tag_real");
     const nextTitle = topMeas ? (state.lang === "ar" ? topMeas.title_ar : topMeas.title_en) : "";
     const nextPlain = topMeas ? (state.lang === "ar" ? topMeas.plain_ar : topMeas.plain_en) : "";
 
@@ -2181,16 +2273,20 @@
       }
       speakBtn.onclick = () => {
         const riskLabel = tr(`risk_${bRisk.level || "insufficient_evidence"}`);
-        const script = buildHomeSpokenSummary({
-          farmName: activeFarmName(),
-          cropL,
-          perPalmL,
-          baseL,
-          riskLabel,
-          cautionTitle,
-          topCheckTitle: nextTitle,
-          lang: state.lang,
-        });
+        const script = state.vfsStaleAnalysis
+          ? state.lang === "ar"
+            ? `آخر تحليل صالح — بيانات استشعار قديمة. بيانات الاستشعار المحاكاة حالياً غير صالحة أو قديمة أو غير متصلة. آخر ري مرجعي محلل كان ${Math.round(baseL)} لتر يومياً، ولا تُعد التوصيات السابقة حالية؛ يرجى استعادة قياسات صالحة وإعادة التحليل أولاً.`
+            : `Last valid analysis — outdated telemetry. Simulated telemetry is currently invalid, stale, or disconnected. The last analyzed baseline irrigation was ${Math.round(baseL)} litres per day. Previous irrigation guidance is withheld until valid measurements are successfully analyzed.`
+          : buildHomeSpokenSummary({
+              farmName: activeFarmName(),
+              cropL,
+              perPalmL,
+              baseL,
+              riskLabel,
+              cautionTitle,
+              topCheckTitle: nextTitle,
+              lang: state.lang,
+            });
         speakWithOptionalGemini({
           text: script,
           lang: state.lang,
@@ -2226,6 +2322,18 @@
 
     root.innerHTML = `
       <div class="section-stack">
+        ${renderVfsStaleBanner(isAr)}
+        ${state.vfsSyncedOverride
+          ? `<div class="caution-banner" role="note" id="myfarm-sim-telem-note">
+               <span aria-hidden="true">📡</span>
+               <div><strong>${isAr ? "بيانات استشعار محاكاة نشطة حالياً (SIMULATED TELEMETRY)" : "Active SIMULATED TELEMETRY Snapshot"}:</strong> ${
+                 isAr
+                   ? "الحقول أدناه هي مدخلات المزرعة اليدوية القابلة للتعديل. الضغط على «تطبيق وحساب» سيفصل المحاكاة ويعيد التحليل بناءً على القيم اليدوية أدناه."
+                   : "The fields below are editable manual farm inputs. Submitting this form will exit simulated telemetry and recalculate from your manual inputs."
+               }</div>
+             </div>`
+          : ""
+        }
         <div class="card">
           <h2 class="section-title">🌴 ${esc(tr("nav_my_farm"))}</h2>
           <p class="muted">${esc(tr("my_farm_onboard"))}</p>
@@ -2233,11 +2341,11 @@
             <div class="form-grid">
               <div class="field">
                 <label for="cfg-area">${isAr ? "المساحة (م²)" : "Area (m²)"}</label>
-                <input id="cfg-area" type="number" min="1" step="10" value="${esc(c.area_m2)}" />
+                <input id="cfg-area" type="number" min="1" step="any" required value="${esc(c.area_m2)}" />
               </div>
               <div class="field">
                 <label for="cfg-trees">${isAr ? "عدد النخيل" : "Date palms"}</label>
-                <input id="cfg-trees" type="number" min="1" step="1" value="${esc(c.tree_count)}" />
+                <input id="cfg-trees" type="number" min="1" step="1" required value="${esc(c.tree_count)}" />
               </div>
               <div class="field">
                 <label for="cfg-method">${isAr ? "طريقة الري" : "Irrigation method"}</label>
@@ -2250,23 +2358,23 @@
               </div>
               <div class="field">
                 <label for="cfg-base">${isAr ? "الري الحالي / المرجعي (لتر/يوم)" : "Current baseline irrigation (L/day)"}</label>
-                <input id="cfg-base" type="number" min="0" step="100" value="${esc(c.reported_irrigation_l_per_day)}" />
+                <input id="cfg-base" type="number" min="0" step="any" required value="${esc(c.reported_irrigation_l_per_day)}" />
               </div>
               <div class="field">
                 <label for="cfg-et0">${isAr ? "البخر المرجعي ET₀ (مم/يوم)" : "Reference ET₀ (mm/day)"}</label>
-                <input id="cfg-et0" type="number" min="0" max="30" step="0.1" value="${esc(c.et0_mm_per_day)}" />
+                <input id="cfg-et0" type="number" min="0" max="30" step="any" required value="${esc(c.et0_mm_per_day)}" />
               </div>
               <div class="field">
                 <label for="cfg-kc">${isAr ? "معامل المحصول Kc" : "Crop coefficient (Kc)"}</label>
-                <input id="cfg-kc" type="number" min="0" max="2" step="0.05" value="${esc(c.kc)}" />
+                <input id="cfg-kc" type="number" min="0" max="2" step="any" required value="${esc(c.kc)}" />
               </div>
               <div class="field">
                 <label for="cfg-eff">${isAr ? "كفاءة الري (%)" : "Application efficiency (%)"}</label>
-                <input id="cfg-eff" type="number" min="1" max="100" step="1" value="${esc(c.efficiency_percent)}" />
+                <input id="cfg-eff" type="number" min="1" max="100" step="any" required value="${esc(c.efficiency_percent)}" />
               </div>
               <div class="field">
                 <label for="cfg-rain">${isAr ? "الأمطار الفعالة (مم/يوم)" : "Effective rain (mm/day)"}</label>
-                <input id="cfg-rain" type="number" min="0" step="0.1" value="${esc(c.effective_rain_mm_per_day)}" />
+                <input id="cfg-rain" type="number" min="0" step="any" required value="${esc(c.effective_rain_mm_per_day)}" />
               </div>
               <div class="field">
                 <label for="cfg-rain-orig">${isAr ? "مصدر الأمطار الفعالة" : "Effective rain source"}</label>
@@ -2286,7 +2394,7 @@
               </div>
               <div class="field">
                 <label for="cfg-ec">${isAr ? "قراءة الملوحة (dS/m)" : "Salinity reading (dS/m)"}</label>
-                <input id="cfg-ec" type="number" min="0" max="40" step="0.1" value="${esc(c.ec_value_ds_m)}" />
+                <input id="cfg-ec" type="number" min="0" max="40" step="any" required value="${esc(c.ec_value_ds_m)}" />
               </div>
               <div class="field" id="cfg-date-wrap" ${c.salinity_kind === "ece" ? "" : "hidden"}>
                 <label for="cfg-measured-at">${isAr ? "تاريخ فحص ECe المخبري (اختياري)" : "Lab ECe sampling date (optional)"}</label>
@@ -2294,7 +2402,7 @@
               </div>
               <div class="field" id="cfg-prev-ece-wrap" ${c.salinity_kind === "ece" ? "" : "hidden"}>
                 <label for="cfg-prev-ece">${isAr ? "قراءة ECe مخبرية سابقة (اختياري، dS/m)" : "Previous lab ECe reading (optional, dS/m)"}</label>
-                <input id="cfg-prev-ece" type="number" min="0" max="40" step="0.1" placeholder="${isAr ? "يُترك فارغاً إذا لم يوجد" : "Leave blank if none"}" value="${c.previous_ece_ds_m != null ? esc(c.previous_ece_ds_m) : ""}" />
+                <input id="cfg-prev-ece" type="number" min="0" max="40" step="any" placeholder="${isAr ? "يُترك فارغاً إذا لم يوجد" : "Leave blank if none"}" value="${c.previous_ece_ds_m != null ? esc(c.previous_ece_ds_m) : ""}" />
               </div>
               <div class="field">
                 <label for="cfg-origin">${isAr ? "نوع السجل" : "Input origin"}</label>
@@ -2319,19 +2427,14 @@
         <div class="card">
           <h2 class="section-title">🌤️ ${isAr ? "الطقس والبخر المرجعي (Open-Meteo / هارجريفز)" : "Live Weather & Offline ET₀ Fallback"}</h2>
           <div class="form-grid" style="margin-bottom:12px;">
-            <div class="field"><label for="w-lat">${isAr ? "خط العرض" : "Latitude"}</label><input id="w-lat" type="number" step="0.001" value="${esc(c.latitude ?? 23.652)}" /></div>
-            <div class="field"><label for="w-lon">${isAr ? "خط الطول" : "Longitude"}</label><input id="w-lon" type="number" step="0.001" value="${esc(c.longitude ?? 53.706)}" /></div>
+            <div class="field"><label for="w-lat">${isAr ? "خط العرض" : "Latitude"}</label><input id="w-lat" type="number" min="-90" max="90" step="any" value="${esc(c.latitude ?? 23.652)}" /></div>
+            <div class="field"><label for="w-lon">${isAr ? "خط الطول" : "Longitude"}</label><input id="w-lon" type="number" min="-180" max="180" step="any" value="${esc(c.longitude ?? 53.706)}" /></div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;">
             <button type="button" class="btn btn-primary" id="btn-fetch-om">🌐 ${esc(tr("weather_fetch_btn"))}</button>
             <button type="button" class="btn btn-soft" id="btn-fetch-hg">🌡️ ${esc(tr("weather_harg_btn"))}</button>
           </div>
-          <p class="muted" id="weather-note" style="margin-top:10px;">${state.weatherMeta
-        ? `${esc(state.weatherMeta.attribution || state.weatherMeta.provenance)} · ET₀ = ${fmtNum(c.et0_mm_per_day, 2)} mm/day`
-        : isAr
-          ? "مطر نموذج الطقس لا يُطرح تلقائياً كأمطار فعالة."
-          : "Open-Meteo model precipitation is never automatically subtracted as effective rainfall."
-      }</p>
+          <p class="muted" id="weather-note" style="margin-top:10px;">${esc(formatWeatherNote(isAr))}</p>
           ${wDays.length
         ? `<div class="table-wrap" style="margin-top:10px;"><table class="og-table">
                   <thead><tr><th>${isAr ? "التاريخ" : "Date"}</th><th>ET₀ (mm/d)</th><th>Tmax (°C)</th><th>Tmin (°C)</th><th>${isAr ? "مطر النموذج (مم)" : "Model Rain (mm)"}</th></tr></thead>
@@ -2412,6 +2515,9 @@
         origin: document.getElementById("cfg-origin").value,
         drainage_evidence_confirmed: document.getElementById("cfg-drainage").checked,
       };
+      state.vfsSyncedOverride = null;
+      state.vfsPipelineResult = null;
+      state.vfsStaleAnalysis = null;
       state.histSim = null;
       refreshAnalysis();
     };
@@ -2429,6 +2535,9 @@
         if (w.days && w.days[0]) {
           state.activeConfig.et0_mm_per_day = Number(w.days[0].et0_fao_evapotranspiration_mm);
         }
+        state.vfsSyncedOverride = null;
+        state.vfsStaleAnalysis = null;
+        state.histSim = null;
         await refreshAnalysis();
       } catch (err) {
         setError(err.message);
@@ -2447,6 +2556,9 @@
         if (w.days && w.days[0]) {
           state.activeConfig.et0_mm_per_day = Number(w.days[0].et0_fao_evapotranspiration_mm);
         }
+        state.vfsSyncedOverride = null;
+        state.vfsStaleAnalysis = null;
+        state.histSim = null;
         await refreshAnalysis();
       } catch (err) {
         setError(err.message);
@@ -2686,6 +2798,9 @@
         state.activeConfig[key] = Number(inp.value);
         if (key === "ec_value_ds_m") state.activeConfig.salinity_kind = "ecw";
         if (key === "et0_mm_per_day") state.simPlaybackOverride = null;
+        state.vfsSyncedOverride = null;
+        state.vfsPipelineResult = null;
+        state.vfsStaleAnalysis = null;
         state.histSim = null;
         refreshAnalysis();
       };
@@ -2904,13 +3019,20 @@
           bulk_ec25_ds_m: resp.mapped_inputs.bulk_soil_ec_ds_m_observed ?? null,
         };
         state.analysis = resp.analysis;
+        state.histSim = null;
+        state.activeSnapshot = {
+          analysisRequest: resp.analysis_request || buildAnalysisPayload(),
+          analysis: resp.analysis,
+          origin: "simulated_telemetry",
+          capturedAt: new Date().toISOString(),
+        };
         // Also refresh Virtual Farm visual state using the exact same synced simulated telemetry
         const vfRes = await apiJson(
           `/virtual-farm/state?alternative_mode=${encodeURIComponent(state.simAltMode)}&lang=${state.lang}&farm_name=${encodeURIComponent(activeFarmName())}`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(buildAnalysisPayload()),
+            body: JSON.stringify(getEffectiveAnalysisPayload()),
           }
         );
         state.vfState = vfRes;
@@ -3011,7 +3133,7 @@
           <!-- Inner PCB chip -->
           <rect x="16" y="38" width="76" height="44" rx="5" fill="#1b4d3a"/>
           <text x="54" y="57" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">ESP32-S3</text>
-          <text x="54" y="72" text-anchor="middle" font-size="9" fill="#d3e4cc">v0.9.0-sim</text>
+          <text x="54" y="72" text-anchor="middle" font-size="9" fill="#d3e4cc">v0.8.0-sim</text>
           <!-- Telemetry Status Pill inside enclosure -->
           <rect x="102" y="38" width="102" height="44" rx="6" fill="${statusFill}" stroke="${nodeColor}" stroke-width="1"/>
           <text x="153" y="56" text-anchor="middle" font-size="9.5" font-weight="700" fill="${nodeColor}">${esc(String(overall).toUpperCase())}</text>
@@ -4028,23 +4150,26 @@
           question,
           lang: state.lang,
           audience: state.chatAudience,
-          analysis: buildAnalysisPayload(),
+          analysis: getEffectiveAnalysisPayload(),
           farm_profile: {
             name: activeFarmName(),
-            origin: state.vfsSyncedOverride ? "simulated_telemetry" : state.activeConfig.origin,
+            origin: getEffectiveOrigin(),
           },
           weather_meta: state.weatherMeta || { provenance: state.activeConfig.origin },
           dashboard_context: {
             workspace: state.chatAudience === "farmer" ? "Farm Dashboard" : "Advanced Analytics",
             active_page: state.page,
-            source_mode: state.vfsSyncedOverride
-              ? "simulated_telemetry"
-              : state.sourceId.startsWith("demo:")
-                ? "synthetic"
-                : "saved_farm",
+            source_mode:
+              state.vfsSyncedOverride || state.vfsStaleAnalysis
+                ? "simulated_telemetry"
+                : state.sourceId.startsWith("demo:")
+                  ? "synthetic"
+                  : "saved_farm",
             active_scenario: activeFarmName(),
-            virtual_station_active: Boolean(state.vfsSyncedOverride),
-            virtual_station: state.vfsSyncedOverride ? state.vfsState?.latest || null : null,
+            virtual_station_active: Boolean(state.vfsSyncedOverride || state.vfsStaleAnalysis),
+            telemetry_stale: Boolean(state.vfsStaleAnalysis),
+            telemetry_stale_info: state.vfsStaleAnalysis || null,
+            virtual_station: state.vfsSyncedOverride || state.vfsStaleAnalysis ? state.vfsState?.latest || null : null,
             salinity_indicator: {
               level: bRisk.level || "insufficient_evidence",
               modeled_baseline_ece_ds_m: bRisk.ece_projected_ds_m ?? null,
@@ -4221,15 +4346,21 @@
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              analysis: buildAnalysisPayload(),
+              analysis: getEffectiveAnalysisPayload(),
               farm_profile: {
                 name: activeFarmName(),
-                origin: state.vfsSyncedOverride ? "simulated_telemetry" : state.activeConfig.origin,
+                origin: getEffectiveOrigin(),
               },
               weather_meta: state.weatherMeta,
               lang: state.lang,
               fmt,
               style,
+              telemetry_stale: Boolean(state.vfsStaleAnalysis),
+              telemetry_stale_note: state.vfsStaleAnalysis
+                ? state.lang === "ar"
+                  ? "آخر تحليل صالح — بيانات استشعار قديمة: بيانات الاستشعار المحاكاة حالياً غير صالحة أو قديمة أو غير متصلة؛ التوصيات السابقة ليست حالية."
+                  : "Last valid analysis — outdated telemetry: simulated telemetry is currently invalid, stale, or disconnected; previous recommendations are NOT current."
+                : null,
             }),
           });
           const hash = resp.headers.get("X-OasisGuard-Input-Hash") || "";
@@ -4252,9 +4383,15 @@
   }
 
   /* ===================== VIEW 6: ADVANCED ANALYTICS (Scientific Engine + B + C) ===================== */
-  function buildFrontierSvg(opt) {
+  function buildFrontierSvg(opt, isAr = false) {
     const frontier = opt.frontier || [];
-    if (!frontier.length) return `<p class="muted">Frontier unavailable without irrigation-water ECw and positive net demand.</p>`;
+    if (!frontier.length) {
+      return `<p class="muted">${
+        isAr
+          ? "منحنى المقايضة غير متاح دون ملوحة مياه الري (ECw) واحتياج صافٍ موجب."
+          : "Frontier unavailable without irrigation-water ECw and positive net demand."
+      }</p>`;
+    }
     const W = 680, H = 260, padL = 52, padR = 20, padT = 20, padB = 38;
     const xs = frontier.map((p) => p.daily_liters);
     const ys = frontier.map((p) => p.modeled_ece_ss || 0);
@@ -4269,7 +4406,7 @@
     const y68 = sy(6.8).toFixed(1);
 
     return `
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Water-Salinity Trade-Off Frontier">
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${isAr ? "منحنى مقايضة المياه والملوحة" : "Water-Salinity Trade-Off Frontier"}">
         <rect x="${padL}" y="${y4}" width="${W - padL - padR}" height="${H - padB - Number(y4)}" fill="#DCFCE7" opacity="0.45"/>
         <rect x="${padL}" y="${y68}" width="${W - padL - padR}" height="${Number(y4) - Number(y68)}" fill="#FEF3C7" opacity="0.45"/>
         <rect x="${padL}" y="${padT}" width="${W - padL - padR}" height="${Number(y68) - padT}" fill="#FEE2E2" opacity="0.3"/>
@@ -4284,8 +4421,8 @@
         .join("")}
         <text x="${padL + 6}" y="${Number(y4) - 4}" font-size="11" fill="#166534" font-weight="700">ECe_t = 4.0 dS/m</text>
         <text x="${padL + 6}" y="${Number(y68) - 4}" font-size="11" fill="#991B1B" font-weight="700">ECe_90 = 6.8 dS/m</text>
-        <text x="${W / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#334155">Applied irrigation water (L/day)</text>
-        <text x="14" y="${H / 2}" transform="rotate(-90 14 ${H / 2})" text-anchor="middle" font-size="11" fill="#334155">Modeled ECe_ss (dS/m)</text>
+        <text x="${W / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#334155">${isAr ? "مياه الري المطبقة (لتر/يوم)" : "Applied irrigation water (L/day)"}</text>
+        <text x="14" y="${H / 2}" transform="rotate(-90 14 ${H / 2})" text-anchor="middle" font-size="11" fill="#334155">${isAr ? "ملوحة التربة النموذجية ECe_ss (dS/m)" : "Modeled ECe_ss (dS/m)"}</text>
       </svg>`;
   }
 
@@ -4311,13 +4448,13 @@
         ${renderVfsStaleBanner(isAr)}
         <div class="card">
           <h2 class="section-title">📈 ${esc(tr("analytics_frontier"))}</h2>
-          <div class="chart-box">${buildFrontierSvg(opt)}</div>
+          <div class="chart-box">${buildFrontierSvg(opt, isAr)}</div>
           <div class="table-wrap" style="margin-top:14px;">
             <table class="og-table">
-              <thead><tr><th>${isAr ? "الاستراتيجية" : "Strategy"}</th><th>L/day</th><th>LF</th><th>ECe_ss (dS/m)</th><th>${isAr ? "المخاطر" : "Risk"}</th><th>${isAr ? "مراجعة" : "Review"}</th></tr></thead>
+              <thead><tr><th>${isAr ? "الاستراتيجية" : "Strategy"}</th><th>${isAr ? "لتر/يوم" : "L/day"}</th><th>LF</th><th>ECe_ss (dS/m)</th><th>${isAr ? "المخاطر" : "Risk"}</th><th>${isAr ? "مراجعة" : "Review"}</th></tr></thead>
               <tbody>
                 <tr>
-                  <td><strong>S0 (Baseline)</strong></td>
+                  <td><strong>${isAr ? "S0 (المرجع الحالي)" : "S0 (Baseline)"}</strong></td>
                   <td class="ltr-num">${fmtNum(baseA.daily_liters, 1)}</td>
                   <td class="ltr-num">${baseA.risk?.lf != null ? fmtNum(baseA.risk.lf * 100, 1) + "%" : "—"}</td>
                   <td class="ltr-num">${baseA.risk?.ece_projected_ds_m != null ? fmtNum(baseA.risk.ece_projected_ds_m, 2) : "—"}</td>
@@ -4345,12 +4482,16 @@
         ? `<div class="card">
                 <h2 class="section-title">⚖️ ${esc(tr("analytics_ref"))}</h2>
                 <div class="table-wrap"><table class="og-table">
-                  <thead><tr><th>Formula</th><th>LR</th><th>Modeled ECe_ss (dS/m)</th></tr></thead>
+                  <thead><tr><th>${isAr ? "المعادلة" : "Formula"}</th><th>LR</th><th>${isAr ? "ملوحة التربة النموذجية ECe_ss (dS/m)" : "Modeled ECe_ss (dS/m)"}</th></tr></thead>
                   <tbody>
-                    <tr><td>Conventional FAO-29: <code dir="ltr">${esc(refL.conventional_fao29?.formula)}</code></td><td class="ltr-num">${refL.conventional_fao29?.lr != null ? fmtNum(refL.conventional_fao29.lr * 100, 2) + "%" : "Infeasible"}</td><td class="ltr-num">${refL.conventional_fao29?.modeled_ece_ss_ds_m != null ? fmtNum(refL.conventional_fao29.modeled_ece_ss_ds_m, 2) : "—"}</td></tr>
-                    <tr><td>High-Frequency Drip FAO-29: <code dir="ltr">${esc(refL.high_frequency_fao29?.formula)}</code></td><td class="ltr-num">${refL.high_frequency_fao29?.lr != null ? fmtNum(refL.high_frequency_fao29.lr * 100, 2) + "%" : "Infeasible"}</td><td class="ltr-num">${refL.high_frequency_fao29?.modeled_ece_ss_ds_m != null ? fmtNum(refL.high_frequency_fao29.modeled_ece_ss_ds_m, 2) : "—"}</td></tr>
+                    <tr><td>${isAr ? "غسل FAO-29 التقليدي:" : "Conventional FAO-29:"} <code dir="ltr">${esc(refL.conventional_fao29?.formula)}</code></td><td class="ltr-num">${refL.conventional_fao29?.lr != null ? fmtNum(refL.conventional_fao29.lr * 100, 2) + "%" : (isAr ? "غير ممكن" : "Infeasible")}</td><td class="ltr-num">${refL.conventional_fao29?.modeled_ece_ss_ds_m != null ? fmtNum(refL.conventional_fao29.modeled_ece_ss_ds_m, 2) : "—"}</td></tr>
+                    <tr><td>${isAr ? "التنقيط عالي التردد FAO-29:" : "High-Frequency Drip FAO-29:"} <code dir="ltr">${esc(refL.high_frequency_fao29?.formula)}</code></td><td class="ltr-num">${refL.high_frequency_fao29?.lr != null ? fmtNum(refL.high_frequency_fao29.lr * 100, 2) + "%" : (isAr ? "غير ممكن" : "Infeasible")}</td><td class="ltr-num">${refL.high_frequency_fao29?.modeled_ece_ss_ds_m != null ? fmtNum(refL.high_frequency_fao29.modeled_ece_ss_ds_m, 2) : "—"}</td></tr>
                   </tbody></table></div>
-                <p class="muted" style="margin-top:10px;">${esc(refL.localized_drip_limitation)}</p>
+                <p class="muted" style="margin-top:10px;">${esc(
+                  isAr
+                    ? "قيد التنقيط الموضعي: تطبيق نموذج الامتصاص المنتظم (40-30-20-10 في FAO-29) على التنقيط عالي التردد هو تقريب فحص متحفظ؛ إذ تدفع النقاطات الأملاح نحو محيط البصلة الرطبة ويتطلب ذلك تحققاً زراعياً ميدانياً."
+                    : refL.localized_drip_limitation
+                )}</p>
               </div>`
         : ""
       }
@@ -4359,7 +4500,7 @@
           <h2 class="section-title">🌱 ${esc(tr("analytics_mh"))}</h2>
           <div class="table-wrap">
             <table class="og-table">
-              <thead><tr><th>Target ECe (dS/m)</th><th>Theoretical Rel. Yield (%)</th><th>LF</th><th>L/day</th><th>Governance</th></tr></thead>
+              <thead><tr><th>${isAr ? "الهدف ECe (dS/m)" : "Target ECe (dS/m)"}</th><th>${isAr ? "الإنتاجية النسبية النظرية (%)" : "Theoretical Rel. Yield (%)"}</th><th>LF</th><th>${isAr ? "لتر/يوم" : "L/day"}</th><th>${isAr ? "الحوكمة" : "Governance"}</th></tr></thead>
               <tbody>
                 ${ypRows
         .map(
@@ -4368,7 +4509,11 @@
                       <td class="ltr-num">${y.fao29_table4_yield_pct}% (${y.maas_hoffman_relative_yield_pct}%)</td>
                       <td class="ltr-num">${y.lf_required != null ? fmtNum(y.lf_required * 100, 1) + "%" : "—"}</td>
                       <td class="ltr-num">${y.daily_liters != null ? fmtNum(y.daily_liters, 1) : "—"}</td>
-                      <td>${y.is_default_target ? "Conservative default target" : "Exploratory (review-only, never actionable)"}</td>
+                      <td>${
+                        y.is_default_target
+                          ? (isAr ? "هدف افتراضي متحفظ" : "Conservative default target")
+                          : (isAr ? "استكشافي للمراجعة فقط (غير تنفيذي أبداً)" : "Exploratory (review-only, never actionable)")
+                      }</td>
                     </tr>`
         )
         .join("")}
@@ -4396,14 +4541,20 @@
           ${mc.available
         ? `<p style="font-weight:700;color:var(--forest);margin:0 0 8px;">
                   ${mc.min_water_robust_alternative
-          ? `${mc.min_water_robust_alternative.option_id}: ${fmtNum(mc.min_water_robust_alternative.daily_liters, 0)} L/day · Assumed satisfaction ${fmtNum(mc.min_water_robust_alternative.constraint_satisfaction_fraction * 100, 1)}% · ECe p50 ${fmtNum(mc.min_water_robust_alternative.ece_ss_p50_ds_m, 2)} dS/m [p05–p95: ${fmtNum(mc.min_water_robust_alternative.ece_ss_p05_ds_m, 2)}–${fmtNum(mc.min_water_robust_alternative.ece_ss_p95_ds_m, 2)}]`
+          ? isAr
+            ? `${mc.min_water_robust_alternative.option_id}: <span class="ltr-num">${fmtNum(mc.min_water_robust_alternative.daily_liters, 0)} L/day</span> · استيفاء مفترض <span class="ltr-num">${fmtNum(mc.min_water_robust_alternative.constraint_satisfaction_fraction * 100, 1)}%</span> · وسيط ECe p50 <span class="ltr-num">${fmtNum(mc.min_water_robust_alternative.ece_ss_p50_ds_m, 2)} dS/m [p05–p95: ${fmtNum(mc.min_water_robust_alternative.ece_ss_p05_ds_m, 2)}–${fmtNum(mc.min_water_robust_alternative.ece_ss_p95_ds_m, 2)}]</span>`
+            : `${mc.min_water_robust_alternative.option_id}: ${fmtNum(mc.min_water_robust_alternative.daily_liters, 0)} L/day · Assumed satisfaction ${fmtNum(mc.min_water_robust_alternative.constraint_satisfaction_fraction * 100, 1)}% · ECe p50 ${fmtNum(mc.min_water_robust_alternative.ece_ss_p50_ds_m, 2)} dS/m [p05–p95: ${fmtNum(mc.min_water_robust_alternative.ece_ss_p05_ds_m, 2)}–${fmtNum(mc.min_water_robust_alternative.ece_ss_p95_ds_m, 2)}]`
           : isAr
             ? "لم يستوفِ أي بديل ثابت قيود المتانة ضمن نطاقات عدم اليقين المفترضة."
             : "No fixed candidate met the configured assumed-model satisfaction target."
         }
                 </p>
-                <p class="muted">${esc(mc.probability_disclaimer)}</p>`
-        : `<p class="muted">${esc(mc.reason || "Monte Carlo unavailable for current inputs.")}</p>`
+                <p class="muted">${esc(
+                  isAr
+                    ? "تنبيه عدم اليقين: نسب الاستيفاء في مونت كارلو ناتجة عن توزيعات افتراضية غير معايرة ميدانياً، وليست احتمالات تجريبية معتمدة ولا تلغي متطلب مراجعة المهندس الزراعي."
+                    : mc.probability_disclaimer
+                )}</p>`
+        : `<p class="muted">${esc(isAr ? "تحليل مونت كارلو غير متاح للمدخلات الحالية." : (mc.reason || "Monte Carlo unavailable for current inputs."))}</p>`
       }
         </div>
 
@@ -4411,7 +4562,7 @@
           <h2 class="section-title">🧭 ${esc(tr("analytics_mi"))}</h2>
           ${(mi.parameter_sensitivity_ranking || []).length
         ? `<div class="table-wrap"><table class="og-table">
-                  <thead><tr><th>#</th><th>Parameter</th><th>Sensitivity Score</th><th>Robust Vol. Reduction (L/d)</th><th>Satisfaction Gain (%)</th><th>ECe Narrowing (dS/m)</th></tr></thead>
+                  <thead><tr><th>#</th><th>${isAr ? "المعامل" : "Parameter"}</th><th>${isAr ? "درجة الحساسية" : "Sensitivity Score"}</th><th>${isAr ? "تخفيض الحجم القوي (لتر/يوم)" : "Robust Vol. Reduction (L/d)"}</th><th>${isAr ? "تحسن الاستيفاء (%)" : "Satisfaction Gain (%)"}</th><th>${isAr ? "تضييق نطاق ECe (dS/m)" : "ECe Narrowing (dS/m)"}</th></tr></thead>
                   <tbody>${mi.parameter_sensitivity_ranking
           .map(
             (r) => `<tr>
@@ -4426,18 +4577,26 @@
           .join("")}</tbody></table></div>`
         : `<p class="muted">${esc(mi.top_priority_measurement ? (isAr ? mi.top_priority_measurement.plain_ar : mi.top_priority_measurement.plain_en) : "")}</p>`
       }
-          <p class="muted" style="margin-top:8px;">${esc(mi.methodology_disclaimer || "")}</p>
+          <p class="muted" style="margin-top:8px;">${esc(
+            isAr
+              ? "ملاحظة منهجية: يرتب هذا التحليل أولويات القياس الميداني حسب حساسية القرار في النموذج، ولا يمثل قيمة معلومات اقتصادية رسمية (EVPI)."
+              : (mi.methodology_disclaimer || "")
+          )}</p>
         </div>
 
         <div class="card">
           <h2 class="section-title">🔌 ${esc(tr("analytics_iot"))}</h2>
           <div class="metrics-4">
-            <div class="mini-metric"><span>ML predictions served</span><strong>${String(Boolean(fc.predictions_served))}</strong></div>
-            <div class="mini-metric"><span>Live IoT connected</span><strong>${String(Boolean(iot.connected))}</strong></div>
-            <div class="mini-metric"><span>Hardware target</span><strong>ESP32-S3 (Future)</strong></div>
-            <div class="mini-metric"><span>Autonomous valves</span><strong>Disabled (Advisory)</strong></div>
+            <div class="mini-metric"><span>${isAr ? "تنبؤات تعلّم الآلة المفعّلة" : "ML predictions served"}</span><strong>${isAr ? (fc.predictions_served ? "نعم" : "لا") : String(Boolean(fc.predictions_served))}</strong></div>
+            <div class="mini-metric"><span>${isAr ? "اتصال IoT فعلي مباشر" : "Live IoT connected"}</span><strong>${isAr ? (iot.connected ? "متصل" : "غير متصل") : String(Boolean(iot.connected))}</strong></div>
+            <div class="mini-metric"><span>${isAr ? "العتاد المستهدف" : "Hardware target"}</span><strong>${isAr ? "ESP32-S3 (مستقبلي)" : "ESP32-S3 (Future)"}</strong></div>
+            <div class="mini-metric"><span>${isAr ? "الصمامات التلقائية" : "Autonomous valves"}</span><strong>${isAr ? "معطّلة (إرشادي فقط)" : "Disabled (Advisory)"}</strong></div>
           </div>
-          <p class="muted" style="margin-top:10px;">${esc(iot.note)} · Future architecture: <code>docs/iot_hardware_architecture.md</code></p>
+          <p class="muted" style="margin-top:10px;">${esc(
+            isAr
+              ? "لا يوجد وسيط MQTT أو حساسات حقلية فعلية متصلة حالياً؛ تبقى قراءات الموصلية الظاهرية منفصلة عن فحص التربة المخبري ECe. الوثيقة المرجعية:"
+              : `${iot.note} · Future architecture:`
+          )} <code>docs/iot_hardware_architecture.md</code></p>
         </div>
       </div>
     `;

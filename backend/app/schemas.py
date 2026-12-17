@@ -191,6 +191,8 @@ class ReportExportRequest(BaseModel):
     lang: Literal["en", "ar"] = "en"
     fmt: Literal["html", "md", "json", "csv"] = "html"
     style: Literal["farmer", "expert"] = "farmer"
+    telemetry_stale: bool = False
+    telemetry_stale_note: str | None = None
 
 
 class HistoricalSimulationRequest(BaseModel):

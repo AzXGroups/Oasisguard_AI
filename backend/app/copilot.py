@@ -550,6 +550,8 @@ def build_grounded_context(
             or profile.get("origin") == "simulated_telemetry"
             or bool(dash.get("virtual_station_active"))
         ),
+        "telemetry_stale": bool(dash.get("telemetry_stale")),
+        "telemetry_stale_info": dash.get("telemetry_stale_info"),
         "virtual_station_context": dash.get("virtual_station"),
         "farm_profile": {
             "name": profile.get("name", "Active scenario"),
@@ -1614,10 +1616,44 @@ def _ensure_simulated_telemetry_disclosure(
     lang: Literal["en", "ar"],
     intent: ConversationalIntent,
 ) -> str:
-    """Guarantee every agricultural AI response clearly labels SIMULATED TELEMETRY when active."""
-    if not context.get("simulated_telemetry_active"):
-        return reply
+    """Guarantee every agricultural AI response clearly labels SIMULATED TELEMETRY and withholds current guidance when telemetry is stale."""
     if intent in ("greeting", "thanks", "farewell"):
+        return reply
+    if context.get("telemetry_stale"):
+        s0 = context.get("baseline_s0") or {}
+        b_liters = s0.get("daily_liters")
+        sal_in = context.get("salinity_input_screening") or {}
+        ecw_val = sal_in.get("value_ds_m")
+        stale_info = context.get("telemetry_stale_info") or {}
+        ts = stale_info.get("timestamp")
+        if lang == "ar":
+            ref_bits = []
+            if b_liters is not None:
+                ref_bits.append(f"آخر ري مرجعي محلل: {float(b_liters):,.0f} لتر/يوم")
+            if ecw_val is not None:
+                ref_bits.append(f"ملوحة مياه الري ECw: {float(ecw_val):.2f} dS/m")
+            ref_line = f" ({' · '.join(ref_bits)})" if ref_bits else ""
+            ts_line = f" بتاريخ {ts}" if ts else ""
+            return (
+                "**آخر تحليل صالح — بيانات استشعار قديمة (SIMULATED TELEMETRY)**\n\n"
+                f"بيانات الاستشعار المحاكاة حالياً غير صالحة أو قديمة أو غير متصلة، ولذلك يتم **حجب إرشادات وتوصيات الري الحالية** وعدم اعتماد التوصيات السابقة كإرشاد حالي.\n\n"
+                f"- **آخر تحليل صالح محتفظ به للاطلاع فقط{ts_line}**:{ref_line}.\n"
+                "- **الخطوة التالية المطلوبة**: استعد قراءات محاكاة صالحة وأعد تشغيل التحليل في المحطة الحقلية الافتراضية (أو افصل المحاكاة للعودة إلى بيانات المزرعة اليدوية) قبل تقييم أي تغيير في الري."
+            )
+        ref_bits = []
+        if b_liters is not None:
+            ref_bits.append(f"last analyzed baseline: {float(b_liters):,.0f} L/day")
+        if ecw_val is not None:
+            ref_bits.append(f"water ECw: {float(ecw_val):.2f} dS/m")
+        ref_line = f" ({', '.join(ref_bits)})" if ref_bits else ""
+        ts_line = f" from {ts}" if ts else ""
+        return (
+            "**Last valid analysis — outdated telemetry (SIMULATED TELEMETRY)**\n\n"
+            "Simulated telemetry is currently invalid, stale, or disconnected, so **current irrigation guidance and conservation recommendations are withheld**. Previous recommendations are NOT current.\n\n"
+            f"- **Retained reference snapshot{ts_line}**{ref_line}: kept for reference only (not current).\n"
+            "- **Required next step**: Restore valid telemetry and re-analyze in the Virtual Field Station (or exit simulated telemetry to return to manual farm inputs) before evaluating any irrigation changes."
+        )
+    if not context.get("simulated_telemetry_active"):
         return reply
     if "SIMULATED TELEMETRY" in reply.upper() or "بيانات استشعار محاكاة" in reply:
         return reply

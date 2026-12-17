@@ -523,6 +523,8 @@ def create_app() -> FastAPI:
             inputs_dict,
             weather_meta=payload.weather_meta,
             lang=payload.lang,
+            telemetry_stale=payload.telemetry_stale,
+            telemetry_stale_note=payload.telemetry_stale_note,
         )
         if payload.style == "farmer" and payload.fmt in ("html", "md"):
             farmer_sum = build_farmer_summary(

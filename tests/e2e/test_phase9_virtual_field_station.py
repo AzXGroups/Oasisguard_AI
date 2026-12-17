@@ -276,3 +276,140 @@ def test_phase9_stale_analysis_banner_en_ar_and_recovery(phase9_server: str):
         assert not console_errors, f"Uncaught page errors: {console_errors}"
         browser.close()
 
+
+@pytest.mark.e2e
+def test_phase91_my_farm_numeric_validation_default_imported_weather_and_custom_irrigation(phase9_server: str):
+    """P0 regression test: verify My Farm submits default values (area=1000), imported weather
+    ET0 (e.g., 3.77), and modified non-round irrigation/salinity values (8256 L/day, 2.48 dS/m)
+    through the visible UI without HTML5 stepMismatch validation failures."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        console_errors: list[str] = []
+        page.on("pageerror", lambda err: console_errors.append(str(err)))
+
+        page.goto(f"{phase9_server}/?page=my_farm", wait_until="networkidle")
+        page.locator("#farm-config-form").wait_for(state="visible", timeout=10000)
+
+        # 1. Submit default values (area=1000 previously failed min=1 step=10)
+        assert page.evaluate("() => document.getElementById('farm-config-form').checkValidity()") is True
+        page.click('#farm-config-form button[type="submit"]')
+        page.wait_for_timeout(450)
+
+        # 2. Enter imported weather ET0 (3.77), custom baseline (8256), and 2-decimal ECw (2.48)
+        page.fill("#cfg-area", "1000")
+        page.fill("#cfg-et0", "3.77")
+        page.fill("#cfg-base", "8256")
+        page.fill("#cfg-ec", "2.48")
+        assert page.evaluate("() => document.getElementById('farm-config-form').checkValidity()") is True
+
+        with page.expect_response(lambda r: "/api/v1/analyze" in r.url and r.status == 200):
+            page.click('#farm-config-form button[type="submit"]')
+        page.wait_for_timeout(450)
+
+        # 3. Verify Home reflects the exact submitted 8,256 L/day value
+        page.click('#desktop-nav [data-page="home"]')
+        page.wait_for_timeout(450)
+        assert "8,256 L/day" in page.locator(".kpi-pair").inner_text()
+        assert not console_errors, f"Uncaught page errors: {console_errors}"
+        browser.close()
+
+
+@pytest.mark.e2e
+def test_phase91_authoritative_snapshot_excess_to_vfs_sensor_failure_assistant_report_recovery(phase9_server: str):
+    """P0/P1 end-to-end audit reproduction:
+    Excess Irrigation (12,000 L/day) -> Virtual Field Station Normal Conditions -> Home ->
+    Sensor Failure -> AI Assistant (withholds guidance, never uses 12,000 preset) ->
+    Report export (contains stale-data warning inside exported file) -> Recovery ->
+    Arabic Analytics translation check."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        console_errors: list[str] = []
+        page.on("pageerror", lambda err: console_errors.append(str(err)))
+
+        page.goto(f"{phase9_server}/?page=home", wait_until="networkidle")
+        page.locator("#global-source-select").wait_for(state="visible", timeout=10000)
+
+        # 1. Select Excess Irrigation (12,000 L/day, ECw 1.2)
+        page.select_option("#global-source-select", "demo:excess")
+        page.wait_for_timeout(600)
+        assert "12,000 L/day" in page.locator(".kpi-pair").inner_text()
+
+        # 2. Navigate to Simulation, activate & analyze Normal Conditions in Virtual Field Station
+        page.click('#desktop-nav [data-page="simulation"]')
+        page.locator("#virtual-field-station-panel").wait_for(state="visible", timeout=10000)
+        page.click('[data-vfs-scenario="normal"]')
+        page.wait_for_timeout(400)
+        page.click("#btn-vfs-analyze")
+        page.wait_for_timeout(700)
+        vfs_vol_text = page.locator("#vfs-val-volume").inner_text().strip()
+
+        # 3. Navigate to Home -> MUST show the simulated telemetry baseline, NOT 12,000 L/day
+        page.click('#desktop-nav [data-page="home"]')
+        page.wait_for_timeout(500)
+        home_kpi_text = page.locator(".kpi-pair").inner_text()
+        assert vfs_vol_text in home_kpi_text
+        assert "12,000 L/day" not in home_kpi_text
+        assert "SIMULATED TELEMETRY" in home_kpi_text
+
+        # 4. Return to Simulation and activate Sensor Failure
+        page.click('#desktop-nav [data-page="simulation"]')
+        page.wait_for_timeout(450)
+        page.click('[data-vfs-scenario="sensor_failure"]')
+        page.wait_for_timeout(600)
+        assert "Last valid analysis — outdated telemetry" in page.locator("#status-vfs-stale-pill").inner_text()
+
+        # 5. Navigate to AI Assistant and ask about water conservation
+        page.click('#desktop-nav [data-page="assistant"]')
+        page.locator("#chat-input").wait_for(state="visible", timeout=10000)
+        page.fill("#chat-input", "Can I safely reduce irrigation to conserve water?")
+        with page.expect_response(lambda r: "/api/v1/copilot/chat" in r.url and r.status == 200):
+            page.click('#chat-form button[type="submit"]')
+        page.wait_for_timeout(500)
+        chat_text = page.locator("#chat-thread").inner_text()
+        assert "Last valid analysis — outdated telemetry" in chat_text
+        assert "withheld" in chat_text.lower()
+        assert "12,000" not in chat_text
+
+        # 6. Navigate to Reports and verify actual downloaded report files contain stale-data warning
+        page.click('#desktop-nav [data-page="reports"]')
+        page.locator('[data-dl="farmer:md"]').wait_for(state="visible", timeout=10000)
+        with page.expect_download() as dl_md:
+            page.click('[data-dl="farmer:md"]')
+        exported_md = Path(dl_md.value.path()).read_text(encoding="utf-8")
+        assert "Last valid analysis — outdated telemetry" in exported_md
+        with page.expect_download() as dl_html:
+            page.click('[data-dl="expert:html"]')
+        exported_html = Path(dl_html.value.path()).read_text(encoding="utf-8")
+        assert "Last valid analysis — outdated telemetry" in exported_html
+
+        # 7. Check Arabic Analytics translations (P1)
+        page.click('.topbar [data-lang-btn="ar"]')
+        page.wait_for_timeout(450)
+        page.click('#desktop-nav [data-page="analytics"]')
+        page.wait_for_timeout(500)
+        analytics_ar = page.locator("#view-root").inner_text()
+        assert "آخر تحليل صالح — بيانات استشعار قديمة" in analytics_ar
+        for leftover_en in ("Conservative default target", "ML predictions served", "Live IoT connected", "Autonomous valves"):
+            assert leftover_en not in analytics_ar
+
+        # 8. Recover by returning to Simulation (EN), selecting Normal Conditions, and re-analyzing
+        page.click('.topbar [data-lang-btn="en"]')
+        page.wait_for_timeout(400)
+        page.click('#desktop-nav [data-page="simulation"]')
+        page.wait_for_timeout(450)
+        page.click('[data-vfs-scenario="normal"]')
+        page.wait_for_timeout(450)
+        assert page.locator("#vfs-stale-analysis-banner").count() == 1
+        page.click("#btn-vfs-analyze")
+        page.wait_for_timeout(700)
+        assert page.locator("#vfs-stale-analysis-banner").count() == 0
+        assert "SIMULATED TELEMETRY" in page.locator("#status-strip").inner_text()
+
+        assert not console_errors, f"Uncaught page errors: {console_errors}"
+        browser.close()
+
+

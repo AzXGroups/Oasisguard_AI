@@ -327,3 +327,66 @@ def test_simulated_telemetry_labeled_in_reports_and_copilot_en_ar(client: TestCl
     assert chat_ar.status_code == 200
     assert "بيانات استشعار محاكاة" in chat_ar.json()["reply"]
     assert "SIMULATED TELEMETRY" in chat_ar.json()["reply"]
+
+
+def test_stale_telemetry_withholds_copilot_guidance_and_marks_exported_reports_en_ar(client: TestClient):
+    hdrs = {"X-OasisGuard-Station-Session": "sess_stale_report_copilot"}
+    pipe = client.post("/api/v1/iot/virtual-station/analyze", headers=hdrs, json={}).json()
+    analysis_req = pipe["analysis_request"]
+
+    # Copilot EN & AR must withhold current irrigation guidance when telemetry_stale=True
+    stale_ctx = {
+        "virtual_station_active": True,
+        "telemetry_stale": True,
+        "telemetry_stale_info": {"reason": "stale", "timestamp": pipe["telemetry"]["timestamp"]},
+    }
+    en_reply = client.post(
+        "/api/v1/copilot/chat",
+        json={
+            "question": "Can I safely reduce irrigation to conserve water?",
+            "lang": "en",
+            "audience": "farmer",
+            "analysis": analysis_req,
+            "farm_profile": {"name": "Virtual Station Block", "origin": "simulated_telemetry"},
+            "dashboard_context": stale_ctx,
+            "offline_only": True,
+        },
+    )
+    assert en_reply.status_code == 200
+    en_text = en_reply.json()["reply"]
+    assert "Last valid analysis — outdated telemetry" in en_text
+    assert "withheld" in en_text.lower()
+
+    ar_reply = client.post(
+        "/api/v1/copilot/chat",
+        json={
+            "question": "هل يمكنني تقليل الري لتوفير المياه؟",
+            "lang": "ar",
+            "audience": "farmer",
+            "analysis": analysis_req,
+            "farm_profile": {"name": "Virtual Station Block", "origin": "simulated_telemetry"},
+            "dashboard_context": stale_ctx,
+            "offline_only": True,
+        },
+    )
+    assert ar_reply.status_code == 200
+    ar_text = ar_reply.json()["reply"]
+    assert "آخر تحليل صالح — بيانات استشعار قديمة" in ar_text
+    assert "حجب" in ar_text
+
+    # Exported reports (HTML, MD, JSON, CSV, Farmer HTML/MD) must embed stale-data warnings
+    for fmt, style in (("html", "expert"), ("md", "expert"), ("json", "expert"), ("csv", "expert"), ("html", "farmer"), ("md", "farmer")):
+        rep = client.post(
+            "/api/v1/reports/export",
+            json={
+                "analysis": analysis_req,
+                "farm_profile": {"name": "Virtual Station Block", "origin": "simulated_telemetry"},
+                "lang": "en",
+                "fmt": fmt,
+                "style": style,
+                "telemetry_stale": True,
+            },
+        )
+        assert rep.status_code == 200
+        assert "Last valid analysis — outdated telemetry" in rep.text
+
