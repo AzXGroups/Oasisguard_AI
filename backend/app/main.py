@@ -680,6 +680,7 @@ def create_app() -> FastAPI:
     async def tts_synthesize(
         payload: TtsSynthesizeRequest,
         request: Request,
+        response: Response,
         active: Settings = Depends(current_settings),
     ) -> dict:
         """On-demand Gemini TTS synthesis with privacy consent gate, demo caching, rate limiting, and browser fallback."""
@@ -687,7 +688,7 @@ def create_app() -> FastAPI:
         session_id = resolve_session_id(request)
         limiter_key = f"tts:{session_id or client_host}"
         try:
-            return await anyio.to_thread.run_sync(
+            out = await anyio.to_thread.run_sync(
                 partial(
                     synthesize_tts_audio,
                     text=payload.text,
@@ -698,6 +699,9 @@ def create_app() -> FastAPI:
                     client_key=limiter_key,
                 )
             )
+            if out.get("correlation_id"):
+                response.headers["X-OasisGuard-Correlation-Id"] = str(out["correlation_id"])
+            return out
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except TtsRateLimitExceeded as exc:

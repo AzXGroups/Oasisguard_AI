@@ -155,10 +155,14 @@
       voice_listen: "Listen to today's summary",
       voice_pause: "Pause",
       voice_resume: "Resume",
+      voice_tap_to_play: "Tap to play",
       voice_stop: "Stop audio",
       voice_generating: "Generating voice…",
       voice_playing_gemini: "Playing Gemini agricultural advisor voice",
       voice_playing_gemini_cached: "Playing cached Gemini demo voice",
+      voice_autoplay_ready: "Audio ready — tap Play to start playback on this device.",
+      voice_autoplay_blocked: "Browser blocked automatic voice playback — tap Listen again to start.",
+      voice_no_engine: "No speech engine is installed in this browser (common in cloud or headless browsers) — you can read all guidance normally.",
       voice_fallback_rate_limit: "Gemini voice rate limit reached — playing with device voice instead.",
       voice_fallback_browser: "Gemini voice unavailable — playing with device voice instead.",
       voice_private_local_only: "Using local device voice so private farm data is not sent externally.",
@@ -283,10 +287,14 @@
       voice_listen: "استمع لملخص اليوم",
       voice_pause: "إيقاف مؤقت",
       voice_resume: "استئناف",
+      voice_tap_to_play: "اضغط للتشغيل",
       voice_stop: "إيقاف الصوت",
       voice_generating: "جاري تجهيز الصوت…",
       voice_playing_gemini: "تشغيل صوت المستشار الزراعي عبر Gemini",
       voice_playing_gemini_cached: "تشغيل صوت العرض التجريبي المخزّن عبر Gemini",
+      voice_autoplay_ready: "الصوت جاهز — اضغط تشغيل لبدء الاستماع على هذا الجهاز.",
+      voice_autoplay_blocked: "منع المتصفح التشغيل التلقائي للصوت — اضغط استمع مجدداً للتشغيل.",
+      voice_no_engine: "لا يتوفر محرك نطق مثبت في هذا المتصفح (شائع في المتصفحات السحابية) — يمكنك قراءة جميع الإرشادات بشكل طبيعي.",
       voice_fallback_rate_limit: "تم بلوغ حد طلبات صوت Gemini — تم التبديل تلقائياً إلى صوت الجهاز.",
       voice_fallback_browser: "خدمة صوت Gemini غير متاحة حالياً — تم التبديل تلقائياً إلى صوت الجهاز.",
       voice_private_local_only: "يُستخدم صوت الجهاز المحلي لحماية بيانات المزرعة الخاصة من الإرسال الخارجي.",
@@ -367,6 +375,8 @@
     ttsBusy: false,
     ttsDemoCache: new Map(),
     ttsExternalConsent: false,
+    ttsSpeechSeq: 0,
+    lastVoiceDiag: null,
     forecastStatus: null,
     iotContract: null,
     vfState: null,
@@ -796,7 +806,24 @@
     return expandScientificTextForSpeech(parts.filter(Boolean).join(" "), lang);
   }
 
+  function recordVoiceDiag(entry) {
+    const safe = {
+      stage: String(entry.stage || "unknown"),
+      code: String(entry.code || "ok"),
+      lang: state.lang,
+      tts_ready: Boolean(state.ttsStatus && state.ttsStatus.ready),
+      voices_count: refreshSpeechVoices().length,
+      correlation_id: entry.correlation_id || null,
+    };
+    state.lastVoiceDiag = safe;
+    if (typeof window !== "undefined") {
+      window.__oasisguardVoiceDiag = safe;
+    }
+    return safe;
+  }
+
   function stopSpeaking() {
+    state.ttsSpeechSeq += 1;
     if (state.ttsAudioEl) {
       try {
         state.ttsAudioEl.pause();
@@ -879,19 +906,35 @@
       };
       audio.onerror = () => {
         if (state.ttsAudioEl === audio) {
+          recordVoiceDiag({ stage: "gemini_audio", code: "audio_decode_error" });
           stopSpeaking();
           if (onFallback) onFallback();
         }
       };
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(() => {
-          if (state.ttsAudioEl === audio) {
-            stopSpeaking();
-            if (onFallback) onFallback();
+        playPromise.catch((err) => {
+          if (state.ttsAudioEl !== audio) return;
+          const errName = String((err && err.name) || "");
+          const errMsg = String((err && err.message) || "");
+          if (errName === "NotAllowedError" || /notallowed|gesture|autoplay/i.test(errMsg)) {
+            recordVoiceDiag({ stage: "gemini_audio", code: "autoplay_blocked" });
+            if (pauseBtn) {
+              pauseBtn.hidden = false;
+              pauseBtn.textContent = `▶ ${tr("voice_tap_to_play")}`;
+            }
+            if (statusEl) {
+              statusEl.textContent = tr("voice_autoplay_ready");
+              statusEl.hidden = false;
+            }
+            return;
           }
+          recordVoiceDiag({ stage: "gemini_audio", code: errName || "audio_play_error" });
+          stopSpeaking();
+          if (onFallback) onFallback();
         });
       }
+      recordVoiceDiag({ stage: "gemini_audio", code: "playing" });
       return true;
     } catch (_) {
       stopSpeaking();
@@ -1006,13 +1049,15 @@
   function speakNaturally(rawText, lang, statusEl) {
     const targetLang = lang === "ar" ? "ar" : "en";
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      recordVoiceDiag({ stage: "browser_tts", code: "no_speech_api" });
       if (statusEl) {
-        statusEl.textContent = tr("voice_unavail");
+        statusEl.textContent = tr("voice_no_engine");
         statusEl.hidden = false;
       }
       return false;
     }
     stopSpeaking();
+    const mySeq = state.ttsSpeechSeq;
     const spoken = expandScientificTextForSpeech(rawText, targetLang);
     if (!spoken) return false;
 
@@ -1037,11 +1082,30 @@
     u.rate = targetLang === "ar" ? 0.92 : 0.94;
     u.pitch = 1.03;
     u.volume = 1.0;
-    u.onerror = () => {
-      if (statusEl) {
-        statusEl.textContent = tr("voice_unavail");
-        statusEl.hidden = false;
+    u.onstart = () => {
+      if (mySeq === state.ttsSpeechSeq) {
+        recordVoiceDiag({ stage: "browser_tts", code: "playing" });
       }
+    };
+    u.onerror = (ev) => {
+      const code = String((ev && ev.error) || "unknown").toLowerCase();
+      // Stopping or restarting playback fires 'canceled'/'interrupted' in Chromium/Safari — never show an error!
+      if (code === "canceled" || code === "interrupted" || mySeq !== state.ttsSpeechSeq) {
+        recordVoiceDiag({ stage: "browser_tts", code });
+        return;
+      }
+      recordVoiceDiag({ stage: "browser_tts", code });
+      if (!statusEl) return;
+      if (code === "not-allowed") {
+        statusEl.textContent = tr("voice_autoplay_blocked");
+      } else if (code === "language-unavailable" || code === "voice-unavailable") {
+        statusEl.textContent = targetLang === "ar" ? tr("voice_no_ar_voice") : tr("voice_no_engine");
+      } else if (code === "synthesis-unavailable" || code === "audio-hardware" || code === "audio-busy") {
+        statusEl.textContent = tr("voice_no_engine");
+      } else {
+        statusEl.textContent = tr("voice_unavail");
+      }
+      statusEl.hidden = false;
     };
     window.speechSynthesis.speak(u);
     return true;

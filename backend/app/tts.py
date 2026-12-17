@@ -6,9 +6,13 @@ import base64
 from collections import OrderedDict
 import hashlib
 import io
+import json
+import logging
 import re
 import threading
+import time
 from typing import Any, Literal, Protocol
+import uuid
 import wave
 
 import httpx
@@ -17,9 +21,95 @@ from app.config import Settings
 from app.copilot import RateLimitExceeded, SlidingWindowRateLimiter
 from oasisguard.voice_accessibility import expand_scientific_text_for_speech
 
+LOGGER = logging.getLogger("oasisguard.tts")
+
+TtsFallbackCategory = Literal[
+    "tts_disabled",
+    "private_farm_consent_required",
+    "authentication_error",
+    "billing_required",
+    "quota_exceeded",
+    "model_unavailable",
+    "timeout",
+    "provider_error",
+]
+
 
 class TtsError(RuntimeError):
     """Raised when the external Gemini TTS API fails, times out, or returns invalid audio."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        category: TtsFallbackCategory = "provider_error",
+        http_status: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.category: TtsFallbackCategory = category
+        self.http_status: int | None = http_status
+
+
+def _classify_tts_http_error(status_code: int, message: str = "") -> TtsFallbackCategory:
+    low = (message or "").lower()
+    if status_code == 429 or "quota" in low or "resource_exhausted" in low or "rate limit" in low:
+        return "quota_exceeded"
+    if "billing" in low or "paid" in low or "payment" in low:
+        return "billing_required"
+    if status_code == 404 or "not found" in low or "not supported" in low:
+        return "model_unavailable"
+    if status_code in (401, 403) or "api key" in low or "permission" in low:
+        return "authentication_error"
+    return "provider_error"
+
+
+def emit_tts_diagnostic_log(
+    *,
+    correlation_id: str,
+    mode_used: str,
+    provider: str,
+    model: str,
+    voice_name: str,
+    lang: str,
+    source_kind: str,
+    cached: bool,
+    fallback_category: TtsFallbackCategory | None,
+    fallback_reason: str | None,
+    http_status: int | None,
+    mime_type: str | None,
+    audio_bytes_len: int,
+    latency_ms: float,
+    secret_to_scrub: str | None = None,
+) -> dict[str, Any]:
+    """Emit one sanitized JSON diagnostic log per TTS request (never logs API keys or private farm text)."""
+    safe_reason = str(fallback_reason or "").strip() or None
+    if safe_reason and secret_to_scrub:
+        safe_reason = safe_reason.replace(secret_to_scrub, "[REDACTED]")
+    if safe_reason:
+        safe_reason = safe_reason[:180]
+    record: dict[str, Any] = {
+        "event": "tts_synthesize",
+        "correlation_id": correlation_id,
+        "mode_used": mode_used,
+        "provider": provider,
+        "model": model,
+        "voice_name": voice_name,
+        "lang": lang,
+        "source_kind": source_kind,
+        "cached": cached,
+        "fallback_category": fallback_category,
+        "fallback_reason": safe_reason,
+        "http_status": http_status,
+        "mime_type": mime_type,
+        "audio_bytes": audio_bytes_len,
+        "latency_ms": round(latency_ms, 1),
+    }
+    serialized = json.dumps(record, ensure_ascii=False)
+    if mode_used == "gemini_tts":
+        LOGGER.info(serialized)
+    else:
+        LOGGER.warning(serialized)
+    return record
 
 
 class TtsRateLimitExceeded(RateLimitExceeded):
@@ -162,6 +252,7 @@ class GeminiTtsProvider:
         self.model = model
         self.base_url = base_url.rstrip("/")
         self._client = client
+        self.last_http_status: int | None = None
 
     def synthesize(
         self,
@@ -169,6 +260,7 @@ class GeminiTtsProvider:
         voice_name: str,
         timeout_s: float,
     ) -> tuple[bytes, str]:
+        self.last_http_status = None
         url = f"{self.base_url}/v1beta/models/{self.model}:generateContent"
         body = {
             "contents": [
@@ -198,12 +290,16 @@ class GeminiTtsProvider:
         try:
             try:
                 response = http.post(url, json=body, headers=headers, timeout=timeout_s)
+                self.last_http_status = response.status_code
                 response.raise_for_status()
                 payload = response.json()
             except httpx.TimeoutException as exc:
-                raise TtsError("Gemini TTS request timed out.") from exc
+                raise TtsError("Gemini TTS request timed out.", category="timeout", http_status=None) from exc
             except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
+                self.last_http_status = status_code
                 detail = ""
+                raw_msg = ""
                 try:
                     err_json = exc.response.json()
                     raw_msg = (err_json.get("error") or {}).get("message", "") if isinstance(err_json, dict) else ""
@@ -212,16 +308,25 @@ class GeminiTtsProvider:
                         detail = f" ({safe_msg})"
                 except ValueError:
                     pass
-                raise TtsError(f"Gemini TTS returned HTTP {exc.response.status_code}{detail}.") from exc
+                cat = _classify_tts_http_error(status_code, str(raw_msg))
+                raise TtsError(
+                    f"Gemini TTS returned HTTP {status_code}{detail}.",
+                    category=cat,
+                    http_status=status_code,
+                ) from exc
             except (httpx.HTTPError, ValueError) as exc:
-                raise TtsError("Gemini TTS service could not be reached or returned invalid JSON.") from exc
+                raise TtsError(
+                    "Gemini TTS service could not be reached or returned invalid JSON.",
+                    category="provider_error",
+                    http_status=self.last_http_status,
+                ) from exc
         finally:
             if owns_client:
                 http.close()
 
         candidates = payload.get("candidates") if isinstance(payload, dict) else None
         if not isinstance(candidates, list) or not candidates:
-            raise TtsError("Gemini TTS response contained no candidates.")
+            raise TtsError("Gemini TTS response contained no candidates.", category="provider_error", http_status=self.last_http_status)
         parts = ((candidates[0].get("content") or {}).get("parts")) or []
         for part in parts:
             if not isinstance(part, dict):
@@ -231,10 +336,10 @@ class GeminiTtsProvider:
                 try:
                     raw_audio = base64.b64decode(str(inline["data"]), validate=True)
                 except Exception as exc:
-                    raise TtsError("Gemini TTS returned malformed base64 audio.") from exc
+                    raise TtsError("Gemini TTS returned malformed base64 audio.", category="provider_error", http_status=self.last_http_status) from exc
                 mime = str(inline.get("mimeType") or inline.get("mime_type") or "audio/L16;codec=pcm;rate=24000")
                 return normalize_audio_to_wav(raw_audio, mime)
-        raise TtsError("Gemini TTS response contained no audio inlineData part.")
+        raise TtsError("Gemini TTS response contained no audio inlineData part.", category="provider_error", http_status=self.last_http_status)
 
 
 def build_tts_provider(
@@ -291,6 +396,10 @@ def synthesize_tts_audio(
     Generate optional Gemini TTS audio on-demand with privacy consent enforcement,
     synthetic demo audio caching, per-client rate limiting, and clean browser fallback metadata.
     """
+    t0 = time.perf_counter()
+    correlation_id = uuid.uuid4().hex[:12]
+    secret_key = settings.resolve_gemini_api_key()
+
     expanded = expand_scientific_text_for_speech(text, lang=lang)
     if not expanded:
         raise ValueError("Spoken text is empty after formatting cleanup.")
@@ -302,10 +411,36 @@ def synthesize_tts_audio(
 
     voice_name = settings.gemini_tts_voice_ar if lang == "ar" else settings.gemini_tts_voice_en
 
-    def _browser_fallback(reason: str) -> dict[str, Any]:
+    def _browser_fallback(
+        reason: str,
+        category: TtsFallbackCategory,
+        http_status: int | None = None,
+    ) -> dict[str, Any]:
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        emit_tts_diagnostic_log(
+            correlation_id=correlation_id,
+            mode_used="browser_fallback",
+            provider="gemini",
+            model=settings.gemini_tts_model,
+            voice_name=voice_name,
+            lang=lang,
+            source_kind=source_kind,
+            cached=False,
+            fallback_category=category,
+            fallback_reason=reason,
+            http_status=http_status,
+            mime_type=None,
+            audio_bytes_len=0,
+            latency_ms=latency_ms,
+            secret_to_scrub=secret_key,
+        )
         return {
             "mode_used": "browser_fallback",
+            "fallback_category": category,
             "fallback_reason": reason,
+            "upstream_http_status": http_status,
+            "latency_ms": latency_ms,
+            "correlation_id": correlation_id,
             "provider": "gemini",
             "model": settings.gemini_tts_model,
             "voice_name": voice_name,
@@ -318,15 +453,15 @@ def synthesize_tts_audio(
 
     # 1. Privacy gate: NEVER send private farm text to external Gemini TTS without explicit consent
     if source_kind == "private_farm" and not external_tts_consent:
-        return _browser_fallback("private_farm_consent_required")
+        return _browser_fallback("private_farm_consent_required", "private_farm_consent_required")
 
     # 2. Optional feature gate & credentials check (no external calls unless explicitly enabled & configured)
     if not settings.tts_enabled and provider_override is None:
-        return _browser_fallback("tts_disabled_by_config")
+        return _browser_fallback("tts_disabled_by_config", "tts_disabled")
 
     provider = provider_override or build_tts_provider(settings, client=http_client)
     if provider is None:
-        return _browser_fallback("missing_api_credentials")
+        return _browser_fallback("missing_api_credentials", "authentication_error")
 
     # 3. Synthetic demo cache lookup BEFORE consuming external API call (never cache private farm data)
     cache_key: str | None = None
@@ -335,9 +470,31 @@ def synthesize_tts_audio(
         cache_key = digest
         hit = get_demo_audio_cache().get(digest)
         if hit is not None:
+            latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+            emit_tts_diagnostic_log(
+                correlation_id=correlation_id,
+                mode_used="gemini_tts",
+                provider=getattr(provider, "name", "gemini"),
+                model=getattr(provider, "model", settings.gemini_tts_model),
+                voice_name=voice_name,
+                lang=lang,
+                source_kind=source_kind,
+                cached=True,
+                fallback_category=None,
+                fallback_reason=None,
+                http_status=200,
+                mime_type=hit["mime_type"],
+                audio_bytes_len=len(base64.b64decode(hit["audio_base64"])),
+                latency_ms=latency_ms,
+                secret_to_scrub=secret_key,
+            )
             return {
                 "mode_used": "gemini_tts",
+                "fallback_category": None,
                 "fallback_reason": None,
+                "upstream_http_status": 200,
+                "latency_ms": latency_ms,
+                "correlation_id": correlation_id,
                 "provider": getattr(provider, "name", "gemini"),
                 "model": getattr(provider, "model", settings.gemini_tts_model),
                 "voice_name": voice_name,
@@ -353,9 +510,27 @@ def synthesize_tts_audio(
     try:
         limiter.check_and_consume(client_key)
     except RateLimitExceeded as exc:
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        emit_tts_diagnostic_log(
+            correlation_id=correlation_id,
+            mode_used="browser_fallback",
+            provider="gemini",
+            model=settings.gemini_tts_model,
+            voice_name=voice_name,
+            lang=lang,
+            source_kind=source_kind,
+            cached=False,
+            fallback_category="quota_exceeded",
+            fallback_reason=str(exc),
+            http_status=429,
+            mime_type=None,
+            audio_bytes_len=0,
+            latency_ms=latency_ms,
+            secret_to_scrub=secret_key,
+        )
         raise TtsRateLimitExceeded(str(exc)) from exc
 
-    # 5. Call Gemini 3.8 Flash-Lite TTS with verbatim warm/calm agricultural advisor delivery
+    # 5. Call Gemini 3.8 Flash-Lite TTS with verbatim warm/lively agricultural advisor delivery
     prompt_text = build_tts_prompt(expanded, lang=lang)
     try:
         audio_bytes, mime_type = provider.synthesize(
@@ -364,7 +539,7 @@ def synthesize_tts_audio(
             timeout_s=settings.tts_timeout_seconds,
         )
     except TtsError as exc:
-        return _browser_fallback(str(exc))
+        return _browser_fallback(str(exc), exc.category, exc.http_status)
 
     audio_b64 = base64.b64encode(audio_bytes).decode("ascii")
     if cache_key is not None:
@@ -374,9 +549,32 @@ def synthesize_tts_audio(
             max_entries=settings.tts_cache_max_entries,
         )
 
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    upstream_status = getattr(provider, "last_http_status", 200)
+    emit_tts_diagnostic_log(
+        correlation_id=correlation_id,
+        mode_used="gemini_tts",
+        provider=getattr(provider, "name", "gemini"),
+        model=getattr(provider, "model", settings.gemini_tts_model),
+        voice_name=voice_name,
+        lang=lang,
+        source_kind=source_kind,
+        cached=False,
+        fallback_category=None,
+        fallback_reason=None,
+        http_status=upstream_status,
+        mime_type=mime_type,
+        audio_bytes_len=len(audio_bytes),
+        latency_ms=latency_ms,
+        secret_to_scrub=secret_key,
+    )
     return {
         "mode_used": "gemini_tts",
+        "fallback_category": None,
         "fallback_reason": None,
+        "upstream_http_status": upstream_status,
+        "latency_ms": latency_ms,
+        "correlation_id": correlation_id,
         "provider": getattr(provider, "name", "gemini"),
         "model": getattr(provider, "model", settings.gemini_tts_model),
         "voice_name": voice_name,

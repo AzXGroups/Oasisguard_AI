@@ -317,7 +317,60 @@ def test_tts_fastapi_endpoint_security_auth_and_no_store_headers(tmp_path: Path,
         assert "no-store" in ok.headers.get("cache-control", "").lower()
         data = ok.json()
         assert data["mode_used"] == "browser_fallback"
+        assert data["fallback_category"] == "tts_disabled"
         assert data["fallback_reason"] == "tts_disabled_by_config"
+        assert ok.headers.get("x-oasisguard-correlation-id") == data["correlation_id"]
         assert "6,353 litres per day" in data["spoken_text"]
     finally:
         get_settings.cache_clear()
+
+
+def test_tts_structured_diagnostic_logging_and_zero_secret_or_private_text_leak(tmp_path: Path, caplog) -> None:
+    import logging
+
+    get_demo_audio_cache().clear()
+    get_tts_rate_limiter(20).reset()
+    secret = "SECRET-TTS-DIAG-KEY-888"
+    private_marker = "PRIVATE_FARM_SECRET_TEXT_442"
+    settings = _make_settings(tmp_path, gemini_api_key=secret)
+    caplog.set_level(logging.INFO, logger="oasisguard.tts")
+
+    # 1. Billing required (403)
+    def billing_403(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"error": {"message": f"Paid billing required for key {secret}"}})
+
+    caplog.clear()
+    with httpx.Client(transport=httpx.MockTransport(billing_403)) as client:
+        r_bill = synthesize_tts_audio(
+            f"{private_marker}: Estimated water need is 6,353 L/day.",
+            lang="en",
+            settings=settings,
+            source_kind="private_farm",
+            external_tts_consent=True,
+            http_client=client,
+        )
+    assert r_bill["fallback_category"] == "billing_required"
+    assert r_bill["upstream_http_status"] == 403
+    logs = [json.loads(r.getMessage()) for r in caplog.records if r.name == "oasisguard.tts"]
+    assert len(logs) == 1
+    assert logs[0]["fallback_category"] == "billing_required"
+    assert logs[0]["http_status"] == 403
+    assert logs[0]["correlation_id"] == r_bill["correlation_id"]
+    raw_log = json.dumps(logs[0], ensure_ascii=False)
+    assert secret not in raw_log and private_marker not in raw_log
+
+    # 2. Model unavailable (404)
+    def model_404(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": {"message": "Model not found"}})
+
+    caplog.clear()
+    with httpx.Client(transport=httpx.MockTransport(model_404)) as client:
+        r_404 = synthesize_tts_audio(
+            "Estimated water need is 6,353 L/day.",
+            lang="en",
+            settings=settings,
+            source_kind="synthetic_demo",
+            http_client=client,
+        )
+    assert r_404["fallback_category"] == "model_unavailable"
+    assert r_404["upstream_http_status"] == 404

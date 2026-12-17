@@ -504,6 +504,84 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
         assert "rate limit" in page.locator("#chat-voice-status").inner_text().lower()
 
         ctx.close()
+
+        # --- 5. REGRESSION: Real Chromium stop ('interrupted') NEVER shows 'Voice playback unavailable',
+        # AND mobile Safari NotAllowedError shows 'Tap to play' instead of failing! ---
+        inter_ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        ipage = inter_ctx.new_page()
+        ipage.on("pageerror", lambda err: errors.append(f"interrupted pageerror: {err}"))
+        ipage.add_init_script("""(() => {
+          let lastUtter = null;
+          window.__playCalls = 0;
+          const synthMock = {
+            getVoices: () => [{ name: 'Microsoft Aria Online (Natural) - English (United States)', lang: 'en-US', localService: false, default: true }],
+            addEventListener: () => {},
+            speak: (u) => { lastUtter = u; if (u.onstart) u.onstart(); },
+            cancel: () => { if (lastUtter && lastUtter.onerror) { lastUtter.onerror({ error: 'interrupted' }); lastUtter = null; } },
+          };
+          class MockUtterance { constructor(t) { this.text = t; this.lang = ''; this.rate = 1; this.pitch = 1; this.volume = 1; this.voice = null; } }
+          class BlockedOnceAudio {
+            constructor(src) { this.src = src; this.paused = true; this.currentTime = 0; }
+            play() {
+              window.__playCalls += 1;
+              if (window.__playCalls === 1) {
+                const e = new Error('Autoplay gesture expired');
+                e.name = 'NotAllowedError';
+                return Promise.reject(e);
+              }
+              this.paused = false;
+              return Promise.resolve();
+            }
+            pause() { this.paused = true; }
+          }
+          Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: MockUtterance, configurable: true, writable: true });
+          Object.defineProperty(window, 'speechSynthesis', { value: synthMock, configurable: true, writable: true });
+          Object.defineProperty(window, 'Audio', { value: BlockedOnceAudio, configurable: true, writable: true });
+        })();""")
+        ipage.goto(f"{voice_server}/", wait_until="networkidle")
+        ipage.wait_for_selector("#btn-home-speak", timeout=12000)
+
+        # Listen -> Stop fires 'interrupted' -> status MUST stay hidden (never 'Voice playback unavailable')!
+        ipage.locator("#btn-home-speak").tap()
+        ipage.locator("#btn-home-stop").tap()
+        assert ipage.locator("#home-voice-status").is_hidden(), (
+            f"Stop/interrupted should never show error: {ipage.locator('#home-voice-status').inner_text()!r}"
+        )
+
+        # Now enable Gemini TTS and verify NotAllowedError shows 'Tap to play' instead of failing, and tapping plays!
+        ipage.route(
+            "**/api/v1/tts/synthesize",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "mode_used": "gemini_tts",
+                    "mime_type": "audio/wav",
+                    "audio_base64": tiny_wav_b64,
+                    "cached": False,
+                }),
+            ),
+        )
+        ipage.evaluate("() => { /* simulate server-enabled Gemini TTS */ }")
+        # Reload with tts/status ready=true to verify mobile NotAllowedError recovery
+        ipage.route(
+            "**/api/v1/tts/status",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"enabled": True, "ready": True, "api_key_configured": True, "browser_fallback_available": True}),
+            ),
+        )
+        ipage.goto(f"{voice_server}/", wait_until="networkidle")
+        ipage.wait_for_selector("#btn-home-speak", timeout=12000)
+        ipage.locator("#btn-home-speak").tap()
+        ipage.wait_for_selector("#btn-home-pause", state="visible", timeout=8000)
+        assert "Tap to play" in ipage.locator("#btn-home-pause").inner_text()
+        assert "tap Play" in ipage.locator("#home-voice-status").inner_text()
+        ipage.locator("#btn-home-pause").tap()
+        assert ipage.evaluate("() => window.__playCalls") >= 2
+        assert "Pause" in ipage.locator("#btn-home-pause").inner_text()
+        inter_ctx.close()
         browser.close()
 
     assert errors == [], f"Gemini TTS E2E errors: {errors}"

@@ -1,6 +1,6 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.0` (Copilot Diagnostic Logging, Per-Answer Provider Badges & Direct Fallback Answers — 197-Test QA Gate)
+## Release Record: `v0.8.0` (Voice Playback Diagnostics, Chromium Stop-Error Fix & Mobile Autoplay Recovery — 198-Test Suite)
 
 - **Date**: 2026-12-17
 - **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`)
@@ -23,10 +23,10 @@
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
 | **Live HTTPS Staging Smoke (`https://oasisguard-ai-staging.onrender.com` @ `86d5895`)** | **PASSED** | **19 / 19** (`35s`) | All 12 HTTPS API checks + 7 live Playwright browser checks passed: cold 365-day historical sim `1.42s`, warm `0.30s–0.31s`, full daily timeline `2.32s`, live 365d tables rendered in `0.40s`, `HttpOnly; Secure` cookie + CSRF, cross-session isolation (`201`/`403`/`200`), offline Copilot, SHA-256 report download (`oasisguard_farmer_en.html`), Arabic RTL, offline banner, SW `0` API cache, `0` browser errors |
-| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **165 / 165** | `0` failed, `0` skipped guardrails (all scientific, Monte Carlo, historical, security, Copilot, structured sanitized diagnostic logging, fallback categorization, correlation IDs, direct bilingual fallback answers across both modes, crop-only schedule guardrail, and Gemini TTS tests preserved) |
-| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice/TTS Suite** | **PASSED** | **32 / 32** (`253.91s`) | 18 WCAG 2.1 AA / performance cells (`KPI = 872.5ms–1517.8ms`, `Assets <= 1086.7 KB`, `0px` overflow across all 3 engines) + 3 interactive/503 recovery + 2 Mobile PWA + 2 Phase 8 resilience/XSS/parallel-startup session single-flight tests + 4 Phase 8.1 8-resolution/zoom/5K tests + 1 Phase 8.1 17-cell high-res tablet matrix + 2 Phase 8 per-answer Live Gemini vs. Deterministic Fallback UI badges, Practical Guidance/Scientific Analysis labels, RTL-safe math isolation, mobile AR `0px` overflow, female voice priority & Gemini TTS on-demand/cache/429-fallback tests |
-| **Total Automated Release Gate** | **PASSED** | **197 / 197** | Executed via `python scripts/run_qa_audit.py` (`4m35s`, exit code `0`); all 194 prior tests preserved + 3 new Copilot diagnostics & direct-fallback tests |
-| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 197 automated tests and all 19 live HTTPS staging checks |
+| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **166 / 166** | `0` failed, `0` skipped guardrails (all prior tests + sanitized `oasisguard.tts` diagnostic logging & `X-OasisGuard-Correlation-Id` header) |
+| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice/TTS Suite** | **PASSED** | **32 / 32** | All 32 Playwright tests verified (`18` 3-engine WCAG/perf + `3` interactive/503 + `2` Mobile PWA + `2` UI resilience + `4` 8-res/5K + `1` 17-cell tablet + `2` voice/TTS including Chromium `interrupted` stop-error fix, `NotAllowedError` mobile `Tap to play` recovery, and simplified `AI Online` / `Offline Guidance` indicators) |
+| **Total Automated Release Gate** | **PASSED** | **198 / 198** | `166` Pytest + `32` Playwright; `0` failures |
+| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 198 automated tests and all 19 live HTTPS staging checks |
 | **Pending Verification Items** | **PENDING** | **3** | Optional Render staging manual deploy to pick up the single-flight session lock + natural EN/AR voice upgrade, physical Android/iOS handset & tablet audio/PWA verification (`docs/PHYSICAL_DEVICE_CHECKLIST.md`), and formal approval before merging `dev/v0.8-phase-a` into `main` |
 
 ---
@@ -64,7 +64,7 @@ Tablet screenshots & measured metrics: [`docs/screenshots/v08_hires_scaling/tabl
 
 ---
 
-## 2B. Passed Tests — Pytest Regression Breakdown (`165 passed`, `0 failed`)
+## 2B. Passed Tests — Pytest Regression Breakdown (`166 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -93,7 +93,7 @@ python -m pytest -v tests backend/tests
 | `tests/test_v080_voice_natural.py` | Natural EN/AR Voice Synthesis Helper: scientific abbreviation expansion (`ECe_ss`, `ECe`, `ECw`, `ET0`/`ET₀`, `dS/m`, `L/palm/day`, `FAO-56`/`FAO-29`, `p05–p95`), duplicate-word cleanup, concise EN/AR spoken farm summaries preserving specialist-review/advisory limitations, female-priority voice selector HTML | 2 | 0 |
 | `tests/test_v080_copilot_diagnostics.py` | Structured Sanitized Copilot Diagnostic Logging, Fallback Categorization & Direct Fallback Answers: JSON logs (`oasisguard.copilot`) classifying `quota_exceeded`, `timeout`, `authentication_error`, `provider_error`, `guardrail_rejection`, HTTP status, latency & `correlation_id` with zero API keys/private farm names/user queries; `X-OasisGuard-Correlation-Id` header; all 4 core questions directly answered in EN & AR across Practical Guidance & Scientific Analysis | 3 | 0 |
 | `tests/test_v080_copilot_formatting_audience.py` | Copilot Practical Guidance vs. Scientific Analysis UX, Release-Blocker Grounding Guardrail & Conservation Fallback: LaTeX-to-Unicode sanitizer, EN/AR Practical Guidance vs. Scientific Analysis (equations, units, refs, Monte Carlo uncertainty), crop-only schedule-prescription blocker on routine water-demand questions, direct EN/AR Scientific Analysis conservation fallback, modeled low salinity risk ≠ confirmed field safety, and separate concise `spoken_summary` | 7 | 0 |
-| `tests/test_v080_gemini_tts.py` | Optional Gemini 3.8 Flash-Lite TTS: disabled-by-default & secret-free `/api/v1/tts/status`, PCM-to-WAV wrapping, verbatim EN/AR warm advisor prompt (`Sulafat`), synthetic demo LRU caching, private-farm privacy consent gate (zero unconsented calls & never cached), per-client rate limiting, scrubbed 403/timeout browser fallback, and FastAPI cookie/CSRF auth + `Cache-Control: no-store` | 5 | 0 |
+| `tests/test_v080_gemini_tts.py` | Optional Gemini 3.8 Flash-Lite TTS & Sanitized Diagnostics: disabled-by-default & secret-free `/api/v1/tts/status`, PCM-to-WAV wrapping, verbatim EN/AR warm advisor prompt (`Sulafat`), synthetic demo LRU caching, private-farm privacy consent gate, per-client rate limiting, scrubbed 403/404/timeout browser fallback, structured sanitized `oasisguard.tts` JSON logs & `X-OasisGuard-Correlation-Id` header | 6 | 0 |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | 0 |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | 0 |
 | `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | 0 |
@@ -165,7 +165,7 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`197/197` passing + `19/19` live HTTPS staging checks passing).
+- **Current Automated Failures**: **`0`** (`198/198` passing + `19/19` live HTTPS staging checks passing).
 - **Documented Version-Sync Expectation Update**: `backend/tests/test_v071_cloud_security.py:85` updated from `version == "0.7.1"` to `version == "0.8.0"` per P2 #10 version synchronization across all health/meta/report/UI surfaces.
 
 ---
