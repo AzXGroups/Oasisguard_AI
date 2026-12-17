@@ -1451,3 +1451,253 @@ table.og-table th {
     font-size: 1.38rem;
   }
 }
+
+/* ===================== PHASE 9: VIRTUAL FIELD STATION (SIMULATED TELEMETRY) ===================== */
+.pill-telemetry {
+  background: #ede9fe;
+  color: #4c1d95;
+  border: 1px solid #c4b5fd;
+  font-weight: 700;
+}
+
+.vfs-panel {
+  border: 1.5px solid #c8d9cc;
+  background: var(--surface);
+}
+
+.vfs-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.vfs-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.vfs-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  background: var(--ivory);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  margin-bottom: 14px;
+}
+
+.vfs-scenario-group,
+.vfs-playback-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.vfs-scenario-btn {
+  min-height: 42px;
+  padding: 8px 13px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.vfs-scenario-btn:hover {
+  background: var(--sage-card);
+  border-color: var(--forest-mid);
+}
+
+.vfs-scenario-btn.active {
+  background: var(--forest);
+  color: #ffffff;
+  border-color: var(--forest);
+}
+
+.vfs-scenario-btn[data-vfs-scenario="sensor_failure"].active {
+  background: var(--red-ink);
+  border-color: var(--red-ink);
+  color: #ffffff;
+}
+
+.vfs-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.vfs-diagram-card {
+  background: #f8fbf8;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vfs-diagram-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e2ebe3;
+}
+
+.vfs-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vfs-metric-card {
+  background: var(--ivory);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vfs-metric-card.is-warn {
+  background: var(--amber-bg);
+  border-color: var(--amber-border);
+}
+
+.vfs-metric-card.is-fault {
+  background: var(--red-bg);
+  border-color: var(--red-border);
+}
+
+.vfs-metric-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: center;
+}
+
+.vfs-metric-val {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.vfs-metric-sub {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.vfs-health-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  background: #f4f7f5;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  margin-bottom: 14px;
+  font-size: 0.82rem;
+}
+
+.vfs-probe-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.vfs-probe-ok {
+  background: #dcfce7;
+  color: #14532d;
+  border-color: #86efac;
+}
+
+.vfs-probe-warning,
+.vfs-probe-stale {
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+  border-color: var(--amber-border);
+}
+
+.vfs-probe-fault {
+  background: var(--red-bg);
+  color: var(--red-ink);
+  border-color: var(--red-border);
+}
+
+.vfs-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.vfs-chart-box {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.vfs-chart-box svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.vfs-pipeline-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid #c5dccb;
+  background: var(--sage-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vfs-pipeline-box.is-blocked {
+  background: var(--red-bg);
+  border-color: var(--red-border);
+}
+
+@media (max-width: 960px) {
+  .vfs-main-grid,
+  .vfs-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .vfs-telemetry-grid {
+    grid-template-columns: 1fr;
+  }
+  .vfs-scenario-btn {
+    flex: 1 1 calc(50% - 8px);
+    text-align: center;
+  }
+}

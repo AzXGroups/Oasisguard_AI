@@ -538,10 +538,19 @@ def build_grounded_context(
         "provenance_legend": {
             "measured": "Direct user-attributed observation or farm record",
             "synthetic_demonstration": "Illustrative demo preset; not a field measurement",
+            "simulated_telemetry": "SIMULATED TELEMETRY from the Virtual Field Station ESP32 integration prototype; NOT physical hardware or real field sensor measurements",
             "weather_model": "Open-Meteo FAO ET0 weather model output (CC BY 4.0); not an on-farm lysimeter",
             "modeled_rule": "Deterministic FAO-56 / FAO-29 screening equation output",
             "calculated": "Arithmetic derivation from user/model inputs",
         },
+        "simulated_telemetry_active": (
+            analysis_inputs.get("scenario_origin") == "simulated_telemetry"
+            or analysis_inputs.get("reported_irrigation_origin") == "simulated_telemetry"
+            or (analysis_inputs.get("salinity") or {}).get("origin") == "simulated_telemetry"
+            or profile.get("origin") == "simulated_telemetry"
+            or bool(dash.get("virtual_station_active"))
+        ),
+        "virtual_station_context": dash.get("virtual_station"),
         "farm_profile": {
             "name": profile.get("name", "Active scenario"),
             "origin": profile.get("origin", analysis_inputs.get("scenario_origin", "synthetic_demonstration")),
@@ -699,7 +708,7 @@ def build_system_prompt(
         "- Politely redirect unrelated/off-topic requests back toward OasisGuard's date palm irrigation, water demand, and salinity capabilities.\n\n"
         "NON-NEGOTIABLE SCIENTIFIC GUARDRAILS (ALWAYS APPLY TO AGRICULTURAL & DATA ANSWERS):\n"
         "1. Use ONLY numbers, statuses, thresholds, and references present in the GROUNDED CONTEXT below. Do NOT compute new irrigation/salinity formulas or invent field measurements, yields, or citations.\n"
-        "2. Distinguish data origins clearly: measured, synthetic_demonstration, weather_model (Open-Meteo), and modeled_rule/calculated. NEVER describe synthetic demonstration inputs as actual measured field data.\n"
+        "2. Distinguish data origins clearly: measured, synthetic_demonstration, simulated_telemetry (SIMULATED TELEMETRY from the ESP32 Virtual Field Station integration prototype), weather_model (Open-Meteo), and modeled_rule/calculated. NEVER describe synthetic demonstration inputs as actual measured field data. NEVER describe simulated_telemetry inputs as real physical sensors, deployed hardware, or actual measured field data.\n"
         "3. Keep irrigation-water salinity (ECw), saturated-paste soil salinity (ECe), and raw bulk sensor readings (EC_bulk) strictly separate.\n"
         "4. NEVER override recommendation_gating (`recommendation_status`, `schedule_change_authorized`, `recommended_candidate_id`, `expert_review_required`) on ANY question—including routine daily water-demand questions. "
         "NEVER convert crop-only demand (`crop_water_demand.gross_volume_l_per_day`, i.e., S1 with zero leaching) into an actionable irrigation schedule, and NEVER advise matching, setting, programming, or scheduling irrigation to that volume unless `recommendation_gating.schedule_change_authorized` is true and `recommended_candidate_id == 'S1'`. "
@@ -1012,10 +1021,15 @@ def generate_deterministic_fallback(
     )
 
     if audience == "farmer":
-        is_demo = origin_label == "synthetic_demonstration"
+        is_sim_telem = bool(context.get("simulated_telemetry_active")) or origin_label == "simulated_telemetry"
+        is_demo = origin_label == "synthetic_demonstration" or is_sim_telem
         if is_color_query:
             if lang == "ar":
-                origin_ar = "بيانات محاكاة تجريبية" if is_demo else "بيانات مزرعتك المدخلة"
+                origin_ar = (
+                    "بيانات استشعار محاكاة (SIMULATED TELEMETRY — نموذج محطة حقلية افتراضية وليس أجهزة فعلية)"
+                    if is_sim_telem
+                    else ("بيانات محاكاة تجريبية" if is_demo else "بيانات مزرعتك المدخلة")
+                )
                 if b_lvl == "high":
                     return (
                         f"يظهر المؤشر باللون **الأحمر** لـ **{farm_name}** ({origin_ar}) لأن ملوحة المياه أو التربة المقدرة مرتفعة بدرجة قد تسبب تراكم الأملاح حول جذور النخيل.\n\n"
@@ -1037,7 +1051,11 @@ def generate_deterministic_fallback(
                     f"مؤشر الملوحة لـ **{farm_name}** ({origin_ar}) حالياً في النطاق **الأخضر (مخاطر نموذجية منخفضة)** للري الحالي (**{b_liters:,.0f} لتر/يوم**)، وهو تقدير نموذجي وليس سلامة ميدانية مؤكدة.\n\n"
                     f"- إذا ظهر تنبيه أصفر أو حجب للتوصية، فسببه أن تقليل المياه عن الحالي قد يرفع الملوحة ويحتاج تأكيد فحص التربة ومراجعة مهندس زراعي أولاً."
                 )
-            origin_en = "demo simulation data" if is_demo else "your entered farm data"
+            origin_en = (
+                "SIMULATED TELEMETRY (Virtual Field Station prototype — not physical sensors)"
+                if is_sim_telem
+                else ("demo simulation data" if is_demo else "your entered farm data")
+            )
             if b_lvl == "high":
                 return (
                     f"The status is **red** for **{farm_name}** ({origin_en}) because estimated salt risk is **high**—salt can build up around palm roots under these conditions.\n\n"
@@ -1590,6 +1608,32 @@ def build_copilot_spoken_summary(
     return expand_scientific_text_for_speech(" ".join(parts_en), lang="en")
 
 
+def _ensure_simulated_telemetry_disclosure(
+    reply: str,
+    context: dict[str, Any],
+    lang: Literal["en", "ar"],
+    intent: ConversationalIntent,
+) -> str:
+    """Guarantee every agricultural AI response clearly labels SIMULATED TELEMETRY when active."""
+    if not context.get("simulated_telemetry_active"):
+        return reply
+    if intent in ("greeting", "thanks", "farewell"):
+        return reply
+    if "SIMULATED TELEMETRY" in reply.upper() or "بيانات استشعار محاكاة" in reply:
+        return reply
+    if lang == "ar":
+        banner = (
+            "**تنبيه: بيانات استشعار محاكاة (SIMULATED TELEMETRY)** — هذه النتائج مبنية على نموذج محاكاة "
+            "للمحطة الحقلية الافتراضية (ESP32) وليست قراءات من حساسات ميدانية حقيقية، كما أن الموصلية الظاهرية للتربة لا تُعامل كفحص مخبري ECe.\n\n"
+        )
+    else:
+        banner = (
+            "**SIMULATED TELEMETRY** — These outputs use the deterministic Virtual Field Station ESP32 "
+            "integration prototype, not real physical field sensors. Bulk soil EC is never treated as laboratory ECe.\n\n"
+        )
+    return banner + reply
+
+
 def run_copilot_chat(
     question: str,
     lang: Literal["en", "ar"],
@@ -1631,13 +1675,18 @@ def run_copilot_chat(
     secret_key = settings.resolve_gemini_api_key()
     intent = classify_conversational_intent(question, history=bounded_history)
     origin_val = str((context.get("farm_profile") or {}).get("origin") or "synthetic_demonstration")
-    source_kind = "synthetic_demo" if origin_val == "synthetic_demonstration" else "private_farm"
+    source_kind = "synthetic_demo" if origin_val in ("synthetic_demonstration", "simulated_telemetry") else "private_farm"
 
     if provider is None:
         reason = "offline_only_requested" if offline_only else "missing_api_credentials"
         category: FallbackCategory = "offline_only_requested" if offline_only else "authentication_error"
-        reply = generate_deterministic_fallback(
-            question, context, lang, audience=audience, history=bounded_history
+        reply = _ensure_simulated_telemetry_disclosure(
+            generate_deterministic_fallback(
+                question, context, lang, audience=audience, history=bounded_history
+            ),
+            context,
+            lang,
+            intent,
         )
         spoken_summary = build_copilot_spoken_summary(
             reply, context, lang, audience=audience, intent=intent, question=question
@@ -1762,7 +1811,7 @@ def run_copilot_chat(
             secret_to_scrub=secret_key,
         )
         return {
-            "reply": guarded_reply,
+            "reply": _ensure_simulated_telemetry_disclosure(guarded_reply, context, lang, intent),
             "spoken_summary": spoken_summary,
             "lang": lang,
             "audience": audience,
@@ -1780,8 +1829,13 @@ def run_copilot_chat(
             "advisory_only": True,
         }
     except CopilotError as exc:
-        fallback_reply = generate_deterministic_fallback(
-            question, context, lang, audience=audience, history=bounded_history
+        fallback_reply = _ensure_simulated_telemetry_disclosure(
+            generate_deterministic_fallback(
+                question, context, lang, audience=audience, history=bounded_history
+            ),
+            context,
+            lang,
+            intent,
         )
         spoken_summary = build_copilot_spoken_summary(
             fallback_reply, context, lang, audience=audience, intent=intent, question=question

@@ -34,6 +34,10 @@ Built on a **FastAPI + SQLite** backend and a bilingual (**English / Arabic RTL*
 4. **Traceable Reports & Cloud Demo Readiness**:
    - Exports SHA-256 hash-stamped and `v0.7.1` version-stamped HTML, Markdown, JSON, and CSV reports.
    - Includes Linux Docker / Docker Compose / Render Blueprint (`render.yaml`) deployment configs with private backend networking, server-to-server token auth (`OASISGUARD_INTERNAL_API_TOKEN`), and per-session farm isolation (`OASISGUARD_PUBLIC_DEMO_MODE=true`).
+5. **Phase 9 — Virtual Field Station (`dev/v0.8-phase-a`, Simulated Integration Prototype)**:
+   - Interactive deterministic ESP32-style telemetry simulator integrated inside the **Simulation** page (`backend/app/domain/virtual_station.py`, `/api/v1/iot/virtual-station/*`), supporting **Normal Conditions**, **Excess Irrigation**, **High Salinity**, and **Sensor Failure** scenarios with Start, Pause, Step, and Reset controls.
+   - Connects ONLY valid, non-stale simulated irrigation-water `ECw` (`EC25`) and delivered irrigation volume (`L/day`) to the existing FastAPI analysis pipeline (`SIMULATED TELEMETRY`), while strictly preventing raw bulk soil EC from being treated as laboratory `ECe` and blocking invalid/stale/faulted telemetry.
+   - **Honesty Disclosure**: The Virtual Field Station is a **simulated hardware integration prototype**, NOT a physically constructed or field-validated device, and implements **no pump or valve actuation**. See [`docs/iot_hardware_architecture.md`](docs/iot_hardware_architecture.md).
 
 ### Quick Start (Local Windows PowerShell)
 1. Optional: copy [.env.example](.env.example) to `.env` or `backend/.env` (both gitignored) and add `OASISGUARD_GEMINI_API_KEY` for live Gemini Copilot. Without a key, Copilot runs cleanly in deterministic offline mode.
@@ -48,12 +52,11 @@ Set-ExecutionPolicy -Scope Process Bypass
 ### Cloud Demonstration Deployment (Linux / Render / Docker)
 See [DEPLOYMENT.md](DEPLOYMENT.md) for exact free/low-cost cloud deployment steps using [Dockerfile](Dockerfile), [render.yaml](render.yaml), or [docker-compose.yml](docker-compose.yml).
 
-### Automated Tests (**89 / 89 passing**)
+### Automated Tests (**214 / 214 passing on `dev/v0.8-phase-a`**)
 ```powershell
-$env:PYTHONPATH = "src;backend"
-python -m pytest -v tests backend/tests
+python scripts/run_qa_audit.py
 ```
-All **89 automated tests** (scientific validation, FAO-29/56 benchmarks, frontier & guardrail gating, API/SQLite CRUD, Copilot fallbacks, stability, Farm Dashboard, Ask Copilot navigation, and cloud security/tester isolation) pass. See [TEST_REPORT.md](TEST_REPORT.md).
+All **214 automated tests** (`180` Pytest unit/scientific/API/Virtual Field Station tests + `34` cross-browser Playwright E2E/WCAG/performance tests across Chromium, Firefox, and WebKit) pass with `0` failures. See [TEST_REPORT.md](TEST_REPORT.md).
 
 ### Software Documentation & Milestone 3 Evidence
 - [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md) — FAO-56 / FAO-29 verification, hand-calculated benchmarks, assumptions, and limitations

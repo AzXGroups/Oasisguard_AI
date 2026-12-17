@@ -430,6 +430,23 @@
     chatMessages: [],
     chatBusy: false,
     deferredInstallPrompt: null,
+    stationSessionId: (() => {
+      try {
+        const existing = sessionStorage.getItem("og_vfs_session_id");
+        if (existing && /^[A-Za-z0-9_-]{8,64}$/.test(existing)) return existing;
+        const fresh = `vfs_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
+        sessionStorage.setItem("og_vfs_session_id", fresh);
+        return fresh;
+      } catch (_) {
+        return `vfs_${Math.random().toString(36).slice(2, 10)}`;
+      }
+    })(),
+    vfsState: null,
+    vfsBusy: false,
+    vfsError: null,
+    vfsTimerHandle: null,
+    vfsSyncedOverride: null,
+    vfsPipelineResult: null,
   };
 
   function tr(key, vars) {
@@ -1583,6 +1600,7 @@
     const baseCfg = cfgOverride || state.activeConfig;
     // P1 #7: Historical playback uses an isolated override and never mutates saved/real-farm config
     const playback = !cfgOverride && state.page === "simulation" ? state.simPlaybackOverride : null;
+    const vfsSync = !cfgOverride ? state.vfsSyncedOverride : null;
     const c = playback ? { ...baseCfg, et0_mm_per_day: playback.et0_mm_per_day } : baseCfg;
     const isDemo = c.origin === "synthetic_demonstration";
     const et0Origin = playback
@@ -1592,24 +1610,34 @@
       : isDemo
       ? "synthetic_demonstration"
       : "measured";
-    const originVal = isDemo ? "synthetic_demonstration" : "measured";
+    const originVal = vfsSync ? "simulated_telemetry" : isDemo ? "synthetic_demonstration" : "measured";
 
     // P0 #4: Never fabricate previous_ece_ds_m; keep null unless explicitly entered by the user
     const rawPrevEce = c.previous_ece_ds_m;
     const prevEceVal =
-      c.salinity_kind === "ece" && rawPrevEce !== null && rawPrevEce !== undefined && String(rawPrevEce).trim() !== ""
+      !vfsSync && c.salinity_kind === "ece" && rawPrevEce !== null && rawPrevEce !== undefined && String(rawPrevEce).trim() !== ""
         ? Number(rawPrevEce)
         : null;
 
-    const salObj = {
-      kind: c.salinity_kind || "ecw",
-      value_ds_m: Number(c.ec_value_ds_m ?? 2.5),
-      origin: originVal,
-      measured_at: c.salinity_kind === "ece" && c.measured_at ? c.measured_at : null,
-      ece_alert_ds_m: c.salinity_kind === "ece" ? Number(c.ece_alert_ds_m || 5.0) : null,
-      ecw_alert_ds_m: c.salinity_kind === "ecw" ? Number(c.ecw_alert_ds_m || 2.7) : null,
-      previous_ece_ds_m: prevEceVal,
-    };
+    const salObj = vfsSync
+      ? {
+          kind: "ecw",
+          value_ds_m: Number(vfsSync.ecw_ds_m),
+          origin: "simulated_telemetry",
+          measured_at: vfsSync.timestamp || null,
+          ece_alert_ds_m: null,
+          ecw_alert_ds_m: Number(c.ecw_alert_ds_m || 2.7),
+          previous_ece_ds_m: null,
+        }
+      : {
+          kind: c.salinity_kind || "ecw",
+          value_ds_m: Number(c.ec_value_ds_m ?? 2.5),
+          origin: originVal,
+          measured_at: c.salinity_kind === "ece" && c.measured_at ? c.measured_at : null,
+          ece_alert_ds_m: c.salinity_kind === "ece" ? Number(c.ece_alert_ds_m || 5.0) : null,
+          ecw_alert_ds_m: c.salinity_kind === "ecw" ? Number(c.ecw_alert_ds_m || 2.7) : null,
+          previous_ece_ds_m: prevEceVal,
+        };
 
     return {
       area_m2: Math.max(1, Number(c.area_m2 || 1000)),
@@ -1617,12 +1645,15 @@
       et0_mm_per_day: Math.max(0, Number(c.et0_mm_per_day ?? 6.0)),
       et0_origin: et0Origin,
       kc: Math.max(0, Number(c.kc ?? 0.9)),
-      kc_origin: originVal,
+      kc_origin: isDemo ? "synthetic_demonstration" : "measured",
       efficiency_percent: Math.min(100, Math.max(1, Number(c.efficiency_percent ?? 85))),
       effective_rain_mm_per_day: Math.max(0, Number(c.effective_rain_mm_per_day ?? 0)),
-      rain_origin: c.rain_origin || originVal,
-      reported_irrigation_l_per_day: Math.max(0, Number(c.reported_irrigation_l_per_day ?? 8000)),
-      reported_irrigation_origin: originVal,
+      rain_origin: c.rain_origin || (isDemo ? "synthetic_demonstration" : "measured"),
+      reported_irrigation_l_per_day: Math.max(
+        0,
+        Number(vfsSync ? vfsSync.reported_irrigation_l_per_day : c.reported_irrigation_l_per_day ?? 8000)
+      ),
+      reported_irrigation_origin: vfsSync ? "simulated_telemetry" : originVal,
       irrigation_method: c.irrigation_method || "drip",
       scenario_origin: originVal,
       drainage_evidence_confirmed: Boolean(c.drainage_evidence_confirmed),
@@ -1727,6 +1758,8 @@
     state.sourceId = sourceId;
     state.weatherMeta = null;
     state.simPlaybackOverride = null;
+    state.vfsSyncedOverride = null;
+    state.vfsPipelineResult = null;
     if (state.histSimAbort) {
       try {
         state.histSimAbort.abort();
@@ -1794,11 +1827,15 @@
     }
     const bLvl = opt.baseline_assessment?.risk?.level || "insufficient_evidence";
     const riskLabel = tr(`risk_${bLvl}`);
-    strip.innerHTML = [
+    const isSimTelem = Boolean(state.vfsSyncedOverride || state.analysis?.input_provenance?.is_simulated_telemetry);
+    const pills = [
       freshPill,
       `<span class="pill pill-${esc(bLvl)}">${esc(riskLabel)}</span>`,
-      `<span class="pill pill-insufficient_evidence">${esc(tr("badge_future_iot"))}</span>`,
-    ].join("");
+      isSimTelem
+        ? `<span class="pill pill-telemetry">● ${state.lang === "ar" ? "بيانات استشعار محاكاة (SIMULATED TELEMETRY)" : "SIMULATED TELEMETRY (Prototype)"}</span>`
+        : `<span class="pill pill-insufficient_evidence">${esc(tr("badge_future_iot"))}</span>`,
+    ];
+    strip.innerHTML = pills.join("");
   }
 
   function updateApiStatusDot() {
@@ -1845,12 +1882,19 @@
       cancelAnimationFrame(state.simAnimHandle);
       state.simAnimHandle = null;
     }
+    if (page !== "simulation" && state.vfsTimerHandle) {
+      clearInterval(state.vfsTimerHandle);
+      state.vfsTimerHandle = null;
+    }
     const leavingPlayback = state.page === "simulation" && page !== "simulation" && state.simPlaybackOverride !== null;
     if (leavingPlayback) {
       state.simPlaybackOverride = null;
     }
     state.page = page;
     updatePageTitle();
+    if (page === "simulation" && !state.vfsState) {
+      loadVirtualStationState();
+    }
     if (leavingPlayback || (page === "simulation" && !state.vfState)) {
       renderActiveView();
       refreshAnalysis();
@@ -2600,6 +2644,8 @@
           </div>
         </div>
 
+        ${renderVirtualFieldStationPanel(isAr)}
+
         <div class="card" id="hist-sim-panel">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
             <div>
@@ -2682,7 +2728,612 @@
       histBtn.onclick = () => runHistoricalComparison();
     }
 
+    wireVirtualFieldStationEvents(root);
     startSimulationCanvasLoop(vf, panels);
+  }
+
+  /* ===================== PHASE 9: VIRTUAL FIELD STATION (ESP32 PROTOTYPE) ===================== */
+  function vfsHeaders() {
+    return {
+      "Content-Type": "application/json",
+      "X-OasisGuard-Station-Session": state.stationSessionId,
+    };
+  }
+
+  function stopVfsTimer() {
+    if (state.vfsTimerHandle) {
+      clearInterval(state.vfsTimerHandle);
+      state.vfsTimerHandle = null;
+    }
+  }
+
+  function syncVfsTimer() {
+    stopVfsTimer();
+    if (state.page === "simulation" && state.vfsState && state.vfsState.running) {
+      state.vfsTimerHandle = setInterval(() => {
+        if (state.page !== "simulation" || !state.vfsState || !state.vfsState.running || state.vfsBusy) {
+          return;
+        }
+        controlVirtualStation("step");
+      }, 2400);
+    }
+  }
+
+  async function loadVirtualStationState() {
+    try {
+      const resp = await apiJson("/iot/virtual-station/state", {
+        method: "GET",
+        headers: { "X-OasisGuard-Station-Session": state.stationSessionId },
+      });
+      state.vfsState = resp;
+      state.vfsError = null;
+      syncVfsTimer();
+      if (state.page === "simulation") renderActiveView();
+    } catch (err) {
+      state.vfsError = err.message;
+      if (state.page === "simulation") renderActiveView();
+    }
+  }
+
+  async function controlVirtualStation(action, scenario = null) {
+    state.vfsBusy = true;
+    state.vfsError = null;
+    try {
+      const body = { action };
+      if (scenario) body.scenario = scenario;
+      const resp = await apiJson("/iot/virtual-station/control", {
+        method: "POST",
+        headers: vfsHeaders(),
+        body: JSON.stringify(body),
+      });
+      state.vfsState = resp;
+      if (action === "reset" || action === "set_scenario") {
+        state.vfsPipelineResult = null;
+      }
+      // If user has telemetry synced to the pipeline, re-validate & re-analyze on every step/scenario change
+      if (state.vfsSyncedOverride) {
+        state.vfsBusy = false;
+        await runVirtualStationPipeline(true);
+      } else {
+        state.vfsBusy = false;
+        syncVfsTimer();
+        if (state.page === "simulation") renderActiveView();
+      }
+    } catch (err) {
+      state.vfsBusy = false;
+      state.vfsError = err.message;
+      stopVfsTimer();
+      if (state.page === "simulation") renderActiveView();
+    } finally {
+      state.vfsBusy = false;
+    }
+  }
+
+  async function runVirtualStationPipeline(silent = false) {
+    if (!state.vfsState || !state.vfsState.latest) return;
+    const c = state.activeConfig;
+    const isDemo = c.origin === "synthetic_demonstration";
+    const et0Origin =
+      state.weatherMeta && (state.weatherMeta.provenance === "open_meteo_api" || state.weatherMeta.provenance === "open_meteo_cache")
+        ? "weather_model"
+        : isDemo
+        ? "synthetic_demonstration"
+        : "measured";
+    const baseOrigin = isDemo ? "synthetic_demonstration" : "measured";
+
+    if (!silent) state.vfsBusy = true;
+    state.vfsError = null;
+    try {
+      const resp = await apiJson("/iot/virtual-station/analyze", {
+        method: "POST",
+        headers: vfsHeaders(),
+        body: JSON.stringify({
+          area_m2: Math.max(1, Number(c.area_m2 || 1000)),
+          tree_count: Math.max(1, Math.round(Number(c.tree_count || 50))),
+          et0_mm_per_day: Math.max(0, Number(c.et0_mm_per_day ?? 6.0)),
+          et0_origin: et0Origin,
+          kc: Math.max(0, Number(c.kc ?? 0.9)),
+          kc_origin: baseOrigin,
+          efficiency_percent: Math.min(100, Math.max(1, Number(c.efficiency_percent ?? 85))),
+          effective_rain_mm_per_day: Math.max(0, Number(c.effective_rain_mm_per_day ?? 0)),
+          rain_origin: c.rain_origin || baseOrigin,
+          irrigation_method: c.irrigation_method || "drip",
+          ecw_alert_ds_m: Number(c.ecw_alert_ds_m || 2.7),
+          drainage_evidence_confirmed: Boolean(c.drainage_evidence_confirmed),
+          uncertainty: {
+            enabled: true,
+            n_samples: Number(state.mcSamples || 1000),
+            seed: 42,
+            min_satisfaction_fraction: Number((state.mcTargetPct || 85) / 100),
+          },
+        }),
+      });
+      state.vfsPipelineResult = resp;
+      if (resp.pipeline_status === "analyzed_simulated_telemetry" && resp.analysis && resp.mapped_inputs) {
+        state.vfsSyncedOverride = {
+          reported_irrigation_l_per_day: resp.mapped_inputs.reported_irrigation_l_per_day,
+          ecw_ds_m: resp.mapped_inputs.salinity_value_ds_m,
+          timestamp: resp.telemetry?.timestamp || null,
+          scenario: resp.telemetry?.scenario || "normal",
+          step: resp.telemetry?.step ?? 0,
+          bulk_ec25_ds_m: resp.mapped_inputs.bulk_soil_ec_ds_m_observed ?? null,
+        };
+        state.analysis = resp.analysis;
+        // Also refresh Virtual Farm visual state using the exact same synced simulated telemetry
+        const vfRes = await apiJson(
+          `/virtual-farm/state?alternative_mode=${encodeURIComponent(state.simAltMode)}&lang=${state.lang}&farm_name=${encodeURIComponent(activeFarmName())}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(buildAnalysisPayload()),
+          }
+        );
+        state.vfState = vfRes;
+      } else {
+        // Invalid, stale, or faulted telemetry MUST NOT override the scientific engine
+        state.vfsSyncedOverride = null;
+      }
+      if (!silent) state.vfsBusy = false;
+      updateStatusStrip();
+      syncVfsTimer();
+      if (state.page === "simulation") renderActiveView();
+    } catch (err) {
+      if (!silent) state.vfsBusy = false;
+      state.vfsError = err.message;
+      if (state.page === "simulation") renderActiveView();
+    } finally {
+      if (!silent) state.vfsBusy = false;
+    }
+  }
+
+  function buildHardwareConceptSvg(frame, isAr) {
+    const health = frame?.device_health || {};
+    const sensors = health.sensors || {};
+    const overall = health.overall_health || "healthy";
+    const nodeColor = overall === "fault" ? "#8f1d18" : overall === "degraded" ? "#92400e" : "#12372a";
+    const statusFill = overall === "fault" ? "#fde8e8" : overall === "degraded" ? "#fce9bc" : "#dcfce7";
+    const pipeColor = sensors.water_flow === "fault" ? "#b91c1c" : "#1d6fa5";
+    const probeColor =
+      sensors.soil_moisture === "fault" || sensors.bulk_soil_ec === "fault"
+        ? "#b91c1c"
+        : sensors.bulk_soil_ec === "warning"
+        ? "#b45309"
+        : "#15803d";
+
+    const tSolar = isAr ? "لوح شمسي + بطارية LiFePO4" : "Solar Panel + LiFePO4 Battery";
+    const tEsp = isAr ? "وحدة ESP32-S3 (صندوق IP65)" : "ESP32-S3 Enclosure (IP65)";
+    const tReadOnly = isAr ? "قراءة فقط · لا تحكم بالصمامات" : "READ-ONLY · NO VALVE ACTUATION";
+    const tPipe = isAr ? "حساسات خط الري (ECw + التدفق)" : "Irrigation Pipe Sensors (ECw + Flow)";
+    const tSoil = isAr ? "مجسات التربة (رطوبة + حرارة + EC ظاهري)" : "Soil Probes (Moisture · Temp · Bulk EC)";
+    const tBulkWarn = isAr ? "EC الظاهري ≠ ECe المخبري" : "Bulk EC ≠ Lab ECe (Uncalibrated)";
+    const tProto = isAr ? "نموذج محاكاة برمجي — ليس جهازاً فعلياً" : "SIMULATED PROTOTYPE CONCEPT — NO PHYSICAL HARDWARE";
+
+    return `
+      <svg class="vfs-diagram-svg" viewBox="0 0 760 310" role="img" aria-label="${esc(
+        isAr
+          ? "مخطط مفهومي للمحطة الحقلية الافتراضية ESP32 مع اللوح الشمسي ومجسات التربة وحساسات أنبوب الري"
+          : "Virtual Field Station hardware concept diagram showing solar panel, ESP32 enclosure, soil probes, and irrigation-pipe sensors"
+      )}">
+        <rect x="0" y="0" width="760" height="310" fill="#fbfdfb"/>
+        <!-- Sky & Soil Layers -->
+        <rect x="0" y="198" width="760" height="112" fill="#efe6d5"/>
+        <line x1="0" y1="198" x2="760" y2="198" stroke="#b99c6b" stroke-width="2"/>
+        <rect x="0" y="236" width="760" height="74" fill="#e5d6bc" opacity="0.7"/>
+
+        <!-- Top Honesty Banner -->
+        <rect x="14" y="10" width="732" height="26" rx="6" fill="#ede9fe" stroke="#c4b5fd"/>
+        <text x="380" y="27" text-anchor="middle" font-size="11.5" font-weight="700" fill="#4c1d95">${esc(tProto)}</text>
+
+        <!-- Solar Panel -->
+        <g transform="translate(36, 54)">
+          <polygon points="10,44 132,12 162,48 40,80" fill="#1e3a5f" stroke="#12372a" stroke-width="2"/>
+          <line x1="50" y1="33" x2="80" y2="69" stroke="#93c5fd" stroke-width="1.2"/>
+          <line x1="91" y1="22" x2="121" y2="58" stroke="#93c5fd" stroke-width="1.2"/>
+          <line x1="25" y1="62" x2="147" y2="30" stroke="#93c5fd" stroke-width="1.2"/>
+          <rect x="80" y="72" width="12" height="72" fill="#64748b"/>
+          <text x="86" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="#123226">${esc(tSolar)}</text>
+          <text x="86" y="112" text-anchor="middle" font-size="10.5" fill="#334155">${fmtNum(health.solar_charge_w ?? 0, 1)} W · ${fmtNum(health.battery_v ?? 0, 2)} V</text>
+        </g>
+
+        <!-- Power Wire Solar -> ESP32 -->
+        <path d="M 190 92 L 266 92" stroke="#d97706" stroke-width="3" stroke-dasharray="5,3" fill="none"/>
+
+        <!-- ESP32-S3 IP65 Enclosure -->
+        <g transform="translate(268, 52)">
+          <rect x="0" y="0" width="218" height="118" rx="12" fill="#ffffff" stroke="${nodeColor}" stroke-width="2.5"/>
+          <rect x="0" y="0" width="218" height="28" rx="10" fill="${nodeColor}"/>
+          <text x="109" y="18" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">${esc(tEsp)}</text>
+          <!-- Antenna -->
+          <line x1="196" y1="0" x2="196" y2="-16" stroke="#334155" stroke-width="3"/>
+          <circle cx="196" cy="-18" r="4" fill="${nodeColor}"/>
+          <!-- Inner PCB chip -->
+          <rect x="16" y="38" width="76" height="44" rx="5" fill="#1b4d3a"/>
+          <text x="54" y="57" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">ESP32-S3</text>
+          <text x="54" y="72" text-anchor="middle" font-size="9" fill="#d3e4cc">v0.9.0-sim</text>
+          <!-- Telemetry Status Pill inside enclosure -->
+          <rect x="102" y="38" width="102" height="44" rx="6" fill="${statusFill}" stroke="${nodeColor}" stroke-width="1"/>
+          <text x="153" y="56" text-anchor="middle" font-size="9.5" font-weight="700" fill="${nodeColor}">${esc(String(overall).toUpperCase())}</text>
+          <text x="153" y="72" text-anchor="middle" font-size="9.5" fill="#334155">RSSI ${esc(String(health.rssi_dbm ?? "—"))} dBm</text>
+          <!-- Read-only guardrail badge -->
+          <rect x="12" y="90" width="194" height="20" rx="5" fill="#fef3c7" stroke="#e5bb63"/>
+          <text x="109" y="104" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6a4406">${esc(tReadOnly)}</text>
+        </g>
+
+        <!-- Signal Wire ESP32 -> Pipe Sensors -->
+        <path d="M 486 110 L 542 110 L 542 152" stroke="#144d75" stroke-width="2.5" fill="none"/>
+
+        <!-- Irrigation Pipe & Inline Sensors -->
+        <g transform="translate(504, 140)">
+          <rect x="0" y="20" width="236" height="20" rx="10" fill="${pipeColor}"/>
+          <polygon points="214,30 202,24 202,36" fill="#ffffff"/>
+          <!-- Inline Water ECw Probe -->
+          <rect x="34" y="4" width="66" height="46" rx="6" fill="#e7f2fb" stroke="#144d75" stroke-width="1.8"/>
+          <text x="67" y="21" text-anchor="middle" font-size="9.5" font-weight="700" fill="#144d75">ECw Probe</text>
+          <text x="67" y="37" text-anchor="middle" font-size="10" font-weight="700" fill="#123226">${frame?.irrigation_water_ec25_ds_m != null ? fmtNum(frame.irrigation_water_ec25_ds_m, 2) + " dS/m" : "FAULT"}</text>
+          <!-- Inline Flow Meter -->
+          <rect x="122" y="4" width="76" height="46" rx="6" fill="#e7f2fb" stroke="#144d75" stroke-width="1.8"/>
+          <text x="160" y="21" text-anchor="middle" font-size="9.5" font-weight="700" fill="#144d75">Flow Meter</text>
+          <text x="160" y="37" text-anchor="middle" font-size="10" font-weight="700" fill="#123226">${frame?.water_flow_l_min != null ? fmtNum(frame.water_flow_l_min, 1) + " L/m" : "FAULT"}</text>
+          <text x="118" y="-4" text-anchor="middle" font-size="11" font-weight="700" fill="#144d75">${esc(tPipe)}</text>
+        </g>
+
+        <!-- Signal Wire ESP32 -> Soil Probes -->
+        <path d="M 377 170 L 377 210" stroke="${probeColor}" stroke-width="2.5" fill="none"/>
+
+        <!-- Multi-Depth Soil Probes (Root Zone) -->
+        <g transform="translate(200, 206)">
+          <!-- Probe rods -->
+          <rect x="86" y="0" width="8" height="62" rx="3" fill="${probeColor}"/>
+          <rect x="172" y="0" width="8" height="78" rx="3" fill="${probeColor}"/>
+          <rect x="258" y="0" width="8" height="54" rx="3" fill="${probeColor}"/>
+          <!-- Soil callout box -->
+          <rect x="12" y="16" width="350" height="76" rx="10" fill="#ffffff" fill-opacity="0.94" stroke="${probeColor}" stroke-width="1.8"/>
+          <text x="187" y="35" text-anchor="middle" font-size="11" font-weight="700" fill="#123226">${esc(tSoil)}</text>
+          <text x="187" y="54" text-anchor="middle" font-size="10.5" fill="#123226">
+            Moisture: ${fmtNum(frame?.soil_moisture_pct ?? 0, 1)}% · Temp: ${fmtNum(frame?.soil_temperature_c ?? 0, 1)} °C · Bulk EC: ${frame?.bulk_soil_ec25_ds_m != null ? fmtNum(frame.bulk_soil_ec25_ds_m, 2) + " dS/m" : "FAULT"}
+          </text>
+          <rect x="46" y="64" width="282" height="20" rx="5" fill="#fde8e8" stroke="#eba8a8"/>
+          <text x="187" y="78" text-anchor="middle" font-size="9.8" font-weight="700" fill="#8f1d18">${esc(tBulkWarn)}</text>
+        </g>
+      </svg>`;
+  }
+
+  function buildVfsTrendChartsHtml(history, isAr) {
+    const pts = Array.isArray(history) && history.length ? history : [];
+    if (!pts.length) return "";
+    const W = 360, H = 155, padL = 38, padR = 14, padT = 18, padB = 26;
+    const xPos = (i) =>
+      pts.length === 1 ? padL + (W - padL - padR) / 2 : padL + (i / (pts.length - 1)) * (W - padL - padR);
+
+    const buildPolyline = (getter, maxVal, color) => {
+      const coords = [];
+      pts.forEach((f, i) => {
+        const v = getter(f);
+        if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= maxVal * 1.5) {
+          const clamped = Math.min(maxVal, Math.max(0, v));
+          const y = H - padB - (clamped / Math.max(1, maxVal)) * (H - padT - padB);
+          coords.push(`${xPos(i).toFixed(1)},${y.toFixed(1)}`);
+        }
+      });
+      if (!coords.length) return "";
+      const dots = coords
+        .map((pt) => {
+          const [cx, cy] = pt.split(",");
+          return `<circle cx="${cx}" cy="${cy}" r="3.2" fill="${color}"/>`;
+        })
+        .join("");
+      return `<polyline fill="none" stroke="${color}" stroke-width="2.4" points="${coords.join(" ")}"/>${dots}`;
+    };
+
+    const chart1 = `
+      <div class="vfs-chart-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+          <strong style="font-size:0.84rem;">${isAr ? "اتجاه رطوبة التربة (%) وتدفق المياه (لتر/د)" : "Soil Moisture (%) & Water Flow (L/min)"}</strong>
+          <span style="font-size:0.74rem;color:var(--ink-muted);">
+            <span style="color:#15803d;font-weight:700;">● ${isAr ? "رطوبة" : "Moisture"}</span> ·
+            <span style="color:#144d75;font-weight:700;">● ${isAr ? "تدفق" : "Flow"}</span>
+          </span>
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(isAr ? "مخطط تاريخ رطوبة التربة وتدفق المياه" : "Simulated soil moisture and water flow history chart")}">
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#cbd5e1"/>
+          <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#cbd5e1"/>
+          <text x="${padL - 5}" y="${padT + 4}" text-anchor="end" font-size="9.5" fill="#475569">60</text>
+          <text x="${padL - 5}" y="${(padT + H - padB) / 2 + 3}" text-anchor="end" font-size="9.5" fill="#475569">30</text>
+          <text x="${padL - 5}" y="${H - padB + 3}" text-anchor="end" font-size="9.5" fill="#475569">0</text>
+          ${buildPolyline((f) => f.soil_moisture_pct, 60, "#15803d")}
+          ${buildPolyline((f) => f.water_flow_l_min, 60, "#144d75")}
+          <text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="#475569">${esc(
+            isAr ? `الخطوات المحاكاة (${pts.length} قراءة)` : `Simulated Telemetry Steps (${pts.length} frames)`
+          )}</text>
+        </svg>
+      </div>`;
+
+    const chart2 = `
+      <div class="vfs-chart-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+          <strong style="font-size:0.84rem;">${isAr ? "اتجاه ملوحة المياه ECw مقابل EC الظاهري للتربة (dS/m)" : "Water ECw vs. Bulk Soil EC (dS/m)"}</strong>
+          <span style="font-size:0.74rem;color:var(--ink-muted);">
+            <span style="color:#b45309;font-weight:700;">● ECw</span> ·
+            <span style="color:#6d28d9;font-weight:700;">● ${isAr ? "EC ظاهري (غير معاير)" : "Bulk EC (not ECe)"}</span>
+          </span>
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(isAr ? "مخطط تاريخ ملوحة المياه والموصلية الظاهرية للتربة" : "Simulated irrigation water ECw and bulk soil EC history chart")}">
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#cbd5e1"/>
+          <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#cbd5e1"/>
+          <text x="${padL - 5}" y="${padT + 4}" text-anchor="end" font-size="9.5" fill="#475569">12</text>
+          <text x="${padL - 5}" y="${(padT + H - padB) / 2 + 3}" text-anchor="end" font-size="9.5" fill="#475569">6</text>
+          <text x="${padL - 5}" y="${H - padB + 3}" text-anchor="end" font-size="9.5" fill="#475569">0</text>
+          ${buildPolyline((f) => f.irrigation_water_ec25_ds_m, 12, "#b45309")}
+          ${buildPolyline((f) => f.bulk_soil_ec25_ds_m, 12, "#6d28d9")}
+          <text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="#475569">${esc(
+            isAr ? "ECw يُرسل للمحرك · EC الظاهري للمراقبة فقط" : "ECw feeds pipeline · Bulk EC is uncalibrated"
+          )}</text>
+        </svg>
+      </div>`;
+
+    return `<div class="vfs-charts-grid">${chart1}${chart2}</div>`;
+  }
+
+  function renderVirtualFieldStationPanel(isAr) {
+    const vfs = state.vfsState;
+    if (!vfs) {
+      return `
+        <section class="card vfs-panel" id="virtual-field-station-panel" aria-labelledby="vfs-heading">
+          <h3 class="section-title" id="vfs-heading">📡 ${isAr ? "المحطة الحقلية الافتراضية (نموذج ESP32)" : "Virtual Field Station (ESP32 Hardware Prototype)"}</h3>
+          <p class="muted">${esc(state.vfsError || (isAr ? "جارٍ تحميل محاكي الاستشعار الحتمي…" : "Loading deterministic ESP32 telemetry simulator…"))}</p>
+        </section>`;
+    }
+
+    const f = vfs.latest || {};
+    const health = f.device_health || {};
+    const sensors = health.sensors || {};
+    const val = f.validation || {};
+    const isBlocked = !val.valid_for_pipeline;
+    const isSynced = Boolean(state.vfsSyncedOverride);
+    const scenarios = [
+      { id: "normal", en: "Normal Conditions", ar: "ظروف عادية" },
+      { id: "excess_irrigation", en: "Excess Irrigation", ar: "ري مفرط" },
+      { id: "high_salinity", en: "High Salinity", ar: "ملوحة عالية" },
+      { id: "sensor_failure", en: "Sensor Failure", ar: "عطل الحساسات" },
+    ];
+
+    const connLabels = {
+      connected_simulated: isAr ? "متصل (محاكاة)" : "Connected (Simulated)",
+      degraded_simulated: isAr ? "اتصال ضعيف (محاكاة)" : "Degraded Link (Simulated)",
+      stale_simulated: isAr ? "بيانات قديمة (محاكاة)" : "Stale Telemetry (Simulated)",
+      offline_simulated: isAr ? "غير متصل (محاكاة)" : "Offline (Simulated)",
+      sensor_fault_simulated: isAr ? "عطل حساس (محاكاة)" : "Sensor Fault (Simulated)",
+    };
+
+    const probeNames = {
+      soil_moisture: isAr ? "رطوبة التربة" : "Soil Moisture",
+      soil_temperature: isAr ? "حرارة التربة" : "Soil Temp",
+      bulk_soil_ec: isAr ? "EC الظاهري" : "Bulk Soil EC",
+      irrigation_water_ec: isAr ? "ملوحة المياه ECw" : "Water ECw",
+      water_flow: isAr ? "مقياس التدفق" : "Flow Meter",
+    };
+
+    const metricCardClass = (probeKey) => {
+      const st = sensors[probeKey];
+      if (st === "fault") return "vfs-metric-card is-fault";
+      if (st === "warning" || st === "stale") return "vfs-metric-card is-warn";
+      return "vfs-metric-card";
+    };
+
+    const pipeRes = state.vfsPipelineResult;
+
+    return `
+      <section class="card vfs-panel" id="virtual-field-station-panel" aria-labelledby="vfs-heading">
+        <div class="vfs-header">
+          <div>
+            <h3 class="section-title" id="vfs-heading" style="margin:0;">
+              📡 ${isAr ? "المحطة الحقلية الافتراضية — نموذج تكامل ESP32" : "Virtual Field Station — ESP32 Hardware Integration Prototype"}
+            </h3>
+            <p class="muted" style="margin:4px 0 0;">
+              ${esc(
+                isAr
+                  ? "نموذج محاكاة حتمي يوضح تكامل الحساسات المستقبلية مع محرك FastAPI العلمي المعتمد دون بناء جهاز فعلي أو تفعيل أي صمامات أو مضخات."
+                  : "Deterministic hardware simulation prototype demonstrating future sensor integration with the validated FastAPI engine — not a physically constructed device and no pump/valve actuation."
+              )}
+            </p>
+          </div>
+          <div class="vfs-badge-row">
+            <span class="pill pill-telemetry" id="vfs-sim-badge">● SIMULATED TELEMETRY</span>
+            <span class="pill ${isBlocked ? "pill-high" : "pill-low"}" id="vfs-conn-badge">${esc(
+              connLabels[f.connection_status] || f.connection_status
+            )}</span>
+          </div>
+        </div>
+
+        <div class="vfs-controls-bar" role="region" aria-label="${esc(isAr ? "تحكم المحطة الحقلية الافتراضية" : "Virtual Field Station controls")}">
+          <div class="vfs-scenario-group" role="group" aria-label="${esc(isAr ? "سيناريوهات الحساسات" : "Telemetry scenarios")}">
+            ${scenarios
+              .map(
+                (s) => `
+              <button type="button"
+                class="vfs-scenario-btn ${vfs.scenario === s.id ? "active" : ""}"
+                data-vfs-scenario="${s.id}"
+                aria-pressed="${vfs.scenario === s.id ? "true" : "false"}">
+                ${esc(isAr ? s.ar : s.en)}
+              </button>`
+              )
+              .join("")}
+          </div>
+          <div class="vfs-playback-group" role="group" aria-label="${esc(isAr ? "التشغيل والإيقاف وإعادة الضبط" : "Start, pause, step, and reset controls")}">
+            <button type="button" class="btn btn-primary" id="btn-vfs-start" style="min-height:42px;" ${vfs.running ? "disabled" : ""}>
+              ▶ ${isAr ? "بدء" : "Start"}
+            </button>
+            <button type="button" class="btn btn-outline" id="btn-vfs-pause" style="min-height:42px;" ${!vfs.running ? "disabled" : ""}>
+              ⏸ ${isAr ? "إيقاف مؤقت" : "Pause"}
+            </button>
+            <button type="button" class="btn btn-soft" id="btn-vfs-step" style="min-height:42px;">
+              ⏭ ${isAr ? "خطوة +15 د" : "Step +15m"}
+            </button>
+            <button type="button" class="btn btn-outline" id="btn-vfs-reset" style="min-height:42px;">
+              ↺ ${isAr ? "إعادة ضبط" : "Reset"}
+            </button>
+          </div>
+        </div>
+
+        <div class="vfs-main-grid">
+          <div class="vfs-diagram-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong style="font-size:0.86rem;">${isAr ? "التصميم المفهومي للعتاد (نموذج محاكاة فقط)" : "Hardware Concept Architecture (Simulated Prototype)"}</strong>
+              <span class="ltr-num muted" style="font-size:0.76rem;">${esc(f.station_id || "esp32-s3-sim")} · Step ${esc(String(vfs.step ?? 0))} · ${esc(f.timestamp || "")}</span>
+            </div>
+            ${buildHardwareConceptSvg(f, isAr)}
+          </div>
+
+          <div class="vfs-telemetry-grid" role="region" aria-label="${esc(isAr ? "بطاقات قراءات الاستشعار المحاكاة" : "Simulated telemetry cards")}">
+            <div class="${metricCardClass("soil_moisture")}">
+              <div class="vfs-metric-label"><span>🌱 ${isAr ? "رطوبة التربة" : "Soil Moisture"}</span><span>SIM</span></div>
+              <div class="vfs-metric-val ltr-num" id="vfs-val-moisture">${fmtNum(f.soil_moisture_pct, 1)}%</div>
+              <div class="vfs-metric-sub">${isAr ? "رطوبة حجمية (30–90 سم)" : "Volumetric root-zone moisture"}</div>
+            </div>
+            <div class="${metricCardClass("soil_temperature")}">
+              <div class="vfs-metric-label"><span>🌡️ ${isAr ? "حرارة التربة" : "Soil Temperature"}</span><span>SIM</span></div>
+              <div class="vfs-metric-val ltr-num" id="vfs-val-soil-temp">${fmtNum(f.soil_temperature_c, 1)} °C</div>
+              <div class="vfs-metric-sub">${isAr ? "لتصحيح الموصلية عند 25°م" : "Used for EC25 temp correction"}</div>
+            </div>
+            <div class="${metricCardClass("bulk_soil_ec")}">
+              <div class="vfs-metric-label"><span>🧂 ${isAr ? "EC الظاهري للتربة" : "Bulk Soil EC (25°C)"}</span><span>bulk_sensor</span></div>
+              <div class="vfs-metric-val ltr-num" id="vfs-val-bulk-ec">${
+                f.bulk_soil_ec25_ds_m != null ? `${fmtNum(f.bulk_soil_ec25_ds_m, 2)} dS/m` : isAr ? "قراءة غير صالحة" : "INVALID"
+              }</div>
+              <div class="vfs-metric-sub" style="color:var(--red-ink);font-weight:700;">
+                ${isAr ? "ليس ECe مخبرياً · يتطلب معايرة ميدانية" : "NOT Lab ECe · Calibration required"}
+              </div>
+            </div>
+            <div class="${metricCardClass("irrigation_water_ec")}">
+              <div class="vfs-metric-label"><span>💧 ${isAr ? "ملوحة مياه الري ECw" : "Irrigation Water ECw"}</span><span>ecw</span></div>
+              <div class="vfs-metric-val ltr-num" id="vfs-val-water-ec">${
+                f.irrigation_water_ec25_ds_m != null ? `${fmtNum(f.irrigation_water_ec25_ds_m, 2)} dS/m` : isAr ? "قراءة غير صالحة" : "INVALID"
+              }</div>
+              <div class="vfs-metric-sub ltr-num">${
+                f.irrigation_water_ec_us_cm != null ? `${fmtNum(f.irrigation_water_ec_us_cm, 0)} µS/cm (EC25)` : "—"
+              }</div>
+            </div>
+            <div class="${metricCardClass("water_flow")}">
+              <div class="vfs-metric-label"><span>🚰 ${isAr ? "تدفق المياه" : "Water Flow Rate"}</span><span>SIM</span></div>
+              <div class="vfs-metric-val ltr-num" id="vfs-val-flow">${
+                f.water_flow_l_min != null ? `${fmtNum(f.water_flow_l_min, 1)} L/min` : "INVALID"
+              }</div>
+              <div class="vfs-metric-sub ltr-num">${f.water_flow_m3_hr != null ? `${fmtNum(f.water_flow_m3_hr, 2)} m³/hr` : "—"}</div>
+            </div>
+            <div class="${metricCardClass("water_flow")}">
+              <div class="vfs-metric-label"><span>🪣 ${isAr ? "حجم الري اليومي" : "Delivered Volume"}</span><span>SIM</span></div>
+              <div class="vfs-metric-val ltr-num" id="vfs-val-volume">${
+                f.delivered_irrigation_volume_l != null ? `${fmtNum(f.delivered_irrigation_volume_l, 0)} L/day` : "INVALID"
+              }</div>
+              <div class="vfs-metric-sub ltr-num">${isAr ? `تشغيل ${f.daily_irrigation_runtime_hours} س/يوم` : `${f.daily_irrigation_runtime_hours} h/day drip runtime`}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="vfs-health-strip" role="status" aria-live="polite">
+          <strong>${isAr ? "صحة الحساسات المحاكاة:" : "Simulated Sensor Health:"}</strong>
+          <span class="ltr-num">🔋 ${fmtNum(health.battery_v ?? 0, 2)}V</span>
+          <span class="ltr-num">☀️ ${fmtNum(health.solar_charge_w ?? 0, 1)}W</span>
+          <span class="ltr-num">📶 ${esc(String(health.rssi_dbm ?? "—"))} dBm</span>
+          <span class="ltr-num">⏱ ${isAr ? `عمر القراءة ${f.age_seconds ?? 0} ث` : `Age ${f.age_seconds ?? 0}s`}</span>
+          ${Object.entries(sensors)
+            .map(
+              ([k, st]) =>
+                `<span class="vfs-probe-pill vfs-probe-${esc(st)}">${esc(probeNames[k] || k)}: ${esc(String(st).toUpperCase())}</span>`
+            )
+            .join("")}
+        </div>
+
+        ${buildVfsTrendChartsHtml(vfs.history, isAr)}
+
+        <div class="vfs-pipeline-box ${isBlocked ? "is-blocked" : ""}" id="vfs-pipeline-status">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div>
+              <strong>
+                ${
+                  isBlocked
+                    ? isAr
+                      ? "🛡️ تم حجب القراءة غير الصالحة عن محرك التحليل العلمي"
+                      : "🛡️ Invalid / Stale Telemetry Safely Blocked from Analysis Pipeline"
+                    : isSynced
+                    ? isAr
+                      ? "✅ القراءات المحاكاة الصالحة متصلة بمحرك التحليل العلمي (SIMULATED TELEMETRY)"
+                      : "✅ Valid Simulated Telemetry Connected to FastAPI Analysis Pipeline (SIMULATED TELEMETRY)"
+                    : isAr
+                    ? "🔗 ربط القراءات المحاكاة الصالحة بمحرك التحليل العلمي الحالي"
+                    : "🔗 Connect Valid Simulated Telemetry to Existing FastAPI Analysis Pipeline"
+                }
+              </strong>
+              <p class="muted" style="margin:4px 0 0;font-size:0.83rem;">
+                ${esc(
+                  isBlocked
+                    ? (val.issues || []).join(" ")
+                    : isAr
+                    ? "يتم تمرير ملوحة مياه الري (ECw) وحجم الري اليومي فقط بوسم SIMULATED TELEMETRY. لا تُستخدم الموصلية الظاهرية للتربة كـ ECe مخبري أبداً، وتبقى كافة ضوابط مراجعة المختص وعدم اليقين فعّالة."
+                    : "Forwards ONLY valid irrigation-water ECw (EC25) and delivered volume (L/day) tagged as SIMULATED TELEMETRY. Bulk soil EC is NEVER treated as laboratory ECe, and all specialist-review & uncertainty guardrails remain intact."
+                )}
+              </p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary" id="btn-vfs-analyze" style="min-height:42px;" ${state.vfsBusy ? "disabled" : ""}>
+                ${isAr ? "تحليل البيانات المحاكاة عبر المحرك" : "Analyze Simulated Telemetry"}
+              </button>
+              ${
+                isSynced
+                  ? `<button type="button" class="btn btn-outline" id="btn-vfs-disconnect" style="min-height:42px;">${
+                      isAr ? "فصل المحاكاة" : "Exit Simulated Telemetry"
+                    }</button>`
+                  : ""
+              }
+            </div>
+          </div>
+          ${
+            pipeRes && pipeRes.pipeline_status === "analyzed_simulated_telemetry" && pipeRes.analysis
+              ? `<div class="chip-row" style="margin-top:4px;">
+                   <span class="chip">🏷️ SIMULATED TELEMETRY</span>
+                   <span class="chip">💧 ECw → Engine: <span class="ltr-num">${fmtNum(pipeRes.mapped_inputs?.salinity_value_ds_m, 2)} dS/m</span></span>
+                   <span class="chip">🪣 Applied → Engine: <span class="ltr-num">${fmtNum(pipeRes.mapped_inputs?.reported_irrigation_l_per_day, 0)} L/day</span></span>
+                   <span class="chip">🧪 Bulk EC as Lab ECe: <strong>No (Blocked)</strong></span>
+                   <span class="chip">⚖️ Status: <strong>${esc(pipeRes.analysis.v04_optimization?.recommendation_status || "—")}</strong></span>
+                 </div>`
+              : ""
+          }
+          ${state.vfsError ? `<p style="color:var(--red-ink);margin:0;font-size:0.82rem;">${esc(state.vfsError)}</p>` : ""}
+        </div>
+      </section>`;
+  }
+
+  function wireVirtualFieldStationEvents(root) {
+    if (!state.vfsState) {
+      loadVirtualStationState();
+      return;
+    }
+    root.querySelectorAll("[data-vfs-scenario]").forEach((btn) => {
+      btn.onclick = () => {
+        const scen = btn.getAttribute("data-vfs-scenario");
+        if (scen) controlVirtualStation("set_scenario", scen);
+      };
+    });
+    const startBtn = document.getElementById("btn-vfs-start");
+    if (startBtn) startBtn.onclick = () => controlVirtualStation("start");
+    const pauseBtn = document.getElementById("btn-vfs-pause");
+    if (pauseBtn) pauseBtn.onclick = () => controlVirtualStation("pause");
+    const stepBtn = document.getElementById("btn-vfs-step");
+    if (stepBtn) stepBtn.onclick = () => controlVirtualStation("step");
+    const resetBtn = document.getElementById("btn-vfs-reset");
+    if (resetBtn) resetBtn.onclick = () => controlVirtualStation("reset");
+    const analyzeBtn = document.getElementById("btn-vfs-analyze");
+    if (analyzeBtn) analyzeBtn.onclick = () => runVirtualStationPipeline(false);
+    const disconnectBtn = document.getElementById("btn-vfs-disconnect");
+    if (disconnectBtn) {
+      disconnectBtn.onclick = () => {
+        state.vfsSyncedOverride = null;
+        state.vfsPipelineResult = null;
+        updateStatusStrip();
+        refreshAnalysis();
+      };
+    }
+    syncVfsTimer();
   }
 
   function renderHistoricalComparisonBody(isAr) {
@@ -3314,13 +3965,22 @@
           lang: state.lang,
           audience: state.chatAudience,
           analysis: buildAnalysisPayload(),
-          farm_profile: { name: activeFarmName(), origin: state.activeConfig.origin },
+          farm_profile: {
+            name: activeFarmName(),
+            origin: state.vfsSyncedOverride ? "simulated_telemetry" : state.activeConfig.origin,
+          },
           weather_meta: state.weatherMeta || { provenance: state.activeConfig.origin },
           dashboard_context: {
             workspace: state.chatAudience === "farmer" ? "Farm Dashboard" : "Advanced Analytics",
             active_page: state.page,
-            source_mode: state.sourceId.startsWith("demo:") ? "synthetic" : "saved_farm",
+            source_mode: state.vfsSyncedOverride
+              ? "simulated_telemetry"
+              : state.sourceId.startsWith("demo:")
+              ? "synthetic"
+              : "saved_farm",
             active_scenario: activeFarmName(),
+            virtual_station_active: Boolean(state.vfsSyncedOverride),
+            virtual_station: state.vfsSyncedOverride ? state.vfsState?.latest || null : null,
             salinity_indicator: {
               level: bRisk.level || "insufficient_evidence",
               modeled_baseline_ece_ds_m: bRisk.ece_projected_ds_m ?? null,
@@ -3417,8 +4077,21 @@
   /* ===================== VIEW 5: REPORTS & ANONYMOUS FEEDBACK ===================== */
   function renderReports(root) {
     const isAr = state.lang === "ar";
+    const isSimTelem = Boolean(state.vfsSyncedOverride || state.analysis?.input_provenance?.is_simulated_telemetry);
     root.innerHTML = `
       <div class="section-stack">
+        ${
+          isSimTelem
+            ? `<div class="caution-banner" role="note">
+                 <span aria-hidden="true">📡</span>
+                 <div><strong>${isAr ? "بيانات استشعار محاكاة (SIMULATED TELEMETRY)" : "SIMULATED TELEMETRY Active"}:</strong> ${
+                   isAr
+                     ? "التقارير المصدّرة حالياً تتضمن بيانات نموذج المحطة الحقلية الافتراضية (ESP32) وليست قياسات حساسات حقيقية."
+                     : "Exported reports currently reflect Virtual Field Station ESP32 simulated telemetry — NOT physical field sensor measurements."
+                 }</div>
+               </div>`
+            : ""
+        }
         <div class="card">
           <h2 class="section-title">📄 ${esc(tr("nav_reports"))}</h2>
           <p class="muted">${esc(tr("reports_intro"))}</p>
@@ -3490,7 +4163,10 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               analysis: buildAnalysisPayload(),
-              farm_profile: { name: activeFarmName(), origin: state.activeConfig.origin },
+              farm_profile: {
+                name: activeFarmName(),
+                origin: state.vfsSyncedOverride ? "simulated_telemetry" : state.activeConfig.origin,
+              },
               weather_meta: state.weatherMeta,
               lang: state.lang,
               fmt,

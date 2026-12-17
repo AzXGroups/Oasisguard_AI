@@ -1,0 +1,205 @@
+"""Phase 9 Playwright E2E tests for OasisGuard Virtual Field Station (ESP32 Hardware Simulation Prototype).
+
+Verifies interactive controls (scenarios, start/pause/step/reset, pipeline bridge, sensor failure blocking),
+English LTR & Arabic RTL layouts, desktop/tablet/mobile zero-overflow responsiveness, keyboard navigation,
+and captures verification screenshots.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+import pytest
+import requests
+from playwright.sync_api import sync_playwright
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SHOT_DIR = REPO_ROOT / "docs" / "screenshots" / "v09_virtual_field_station"
+API_PORT = 8029
+BASE_URL = f"http://127.0.0.1:{API_PORT}"
+
+
+@pytest.fixture(scope="module")
+def phase9_server(tmp_path_factory):
+    log_path = tmp_path_factory.mktemp("p9_api") / "uvicorn.log"
+    log_fp = open(log_path, "w", encoding="utf-8")
+
+    saved_proxies = {}
+    for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        if k in os.environ:
+            saved_proxies[k] = os.environ.pop(k)
+    os.environ["NO_PROXY"] = "127.0.0.1,localhost,::1"
+
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join([str(REPO_ROOT / "src"), str(REPO_ROOT / "backend")])
+    env["NO_PROXY"] = "127.0.0.1,localhost,::1"
+    env["OASISGUARD_PUBLIC_DEMO_MODE"] = "true"
+    env["OASISGUARD_INTERNAL_API_TOKEN"] = "phase9-s2s-secret"
+    env["OASISGUARD_SESSION_SECRET"] = "phase9-hmac-secret"
+    env["OASISGUARD_DATABASE_PATH"] = str(tmp_path_factory.mktemp("p9_db") / "p9.db")
+
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "app.main:create_app",
+            "--factory",
+            "--app-dir",
+            str(REPO_ROOT / "backend"),
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(API_PORT),
+        ],
+        cwd=str(REPO_ROOT),
+        env=env,
+        stdout=log_fp,
+        stderr=subprocess.STDOUT,
+    )
+
+    sess = requests.Session()
+    sess.trust_env = False
+    ready = False
+    for _ in range(40):
+        try:
+            if sess.get(f"{BASE_URL}/api/v1/health", timeout=2).status_code == 200:
+                ready = True
+                break
+        except Exception:
+            pass
+        time.sleep(0.35)
+    assert ready, f"Phase 9 API server failed to start; see {log_path}"
+
+    yield BASE_URL
+
+    proc.terminate()
+    try:
+        proc.wait(timeout=8)
+    except Exception:
+        proc.kill()
+    log_fp.close()
+    for k, v in saved_proxies.items():
+        os.environ[k] = v
+
+
+@pytest.mark.e2e
+def test_phase9_virtual_field_station_desktop_en_and_ar_rtl(phase9_server: str):
+    SHOT_DIR.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        console_errors: list[str] = []
+        page.on("pageerror", lambda err: console_errors.append(str(err)))
+
+        page.goto(f"{phase9_server}/?page=simulation", wait_until="networkidle")
+        panel = page.locator("#virtual-field-station-panel")
+        panel.wait_for(state="visible", timeout=10000)
+
+        # Verify SIMULATED TELEMETRY badge & hardware concept SVG
+        assert "SIMULATED TELEMETRY" in page.locator("#vfs-sim-badge").inner_text()
+        assert page.locator("#virtual-field-station-panel svg.vfs-diagram-svg").count() == 1
+        assert page.locator("#virtual-field-station-panel .vfs-chart-box svg").count() == 2
+
+        # Keyboard focusability check on scenario & playback controls
+        page.locator('[data-vfs-scenario="high_salinity"]').focus()
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(450)
+        assert page.locator('[data-vfs-scenario="high_salinity"]').get_attribute("aria-pressed") == "true"
+
+        # Step +15m twice to populate trend charts deterministically
+        page.click("#btn-vfs-step")
+        page.wait_for_timeout(350)
+        page.click("#btn-vfs-step")
+        page.wait_for_timeout(350)
+
+        # Start and Pause controls
+        page.click("#btn-vfs-start")
+        page.wait_for_timeout(350)
+        assert page.locator("#btn-vfs-start").is_disabled()
+        page.click("#btn-vfs-pause")
+        page.wait_for_timeout(350)
+        assert page.locator("#btn-vfs-pause").is_disabled()
+
+        # Connect valid simulated telemetry to existing FastAPI analysis pipeline
+        page.click("#btn-vfs-analyze")
+        page.wait_for_timeout(700)
+        assert "SIMULATED TELEMETRY" in page.locator("#status-strip").inner_text()
+        assert "Bulk EC as Lab ECe" in page.locator("#vfs-pipeline-status").inner_text()
+
+        # Check zero horizontal overflow on desktop
+        overflow_en = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        assert overflow_en <= 1, f"Desktop EN overflow: {overflow_en}px"
+
+        panel.scroll_into_view_if_needed()
+        panel.screenshot(path=str(SHOT_DIR / "01_vfs_desktop_en_high_salinity.png"))
+
+        # Switch to Sensor Failure scenario & step to fault state -> must be safely blocked
+        page.click('[data-vfs-scenario="sensor_failure"]')
+        page.wait_for_timeout(450)
+        page.click("#btn-vfs-step")
+        page.wait_for_timeout(450)
+        assert page.locator("#vfs-pipeline-status.is-blocked").count() == 1
+        panel.screenshot(path=str(SHOT_DIR / "02_vfs_desktop_en_sensor_failure.png"))
+
+        # Reset & switch back to Normal, then test Arabic RTL
+        page.click("#btn-vfs-reset")
+        page.wait_for_timeout(350)
+        page.click('[data-vfs-scenario="normal"]')
+        page.wait_for_timeout(400)
+        page.click("#btn-vfs-step")
+        page.wait_for_timeout(350)
+        page.click('.topbar [data-lang-btn="ar"]')
+        page.wait_for_timeout(600)
+
+        assert page.evaluate("() => document.documentElement.dir") == "rtl"
+        assert "SIMULATED TELEMETRY" in page.locator("#vfs-sim-badge").inner_text()
+        overflow_ar = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        assert overflow_ar <= 1, f"Desktop AR RTL overflow: {overflow_ar}px"
+        panel.scroll_into_view_if_needed()
+        panel.screenshot(path=str(SHOT_DIR / "03_vfs_desktop_ar_rtl.png"))
+
+        assert not console_errors, f"Uncaught page errors: {console_errors}"
+        browser.close()
+
+
+@pytest.mark.e2e
+def test_phase9_virtual_field_station_mobile_and_tablet_responsive(phase9_server: str):
+    SHOT_DIR.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+
+        # Mobile 390x844
+        mob_ctx = browser.new_context(viewport={"width": 390, "height": 844})
+        mob_page = mob_ctx.new_page()
+        mob_page.goto(f"{phase9_server}/?page=simulation", wait_until="networkidle")
+        mob_panel = mob_page.locator("#virtual-field-station-panel")
+        mob_panel.wait_for(state="visible", timeout=10000)
+        mob_page.click('[data-vfs-scenario="excess_irrigation"]')
+        mob_page.wait_for_timeout(450)
+        overflow_mob = mob_page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        assert overflow_mob <= 1, f"Mobile 390px overflow: {overflow_mob}px"
+        mob_panel.scroll_into_view_if_needed()
+        mob_panel.screenshot(path=str(SHOT_DIR / "04_vfs_mobile_390_en.png"))
+        mob_ctx.close()
+
+        # Tablet 768x1024
+        tab_ctx = browser.new_context(viewport={"width": 768, "height": 1024})
+        tab_page = tab_ctx.new_page()
+        tab_page.goto(f"{phase9_server}/?page=simulation", wait_until="networkidle")
+        tab_panel = tab_page.locator("#virtual-field-station-panel")
+        tab_panel.wait_for(state="visible", timeout=10000)
+        tab_page.click("#btn-vfs-step")
+        tab_page.wait_for_timeout(400)
+        overflow_tab = tab_page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        assert overflow_tab <= 1, f"Tablet 768px overflow: {overflow_tab}px"
+        tab_panel.scroll_into_view_if_needed()
+        tab_panel.screenshot(path=str(SHOT_DIR / "05_vfs_tablet_768_en.png"))
+        tab_ctx.close()
+
+        browser.close()

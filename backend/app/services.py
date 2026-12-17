@@ -65,7 +65,7 @@ def _salinity_readings_from_request(request: AnalysisRequest) -> list[SalinityRe
     kind = request.salinity.kind
     prov = (
         ProvenanceTag.demo_synthetic
-        if request.salinity.origin.value == "synthetic_demonstration"
+        if request.salinity.origin.value in ("synthetic_demonstration", "simulated_telemetry")
         else ProvenanceTag.grower_manual
     )
     # Preserve actual measurement timestamp; NEVER fabricate datetime.now() for undated readings.
@@ -364,12 +364,24 @@ def run_analysis(request: AnalysisRequest) -> dict:
     leaching_vol = explicit_leach if explicit_leach is not None else (s2.daily_liters if s2 else None)
     rainfall_prov = _build_rainfall_provenance(request, thresholds)
 
+    is_simulated_telemetry = (
+        request.scenario_origin is Origin.simulated_telemetry
+        or request.reported_irrigation_origin is Origin.simulated_telemetry
+        or (request.salinity is not None and request.salinity.origin is Origin.simulated_telemetry)
+    )
+
     limitations = [
         "Not verified water savings",
         "Screening-level steady-state soil salinity assumed (FAO-29 40-30-20-10 uptake profile).",
         "Actual root-zone drainage, soil heterogeneity, and yield impact remain unmeasured.",
         YIELD_POTENTIAL_DISCLAIMER,
     ]
+    if is_simulated_telemetry:
+        limitations.insert(
+            0,
+            "SIMULATED TELEMETRY: Inputs originate from the deterministic ESP32 Virtual Field Station simulator, "
+            "not physical field sensors or real hardware. Bulk soil EC is never treated as laboratory ECe.",
+        )
     if request.irrigation_method in (IrrigationMethod.drip, IrrigationMethod.bubbler):
         limitations.append(LOCALIZED_DRIP_LIMITATION)
 
@@ -398,6 +410,9 @@ def run_analysis(request: AnalysisRequest) -> dict:
             "warning": selection["warning"],
         },
         "input_provenance": {
+            "scenario_origin": request.scenario_origin.value,
+            "is_simulated_telemetry": is_simulated_telemetry,
+            "telemetry_label": "SIMULATED TELEMETRY" if is_simulated_telemetry else None,
             "et0_origin": request.et0_origin.value,
             "kc_origin": request.kc_origin.value,
             "efficiency_percent": request.efficiency_percent,

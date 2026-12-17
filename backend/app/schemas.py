@@ -15,6 +15,7 @@ class Origin(str, Enum):
     measured = "measured"
     weather_model = "weather_model"
     synthetic_demonstration = "synthetic_demonstration"
+    simulated_telemetry = "simulated_telemetry"
     predicted = "predicted"
     calculated = "calculated"
 
@@ -212,6 +213,36 @@ class HistoricalSimulationRequest(BaseModel):
     max_water_failure_fraction: float = Field(default=0.05, ge=0.0, le=0.5)
     include_daily_timeline: bool = True
     include_visual_farm_frames: bool = False
+
+
+class VirtualStationControlRequest(BaseModel):
+    """Control payload for the deterministic Virtual Field Station simulator."""
+
+    action: Literal["start", "pause", "reset", "step", "set_scenario"]
+    scenario: Literal["normal", "excess_irrigation", "high_salinity", "sensor_failure"] | None = None
+    seed: int | None = Field(default=None, ge=0, le=2_147_483_647)
+
+
+class VirtualStationAnalyzeRequest(BaseModel):
+    """Bridge valid simulated Virtual Field Station telemetry into the existing FastAPI analysis pipeline."""
+
+    area_m2: float = Field(default=1000.0, gt=0)
+    tree_count: int | None = Field(default=50, gt=0)
+    et0_mm_per_day: float = Field(default=6.0, ge=0)
+    et0_origin: Origin = Origin.synthetic_demonstration
+    kc: float = Field(default=0.9, ge=0, le=2.0)
+    kc_origin: Origin = Origin.synthetic_demonstration
+    efficiency_percent: float = Field(default=85.0, gt=0, le=100)
+    effective_rain_mm_per_day: float = Field(default=0.0, ge=0)
+    rain_origin: Origin = Origin.synthetic_demonstration
+    irrigation_method: IrrigationMethod = IrrigationMethod.drip
+    ecw_alert_ds_m: float | None = Field(default=2.7, gt=0)
+    drainage_evidence_confirmed: bool = False
+    uncertainty: UncertaintyInput | None = None
+    telemetry_override: dict | None = Field(
+        default=None,
+        description="Optional explicit telemetry frame for deterministic validation/regression testing.",
+    )
 
 
 class AnonymousFeedbackCreate(BaseModel):

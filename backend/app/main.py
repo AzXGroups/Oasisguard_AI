@@ -32,7 +32,13 @@ from app.feedback import (
 from app.domain.forecasting import forecast_status
 from app.domain.iot import sensor_contract
 from app.domain.irrigation import IrrigationError
-from app.domain.salinity import SalinityError
+from app.domain.salinity import MeasurementKind, SalinityError
+from app.domain.virtual_station import (
+    BULK_EC_GUARDRAIL_NOTE,
+    HARDWARE_HONESTY_NOTE,
+    VirtualStationSessionStore,
+    validate_telemetry_frame,
+)
 from app.schemas import (
     AnalysisRequest,
     AnonymousFeedbackCreate,
@@ -40,9 +46,13 @@ from app.schemas import (
     FarmCreate,
     FarmUpdate,
     HistoricalSimulationRequest,
+    Origin,
     ReportExportRequest,
+    SalinityInput,
     TtsPreviewRequest,
     TtsSynthesizeRequest,
+    VirtualStationAnalyzeRequest,
+    VirtualStationControlRequest,
 )
 from app.services import run_analysis
 from app.tts import TtsRateLimitExceeded, synthesize_tts_audio, synthesize_tts_preview, tts_status_payload
@@ -120,6 +130,7 @@ def create_app() -> FastAPI:
     app.state.settings = settings
     app.state.repository = repository
     app.state.feedback_repository = feedback_repo
+    app.state.virtual_stations = VirtualStationSessionStore()
     app.state.session_signing_key = settings.session_secret or secrets.token_urlsafe(32)
     app.state.demo_write_windows: dict[str, deque[float]] = {}
     app.state.demo_mint_windows: dict[str, deque[float]] = {}
@@ -362,6 +373,7 @@ def create_app() -> FastAPI:
                 {"id": "measured", "description": "A value the user attributes to a direct observation or farm record."},
                 {"id": "weather_model", "description": "A value from a meteorological model, including Open-Meteo ET0."},
                 {"id": "synthetic_demonstration", "description": "An illustrative input shipped with the software. Not a field dataset."},
+                {"id": "simulated_telemetry", "description": "Deterministic ESP32 Virtual Field Station telemetry prototype. Not a physical hardware sensor reading."},
                 {"id": "predicted", "description": "Reserved for a future evaluated model. This API does not create predicted values."},
                 {"id": "calculated", "description": "Derived in this service from the other inputs, for example ETc and gross volume."},
             ],
@@ -751,6 +763,118 @@ def create_app() -> FastAPI:
     @app.get("/api/v1/iot/contract", tags=["iot"])
     def iot() -> dict:
         return sensor_contract()
+
+    def _virtual_station_session_key(request: Request) -> str:
+        sid = resolve_session_id(request)
+        if sid:
+            return f"auth:{sid}"
+        raw_hdr = (request.headers.get("X-OasisGuard-Station-Session") or "").strip()
+        if raw_hdr and len(raw_hdr) <= 96 and re.fullmatch(r"[A-Za-z0-9_-]+", raw_hdr):
+            return f"client:{raw_hdr}"
+        client_host = request.client.host if request.client else "local"
+        return f"host:{client_host}"
+
+    @app.get("/api/v1/iot/virtual-station/state", tags=["iot"])
+    def virtual_station_state(request: Request) -> dict:
+        """Return session-isolated deterministic Virtual Field Station telemetry state (SIMULATED TELEMETRY)."""
+        store: VirtualStationSessionStore = request.app.state.virtual_stations
+        return store.get_state(_virtual_station_session_key(request))
+
+    @app.post("/api/v1/iot/virtual-station/control", tags=["iot"])
+    def virtual_station_control(
+        payload: VirtualStationControlRequest,
+        request: Request,
+    ) -> dict:
+        """Control the deterministic Virtual Field Station simulator (start, pause, reset, step, set_scenario)."""
+        store: VirtualStationSessionStore = request.app.state.virtual_stations
+        try:
+            return store.apply_control(
+                session_key=_virtual_station_session_key(request),
+                action=payload.action,
+                scenario=payload.scenario,
+                seed=payload.seed,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/v1/iot/virtual-station/analyze", tags=["iot"])
+    def virtual_station_analyze(
+        payload: VirtualStationAnalyzeRequest,
+        request: Request,
+    ) -> dict:
+        """Validate simulated ESP32 telemetry and forward ONLY valid inputs to the existing scientific analysis pipeline."""
+        store: VirtualStationSessionStore = request.app.state.virtual_stations
+        station_state = store.get_state(_virtual_station_session_key(request))
+        frame = payload.telemetry_override if payload.telemetry_override is not None else station_state["latest"]
+        validation = validate_telemetry_frame(frame)
+
+        if not validation["valid_for_pipeline"]:
+            return {
+                "pipeline_status": "blocked_invalid_telemetry",
+                "origin": Origin.simulated_telemetry.value,
+                "label": "SIMULATED TELEMETRY",
+                "is_simulated": True,
+                "physical_hardware_connected": False,
+                "actuation_enabled": False,
+                "hardware_note": HARDWARE_HONESTY_NOTE,
+                "bulk_ec_guardrail": BULK_EC_GUARDRAIL_NOTE,
+                "telemetry": frame,
+                "validation": validation,
+                "mapped_inputs": None,
+                "analysis": None,
+            }
+
+        # Strictly map ONLY valid irrigation-water EC25 (kind='ecw') and delivered irrigation volume.
+        # Bulk soil EC is NEVER mapped to saturated-paste ECe.
+        analysis_req = AnalysisRequest(
+            tree_count=payload.tree_count,
+            area_m2=payload.area_m2,
+            et0_mm_per_day=payload.et0_mm_per_day,
+            et0_origin=payload.et0_origin,
+            kc=payload.kc,
+            kc_origin=payload.kc_origin,
+            efficiency_percent=payload.efficiency_percent,
+            effective_rain_mm_per_day=payload.effective_rain_mm_per_day,
+            rain_origin=payload.rain_origin,
+            reported_irrigation_l_per_day=float(frame["delivered_irrigation_volume_l"]),
+            reported_irrigation_origin=Origin.simulated_telemetry,
+            irrigation_method=payload.irrigation_method,
+            salinity=SalinityInput(
+                kind=MeasurementKind.ecw,
+                value_ds_m=float(frame["irrigation_water_ec25_ds_m"]),
+                origin=Origin.simulated_telemetry,
+                measured_at=frame.get("timestamp"),
+                ecw_alert_ds_m=payload.ecw_alert_ds_m,
+            ),
+            drainage_evidence_confirmed=payload.drainage_evidence_confirmed,
+            uncertainty=payload.uncertainty,
+            scenario_id=f"virtual_station:{frame.get('scenario', 'normal')}",
+            scenario_origin=Origin.simulated_telemetry,
+        )
+        analysis_result = run_analysis(analysis_req)
+        return {
+            "pipeline_status": "analyzed_simulated_telemetry",
+            "origin": Origin.simulated_telemetry.value,
+            "label": "SIMULATED TELEMETRY",
+            "is_simulated": True,
+            "physical_hardware_connected": False,
+            "actuation_enabled": False,
+            "hardware_note": HARDWARE_HONESTY_NOTE,
+            "bulk_ec_guardrail": BULK_EC_GUARDRAIL_NOTE,
+            "telemetry": frame,
+            "validation": validation,
+            "mapped_inputs": {
+                "reported_irrigation_l_per_day": analysis_req.reported_irrigation_l_per_day,
+                "reported_irrigation_origin": Origin.simulated_telemetry.value,
+                "salinity_kind": MeasurementKind.ecw.value,
+                "salinity_value_ds_m": analysis_req.salinity.value_ds_m if analysis_req.salinity else None,
+                "salinity_origin": Origin.simulated_telemetry.value,
+                "bulk_soil_ec_ds_m_observed": frame.get("bulk_soil_ec25_ds_m"),
+                "bulk_soil_ec_used_as_lab_ece": False,
+            },
+            "analysis_request": analysis_req.model_dump(mode="json"),
+            "analysis": analysis_result,
+        }
 
     @app.post(
         "/api/v1/feedback",

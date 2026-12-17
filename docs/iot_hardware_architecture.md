@@ -93,3 +93,24 @@ flowchart LR
    - Compare handheld / inline `ECw` against certified KCl standard solutions (`1.413` and `12.88 dS/m`).
    - Collect paired saturated-paste laboratory `ECe` soil samples across 3 depths to build any site-specific `bulk_sensor → ECe` calibration curve before ever enabling sensor-based soil-salinity alerts.
    - Audit emitter catch-can distribution uniformity against inline flow-meter readings to replace unverified `default_application_efficiency` (`80%`) with measured block efficiency.
+
+---
+
+## 6. Phase 9 Implementation Status & Phased Hardware Integration Roadmap
+
+> **Honesty Boundary (Phase 9 — `dev/v0.8-phase-a`)**:  
+> Phase 9 implements a **deterministic software simulation prototype** (the **Virtual Field Station** inside the existing Simulation page) to validate telemetry ingestion schemas, unit conversions, stale/fault rejection, bulk-EC isolation, and pipeline integration **before** procuring or deploying field hardware. It is **not** a physically constructed or field-validated device, no physical ESP32 node or MQTT broker is connected (`/api/v1/iot/contract` remains `connected: false`, `simulated_readings: false`), and **no pump or valve actuation** is implemented.
+
+### Implemented in Phase 9 (Simulated Integration Prototype)
+- **Deterministic Telemetry Simulator (`backend/app/domain/virtual_station.py`)**: Models ESP32-S3 telemetry cadence (`15 min` step), USDA HB-60 `EC25` temperature compensation, `µS/cm ↔ dS/m` and `L/min → m³/hr → L/day` conversions, and 4 deterministic scenarios (`normal`, `excess_irrigation`, `high_salinity`, `sensor_failure`) with strict per-session isolation.
+- **Validation & Pipeline Bridge (`/api/v1/iot/virtual-station/{state,control,analyze}`)**: Rejects non-finite, out-of-range, stale (`> 3600 s`), or faulted readings before analysis; maps ONLY valid `irrigation_water_ec25_ds_m` (`kind="ecw"`) and `delivered_irrigation_volume_l` to the existing `run_analysis()` engine with `origin="simulated_telemetry"`; strictly quarantines `bulk_soil_ec` (`measurement_kind="bulk_sensor"`, `equivalent_to_lab_ece=false`).
+- **End-to-End Provenance Labeling**: Explicitly marks **`SIMULATED TELEMETRY`** across the Simulation panel, top status strip, exported reports (HTML/MD/JSON), and bilingual Copilot responses (EN/AR).
+
+### Future Physical Hardware Integration Roadmap (Post-Phase 9)
+
+| Milestone | Scope | Exit Criteria | Status |
+| :--- | :--- | :--- | :---: |
+| **Phase 9 (Current)** | Virtual Field Station deterministic ESP32 simulator, validation gate, pipeline bridge, UI concept visual, and regression suite | `214/214` QA gate passing; strict bulk-EC & stale/fault isolation verified | **Completed (Simulated Prototype)** |
+| **Phase 10 — Bench Prototype** | Assemble 1 physical ESP32-S3 bench unit with solar/LiFePO4 power, DS18B20 temperature probe, RS-485 water EC sensor, and Hall-effect flow sensor | 72-hour continuous MQTT-over-TLS soak test against certified KCl standards (`1.413` & `12.88 dS/m`) and bucket-calibrated flow volume (`±5%`) | Planned |
+| **Phase 11 — Al Dhafra Shadow Pilot** | Deploy read-only telemetry node on 1 cooperating Al Dhafra date-palm block alongside existing manual irrigation | 90-day parallel logging; paired laboratory saturated-paste `ECe` calibration curves at 30/60/90 cm; documented specialist review | Planned |
+| **Phase 12 — Multi-Block Advisory Rollout** | Expand read-only telemetry across multiple farm blocks with automated sensor-drift alerts and calibration expiry tracking | Validated calibration lifecycle, field-measured distribution uniformity, and zero unverified autonomous actuation | Future |
