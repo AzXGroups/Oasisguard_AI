@@ -313,3 +313,153 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         browser.close()
 
     assert errors == [], f"Voice natural E2E errors: {errors}"
+
+
+@pytest.mark.e2e
+def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(voice_server: str):
+    """Verify Gemini TTS is strictly on-demand, caches synthetic demo clips, supports Pause/Resume/Stop,
+    and automatically falls back to natural female browser SpeechSynthesis on HTTP 429 or API errors."""
+    import base64
+    import struct
+    from app.tts import pcm_to_wav_bytes
+
+    tiny_wav_b64 = base64.b64encode(pcm_to_wav_bytes(struct.pack("<240h", *([0] * 240)))).decode("ascii")
+    errors: list[str] = []
+    tts_requests: list[dict] = []
+
+    audio_mock_script = MOCK_VOICES_SCRIPT + """
+(() => {
+  window.__audioEvents = [];
+  class MockAudio {
+    constructor(src) {
+      this.src = src;
+      this.paused = true;
+      this.currentTime = 0;
+      this.onended = null;
+      this.onerror = null;
+      window.__audioEvents.push({ type: 'created', src });
+    }
+    play() {
+      this.paused = false;
+      window.__audioEvents.push({ type: 'play' });
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+      window.__audioEvents.push({ type: 'pause' });
+    }
+  }
+  Object.defineProperty(window, 'Audio', { value: MockAudio, configurable: true, writable: true });
+})();"""
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        ctx = browser.new_context(viewport={"width": 1280, "height": 860})
+        page = ctx.new_page()
+        page.on("pageerror", lambda err: errors.append(f"tts pageerror: {err}"))
+        page.add_init_script(audio_mock_script)
+
+        # Advertise Gemini TTS ready via status mock
+        page.route(
+            "**/api/v1/tts/status",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "enabled": True,
+                    "provider": "gemini",
+                    "model": "gemini-3.8-flash-lite-tts",
+                    "voice_en": "Sulafat",
+                    "voice_ar": "Sulafat",
+                    "api_key_configured": True,
+                    "ready": True,
+                    "browser_fallback_available": True,
+                    "private_farm_requires_consent": True,
+                }),
+            ),
+        )
+
+        # First call succeeds with Gemini WAV; subsequent call (different text on Assistant) returns HTTP 429 rate-limit
+        def tts_route(route):
+            payload = json.loads(route.request.post_data or "{}")
+            tts_requests.append(payload)
+            if len(tts_requests) == 1:
+                route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps({
+                        "mode_used": "gemini_tts",
+                        "fallback_reason": None,
+                        "provider": "gemini",
+                        "model": "gemini-3.8-flash-lite-tts",
+                        "voice_name": "Sulafat",
+                        "lang": payload.get("lang", "en"),
+                        "cached": False,
+                        "mime_type": "audio/wav",
+                        "audio_base64": tiny_wav_b64,
+                        "spoken_text": payload.get("text", ""),
+                    }),
+                )
+            else:
+                route.fulfill(
+                    status=429,
+                    content_type="application/json",
+                    body=json.dumps({"detail": "TTS rate limit exceeded"}),
+                )
+
+        page.route("**/api/v1/tts/synthesize", tts_route)
+
+        page.goto(f"{voice_server}/", wait_until="networkidle")
+        page.wait_for_selector("#btn-home-speak", timeout=12000)
+
+        # 1. STRICT ON-DEMAND CHECK: zero TTS requests before user presses Listen!
+        assert len(tts_requests) == 0
+
+        # 2. Press Listen on Home -> calls Gemini TTS once, plays audio, reveals Pause/Resume control
+        page.click("#btn-home-speak")
+        page.wait_for_function("() => window.__audioEvents.some(e => e.type === 'play')", timeout=8000)
+        assert len(tts_requests) == 1
+        assert tts_requests[0]["source_kind"] == "synthetic_demo"
+        assert "6,353" in tts_requests[0]["text"]
+        assert "specialist" in tts_requests[0]["text"].lower()
+        assert page.is_visible("#btn-home-pause")
+
+        # Pause & Resume playback controls
+        page.click("#btn-home-pause")
+        assert "Resume" in page.locator("#btn-home-pause").inner_text()
+        page.click("#btn-home-pause")
+        assert "Pause" in page.locator("#btn-home-pause").inner_text()
+        page.click("#btn-home-stop")
+        assert not page.is_visible("#btn-home-pause")
+
+        # 3. Press Listen a SECOND time for same synthetic demo -> served from client cache (NO extra API call!)
+        page.click("#btn-home-speak")
+        page.wait_for_function(
+            "() => window.__audioEvents.filter(e => e.type === 'created').length >= 2",
+            timeout=8000,
+        )
+        assert len(tts_requests) == 1, f"Expected synthetic demo audio cache hit, got {len(tts_requests)} calls"
+        assert "cached" in page.locator("#home-voice-status").inner_text().lower()
+        page.click("#btn-home-stop")
+
+        # 4. On AI Assistant, HTTP 429 rate-limit automatically falls back to natural female browser voice (Aria)
+        page.click("#desktop-nav button[data-page='assistant']")
+        page.wait_for_selector("#chat-input", timeout=8000)
+        page.fill("#chat-input", "Is the salt level safe for my palms?")
+        page.click("#chat-form button[type='submit']")
+        page.wait_for_selector("[data-speak-msg='1']", timeout=12000)
+        # Still only 1 TTS call before user presses Listen on the assistant message!
+        assert len(tts_requests) == 1
+
+        page.click("[data-speak-msg='1']")
+        page.wait_for_function("() => window.__spoken.length >= 1", timeout=8000)
+        assert len(tts_requests) == 2
+        fb_spoken = page.evaluate("() => window.__spoken[window.__spoken.length - 1]")
+        assert "Aria" in (fb_spoken["voiceName"] or ""), f"Expected female fallback voice Aria, got {fb_spoken['voiceName']}"
+        assert "6,353" in fb_spoken["text"]
+        assert "rate limit" in page.locator("#chat-voice-status").inner_text().lower()
+
+        ctx.close()
+        browser.close()
+
+    assert errors == [], f"Gemini TTS E2E errors: {errors}"

@@ -50,6 +50,16 @@ class Settings(BaseSettings):
     llm_max_history_turns: int = 8
     llm_max_question_chars: int = 1500
 
+    # Optional Gemini Text-to-Speech settings (disabled by default; never enables paid billing)
+    tts_enabled: bool = False
+    gemini_tts_model: str = "gemini-3.8-flash-lite-tts"
+    gemini_tts_voice_en: str = "Sulafat"
+    gemini_tts_voice_ar: str = "Sulafat"
+    tts_timeout_seconds: float = 20.0
+    tts_rate_limit_rpm: int = 12
+    tts_max_chars: int = 900
+    tts_cache_max_entries: int = 48
+
     @field_validator(
         "supabase_url",
         "supabase_key",

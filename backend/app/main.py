@@ -41,8 +41,10 @@ from app.schemas import (
     FarmUpdate,
     HistoricalSimulationRequest,
     ReportExportRequest,
+    TtsSynthesizeRequest,
 )
 from app.services import run_analysis
+from app.tts import TtsRateLimitExceeded, synthesize_tts_audio, tts_status_payload
 from app.weather import WeatherError, fetch_open_meteo_et0, resolve_weather_et0
 from oasisguard.decision.historical_simulation import (
     HistoricalSimulationConfig,
@@ -659,6 +661,42 @@ def create_app() -> FastAPI:
                 audience=payload.audience,
             )
         except RateLimitExceeded as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+    @app.get("/api/v1/tts/status", tags=["copilot"])
+    def tts_status(active: Settings = Depends(current_settings)) -> dict:
+        """Report optional Gemini TTS configuration without exposing credentials."""
+        return tts_status_payload(active)
+
+    @app.post(
+        "/api/v1/tts/synthesize",
+        tags=["copilot"],
+        dependencies=[Depends(require_write_or_demo_session_auth)],
+    )
+    async def tts_synthesize(
+        payload: TtsSynthesizeRequest,
+        request: Request,
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        """On-demand Gemini TTS synthesis with privacy consent gate, demo caching, rate limiting, and browser fallback."""
+        client_host = request.client.host if request.client else "local"
+        session_id = resolve_session_id(request)
+        limiter_key = f"tts:{session_id or client_host}"
+        try:
+            return await anyio.to_thread.run_sync(
+                partial(
+                    synthesize_tts_audio,
+                    text=payload.text,
+                    lang=payload.lang,
+                    settings=active,
+                    source_kind=payload.source_kind,
+                    external_tts_consent=payload.external_tts_consent,
+                    client_key=limiter_key,
+                )
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except TtsRateLimitExceeded as exc:
             raise HTTPException(status_code=429, detail=str(exc)) from exc
 
     @app.get("/api/v1/forecast/status", tags=["forecast"])

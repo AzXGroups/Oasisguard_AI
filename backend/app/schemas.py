@@ -163,6 +163,15 @@ class CopilotChatRequest(BaseModel):
     offline_only: bool = False
 
 
+class TtsSynthesizeRequest(BaseModel):
+    """On-demand natural speech synthesis request with explicit private-farm consent gate."""
+
+    text: str = Field(min_length=1, max_length=1500)
+    lang: Literal["en", "ar"] = "en"
+    source_kind: Literal["synthetic_demo", "private_farm"] = "synthetic_demo"
+    external_tts_consent: bool = False
+
+
 class ReportExportRequest(BaseModel):
     """Export a deterministic SHA-256 hash-stamped scenario comparison or farm summary report."""
 

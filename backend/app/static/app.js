@@ -153,7 +153,16 @@
         "Synthetic demonstration screening only — confirm local soil salinity and drainage before real-farm changes.",
       next_check_title: "Most helpful next check",
       voice_listen: "Listen to today's summary",
+      voice_pause: "Pause",
+      voice_resume: "Resume",
       voice_stop: "Stop audio",
+      voice_generating: "Generating voice…",
+      voice_playing_gemini: "Playing Gemini agricultural advisor voice",
+      voice_playing_gemini_cached: "Playing cached Gemini demo voice",
+      voice_fallback_rate_limit: "Gemini voice rate limit reached — playing with device voice instead.",
+      voice_fallback_browser: "Gemini voice unavailable — playing with device voice instead.",
+      voice_private_local_only: "Using local device voice so private farm data is not sent externally.",
+      voice_private_consent_label: "Allow sending this private farm's spoken summary to Gemini TTS (optional)",
       voice_unavail: "Voice playback unavailable in this browser — read or type normally.",
       voice_no_ar_voice: "No Arabic voice is installed on this device — using browser default speech.",
       voice_mic_denied: "Microphone permission denied — you can type your question directly below.",
@@ -272,7 +281,16 @@
         "نتيجة عرض تجريبي افتراضي فقط — تحقق من ملوحة التربة والصرف الميداني قبل أي تعديل حقيقي.",
       next_check_title: "أهم فحص ميداني مقترح تالياً",
       voice_listen: "استمع لملخص اليوم",
+      voice_pause: "إيقاف مؤقت",
+      voice_resume: "استئناف",
       voice_stop: "إيقاف الصوت",
+      voice_generating: "جاري تجهيز الصوت…",
+      voice_playing_gemini: "تشغيل صوت المستشار الزراعي عبر Gemini",
+      voice_playing_gemini_cached: "تشغيل صوت العرض التجريبي المخزّن عبر Gemini",
+      voice_fallback_rate_limit: "تم بلوغ حد طلبات صوت Gemini — تم التبديل تلقائياً إلى صوت الجهاز.",
+      voice_fallback_browser: "خدمة صوت Gemini غير متاحة حالياً — تم التبديل تلقائياً إلى صوت الجهاز.",
+      voice_private_local_only: "يُستخدم صوت الجهاز المحلي لحماية بيانات المزرعة الخاصة من الإرسال الخارجي.",
+      voice_private_consent_label: "السماح بإرسال الملخص الصوتي لهذه المزرعة الخاصة إلى خدمة صوت Gemini (اختياري)",
       voice_unavail: "القراءة الصوتية غير مدعومة في هذا المتصفح — يمكنك القراءة أو الكتابة مباشرة.",
       voice_no_ar_voice: "لا يوجد صوت عربي مثبت على هذا الجهاز؛ يتم استخدام صوت المتصفح الافتراضي.",
       voice_mic_denied: "تم رفض إذن الميكروفون — يمكنك كتابة سؤالك مباشرة في الحقل أدناه.",
@@ -343,6 +361,12 @@
     analysis: null,
     meta: null,
     copilotStatus: null,
+    ttsStatus: null,
+    ttsAudioEl: null,
+    ttsAudioUrl: null,
+    ttsBusy: false,
+    ttsDemoCache: new Map(),
+    ttsExternalConsent: false,
     forecastStatus: null,
     iotContract: null,
     vfState: null,
@@ -758,10 +782,209 @@
   }
 
   function stopSpeaking() {
+    if (state.ttsAudioEl) {
+      try {
+        state.ttsAudioEl.pause();
+        state.ttsAudioEl.currentTime = 0;
+      } catch (_) {}
+      state.ttsAudioEl = null;
+    }
+    if (state.ttsAudioUrl) {
+      try {
+        URL.revokeObjectURL(state.ttsAudioUrl);
+      } catch (_) {}
+      state.ttsAudioUrl = null;
+    }
+    document.querySelectorAll("[data-pause-speech], #btn-home-pause").forEach((b) => {
+      b.hidden = true;
+      b.textContent = `⏸ ${tr("voice_pause")}`;
+    });
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
       } catch (_) {}
+    }
+  }
+
+  function isSyntheticVoiceSource() {
+    return Boolean(state.sourceId && state.sourceId.startsWith("demo:") && state.activeConfig.origin === "synthetic_demonstration");
+  }
+
+  function togglePauseAudio(pauseBtn) {
+    if (state.ttsAudioEl) {
+      if (state.ttsAudioEl.paused) {
+        state.ttsAudioEl.play().catch(() => {});
+        if (pauseBtn) pauseBtn.textContent = `⏸ ${tr("voice_pause")}`;
+      } else {
+        state.ttsAudioEl.pause();
+        if (pauseBtn) pauseBtn.textContent = `▶ ${tr("voice_resume")}`;
+      }
+      return;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+          if (pauseBtn) pauseBtn.textContent = `⏸ ${tr("voice_pause")}`;
+        } else if (window.speechSynthesis.speaking) {
+          window.speechSynthesis.pause();
+          if (pauseBtn) pauseBtn.textContent = `▶ ${tr("voice_resume")}`;
+        }
+      } catch (_) {}
+    }
+  }
+
+  function base64ToBlobUrl(b64, mimeType) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: mimeType || "audio/wav" });
+    return URL.createObjectURL(blob);
+  }
+
+  function playGeminiAudio({ b64, mimeType, statusEl, pauseBtn, statusMessage, onFallback }) {
+    stopSpeaking();
+    try {
+      const url = base64ToBlobUrl(b64, mimeType || "audio/wav");
+      const audio = new Audio(url);
+      state.ttsAudioEl = audio;
+      state.ttsAudioUrl = url;
+      if (pauseBtn) {
+        pauseBtn.hidden = false;
+        pauseBtn.textContent = `⏸ ${tr("voice_pause")}`;
+      }
+      if (statusEl && statusMessage) {
+        statusEl.textContent = statusMessage;
+        statusEl.hidden = false;
+      }
+      audio.onended = () => {
+        if (state.ttsAudioEl === audio) {
+          stopSpeaking();
+        }
+      };
+      audio.onerror = () => {
+        if (state.ttsAudioEl === audio) {
+          stopSpeaking();
+          if (onFallback) onFallback();
+        }
+      };
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {
+          if (state.ttsAudioEl === audio) {
+            stopSpeaking();
+            if (onFallback) onFallback();
+          }
+        });
+      }
+      return true;
+    } catch (_) {
+      stopSpeaking();
+      if (onFallback) onFallback();
+      return false;
+    }
+  }
+
+  async function speakWithOptionalGemini({ text, lang, statusEl, triggerBtn, pauseBtn }) {
+    const targetLang = lang === "ar" ? "ar" : "en";
+    const spoken = expandScientificTextForSpeech(text, targetLang);
+    if (!spoken) return false;
+
+    const sourceKind = isSyntheticVoiceSource() ? "synthetic_demo" : "private_farm";
+    const geminiReady = Boolean(state.ttsStatus && state.ttsStatus.ready && !state.isOffline);
+    const allowedByPrivacy = sourceKind === "synthetic_demo" || state.ttsExternalConsent;
+
+    if (!geminiReady || !allowedByPrivacy) {
+      const ok = speakNaturally(spoken, targetLang, statusEl);
+      if (geminiReady && sourceKind === "private_farm" && !state.ttsExternalConsent && statusEl) {
+        statusEl.textContent = tr("voice_private_local_only");
+        statusEl.hidden = false;
+      }
+      return ok;
+    }
+
+    const demoCacheKey = sourceKind === "synthetic_demo" ? `${targetLang}|${spoken}` : null;
+    if (demoCacheKey && state.ttsDemoCache.has(demoCacheKey)) {
+      const cached = state.ttsDemoCache.get(demoCacheKey);
+      return playGeminiAudio({
+        b64: cached.audio_base64,
+        mimeType: cached.mime_type,
+        statusEl,
+        pauseBtn,
+        statusMessage: tr("voice_playing_gemini_cached"),
+        onFallback: () => speakNaturally(spoken, targetLang, statusEl),
+      });
+    }
+
+    if (state.ttsBusy) return false;
+    state.ttsBusy = true;
+    const origLabel = triggerBtn ? triggerBtn.textContent : null;
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = `⏳ ${tr("voice_generating")}`;
+    }
+    if (statusEl) {
+      statusEl.textContent = tr("voice_generating");
+      statusEl.hidden = false;
+    }
+
+    try {
+      const resp = await apiJson("/tts/synthesize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: spoken,
+          lang: targetLang,
+          source_kind: sourceKind,
+          external_tts_consent: state.ttsExternalConsent,
+        }),
+        timeoutMs: 22000,
+      });
+      if (resp && resp.mode_used === "gemini_tts" && resp.audio_base64) {
+        if (demoCacheKey) {
+          if (state.ttsDemoCache.size >= 24) {
+            const firstKey = state.ttsDemoCache.keys().next().value;
+            if (firstKey !== undefined) state.ttsDemoCache.delete(firstKey);
+          }
+          state.ttsDemoCache.set(demoCacheKey, {
+            audio_base64: resp.audio_base64,
+            mime_type: resp.mime_type || "audio/wav",
+          });
+        }
+        return playGeminiAudio({
+          b64: resp.audio_base64,
+          mimeType: resp.mime_type || "audio/wav",
+          statusEl,
+          pauseBtn,
+          statusMessage: resp.cached ? tr("voice_playing_gemini_cached") : tr("voice_playing_gemini"),
+          onFallback: () => speakNaturally(spoken, targetLang, statusEl),
+        });
+      }
+      // Structured server-side browser fallback (disabled / consent / upstream API error)
+      const ok = speakNaturally(spoken, targetLang, statusEl);
+      if (statusEl && resp && resp.fallback_reason && resp.fallback_reason !== "tts_disabled_by_config") {
+        statusEl.textContent =
+          resp.fallback_reason === "private_farm_consent_required"
+            ? tr("voice_private_local_only")
+            : tr("voice_fallback_browser");
+        statusEl.hidden = false;
+      }
+      return ok;
+    } catch (err) {
+      const msg = String((err && err.message) || "");
+      const ok = speakNaturally(spoken, targetLang, statusEl);
+      const isRateLimited = msg.includes("429") || /rate\s*limit/i.test(msg);
+      if (statusEl) {
+        statusEl.textContent = isRateLimited ? tr("voice_fallback_rate_limit") : tr("voice_fallback_browser");
+        statusEl.hidden = false;
+      }
+      return ok;
+    } finally {
+      state.ttsBusy = false;
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        if (origLabel !== null) triggerBtn.textContent = origLabel;
+      }
     }
   }
 
@@ -1354,8 +1577,18 @@
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn btn-soft" id="btn-home-speak" style="flex:1 1 180px;">🔊 ${esc(tr("voice_listen"))}</button>
+            <button type="button" class="btn btn-outline" id="btn-home-pause" style="flex:0 1 120px;" hidden>⏸ ${esc(tr("voice_pause"))}</button>
             <button type="button" class="btn btn-outline" id="btn-home-stop" style="flex:0 1 120px;">⏹ ${esc(tr("voice_stop"))}</button>
           </div>
+          ${
+            state.ttsStatus && state.ttsStatus.ready && !isSyntheticVoiceSource()
+              ? `<label class="muted" style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-top:6px;cursor:pointer;">
+                   <input type="checkbox" id="chk-home-tts-consent" ${state.ttsExternalConsent ? "checked" : ""} />
+                   <span>${esc(tr("voice_private_consent_label"))}</span>
+                 </label>`
+              : ""
+          }
+          <p class="voice-status-note" id="home-voice-status" hidden role="status" aria-live="polite"></p>
 
           <details class="og-details">
             <summary>💧 ${esc(tr("why_diff_title"))}</summary>
@@ -1471,8 +1704,17 @@
     };
 
     const speakBtn = document.getElementById("btn-home-speak");
+    const pauseBtn = document.getElementById("btn-home-pause");
     const stopBtn = document.getElementById("btn-home-stop");
-    if (!("speechSynthesis" in window)) {
+    const homeVoiceStatusEl = document.getElementById("home-voice-status");
+    const consentHomeChk = document.getElementById("chk-home-tts-consent");
+    if (consentHomeChk) {
+      consentHomeChk.onchange = (e) => {
+        state.ttsExternalConsent = Boolean(e.target.checked);
+      };
+    }
+    const hasAnyVoice = ("speechSynthesis" in window) || Boolean(state.ttsStatus && state.ttsStatus.ready);
+    if (!hasAnyVoice) {
       speakBtn.disabled = true;
       stopBtn.disabled = true;
       speakBtn.title = tr("voice_unavail");
@@ -1489,8 +1731,15 @@
           topCheckTitle: nextTitle,
           lang: state.lang,
         });
-        speakNaturally(script, state.lang, null);
+        speakWithOptionalGemini({
+          text: script,
+          lang: state.lang,
+          statusEl: homeVoiceStatusEl,
+          triggerBtn: speakBtn,
+          pauseBtn,
+        });
       };
+      if (pauseBtn) pauseBtn.onclick = () => togglePauseAudio(pauseBtn);
       stopBtn.onclick = () => stopSpeaking();
     }
 
@@ -2405,6 +2654,7 @@
                             m.role === "assistant"
                               ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
                                    <button type="button" class="btn btn-soft" data-speak-msg="${idx}" style="min-height:36px;padding:4px 10px;font-size:0.78rem;">🔊 ${isAr ? "استمع" : "Listen"}</button>
+                                   <button type="button" class="btn btn-outline" data-pause-speech="${idx}" style="min-height:36px;padding:4px 10px;font-size:0.78rem;" hidden>⏸ ${esc(tr("voice_pause"))}</button>
                                    <button type="button" class="btn btn-outline" data-stop-speech style="min-height:36px;padding:4px 10px;font-size:0.78rem;">⏹ ${isAr ? "إيقاف" : "Stop"}</button>
                                  </div>`
                               : ""
@@ -2424,6 +2674,14 @@
             <button type="submit" class="btn btn-primary" style="min-height:42px;padding:6px 16px;" ${state.chatBusy ? "disabled" : ""}>${state.chatBusy ? "…" : esc(tr("ai_send"))}</button>
           </form>
           <p class="voice-status-note" id="chat-voice-status" ${state.voiceNotice ? "" : "hidden"} role="status" aria-live="polite">${esc(state.voiceNotice)}</p>
+          ${
+            state.ttsStatus && state.ttsStatus.ready && !isSyntheticVoiceSource()
+              ? `<label class="muted" style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-top:6px;cursor:pointer;">
+                   <input type="checkbox" id="chk-chat-tts-consent" ${state.ttsExternalConsent ? "checked" : ""} />
+                   <span>${esc(tr("voice_private_consent_label"))}</span>
+                 </label>`
+              : ""
+          }
         </div>
       </div>
     `;
@@ -2440,15 +2698,32 @@
       btn.onclick = () => sendChatQuestion(btn.getAttribute("data-quick-q"));
     });
     const voiceStatusEl = document.getElementById("chat-voice-status");
+    const consentChatChk = document.getElementById("chk-chat-tts-consent");
+    if (consentChatChk) {
+      consentChatChk.onchange = (e) => {
+        state.ttsExternalConsent = Boolean(e.target.checked);
+      };
+    }
     root.querySelectorAll("[data-speak-msg]").forEach((btn) => {
       btn.onclick = () => {
-        const msg = state.chatMessages[Number(btn.getAttribute("data-speak-msg"))];
+        const idx = Number(btn.getAttribute("data-speak-msg"));
+        const msg = state.chatMessages[idx];
         if (!msg) return;
+        const pauseBtn = root.querySelector(`[data-pause-speech='${idx}']`);
         const summary = msg.spoken_summary
           ? expandScientificTextForSpeech(msg.spoken_summary, state.lang)
           : buildAssistantSpeechSummary(msg.content, state.lang);
-        speakNaturally(summary, state.lang, voiceStatusEl);
+        speakWithOptionalGemini({
+          text: summary,
+          lang: state.lang,
+          statusEl: voiceStatusEl,
+          triggerBtn: btn,
+          pauseBtn,
+        });
       };
+    });
+    root.querySelectorAll("[data-pause-speech]").forEach((btn) => {
+      btn.onclick = () => togglePauseAudio(btn);
     });
     root.querySelectorAll("[data-stop-speech]").forEach((btn) => {
       btn.onclick = () => stopSpeaking();
@@ -2991,15 +3266,17 @@
     const dot = document.getElementById("api-status-dot");
     try {
       const wakeOpts = { timeoutMs: 45000 };
-      const [health, meta, cpStatus, fcStatus, iotContract] = await Promise.all([
+      const [health, meta, cpStatus, ttsStatus, fcStatus, iotContract] = await Promise.all([
         apiJson("/health", wakeOpts),
         apiJson("/meta", wakeOpts),
         apiJson("/copilot/status", wakeOpts),
+        apiJson("/tts/status", wakeOpts).catch(() => null),
         apiJson("/forecast/status", wakeOpts),
         apiJson("/iot/contract", wakeOpts),
       ]);
       state.meta = meta;
       state.copilotStatus = cpStatus;
+      state.ttsStatus = ttsStatus;
       state.forecastStatus = fcStatus;
       state.iotContract = iotContract;
       // P0 #2: Establish server-signed HttpOnly public-demo session cookie + CSRF token in parallel with initial read-only analysis

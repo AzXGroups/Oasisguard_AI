@@ -1,0 +1,320 @@
+"""Regression tests for optional Gemini 3.8 Flash-Lite TTS service, caching, privacy consent,
+rate limiting, PCM-to-WAV wrapping, secret protection, and automatic browser fallback.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+from pathlib import Path
+import struct
+
+from fastapi.testclient import TestClient
+import httpx
+import pytest
+
+from app.config import Settings, get_settings
+from app.main import create_app
+from app.tts import (
+    TtsRateLimitExceeded,
+    get_demo_audio_cache,
+    get_tts_rate_limiter,
+    synthesize_tts_audio,
+    tts_status_payload,
+)
+
+
+def _fake_pcm_bytes(num_samples: int = 240) -> bytes:
+    """Create a tiny valid 16-bit little-endian mono PCM buffer (10 ms @ 24 kHz)."""
+    return struct.pack(f"<{num_samples}h", *([0] * num_samples))
+
+
+def _make_settings(tmp_path: Path, **overrides) -> Settings:
+    defaults = dict(
+        database_path=tmp_path / "tts_test.db",
+        tts_enabled=True,
+        gemini_api_key="SECRET-TTS-TEST-KEY-999",
+        gemini_tts_model="gemini-3.8-flash-lite-tts",
+        gemini_tts_voice_en="Sulafat",
+        gemini_tts_voice_ar="Sulafat",
+        tts_rate_limit_rpm=12,
+        tts_max_chars=900,
+        tts_cache_max_entries=16,
+    )
+    defaults.update(overrides)
+    return Settings(**defaults)
+
+
+def test_tts_disabled_by_default_and_status_exposes_zero_secrets(tmp_path: Path) -> None:
+    get_demo_audio_cache().clear()
+    settings = Settings(
+        database_path=tmp_path / "default.db",
+        gemini_api_key="SUPER-SECRET-NEVER-LEAK",
+    )
+    status = tts_status_payload(settings)
+    assert status["enabled"] is False
+    assert status["ready"] is False
+    assert status["model"] == "gemini-3.8-flash-lite-tts"
+    assert status["voice_en"] == "Sulafat"
+    assert status["browser_fallback_available"] is True
+    assert status["private_farm_requires_consent"] is True
+    assert "SUPER-SECRET-NEVER-LEAK" not in json.dumps(status)
+
+    # Disabled config makes zero network calls and falls back cleanly
+    out = synthesize_tts_audio(
+        "Estimated water need is 6,353 L/day.",
+        lang="en",
+        settings=settings,
+        source_kind="synthetic_demo",
+    )
+    assert out["mode_used"] == "browser_fallback"
+    assert out["fallback_reason"] == "tts_disabled_by_config"
+    assert out["audio_base64"] is None
+    assert "6,353 litres per day" in out["spoken_text"]
+
+
+def test_gemini_tts_pcm_to_wav_conversion_verbatim_prompt_and_synthetic_demo_cache(tmp_path: Path) -> None:
+    get_demo_audio_cache().clear()
+    get_tts_rate_limiter(20).reset()
+    settings = _make_settings(tmp_path)
+
+    captured_requests: list[dict] = []
+    pcm_b64 = base64.b64encode(_fake_pcm_bytes()).decode("ascii")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert "gemini-3.8-flash-lite-tts:generateContent" in str(request.url)
+        # Credentials MUST be sent in header, NEVER in URL query string
+        assert "SECRET-TTS-TEST-KEY-999" not in str(request.url)
+        assert request.headers.get("x-goog-api-key") == "SECRET-TTS-TEST-KEY-999"
+        body = json.loads(request.content.decode("utf-8"))
+        captured_requests.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "inlineData": {
+                                        "mimeType": "audio/L16;codec=pcm;rate=24000",
+                                        "data": pcm_b64,
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        # 1. First English synthetic demo call -> hits Gemini, wraps PCM into valid WAV, caches result
+        res1 = synthesize_tts_audio(
+            "Need is 6,353 L/day; modeled ECe_ss is 3.27 dS/m. Specialist review is required.",
+            lang="en",
+            settings=settings,
+            source_kind="synthetic_demo",
+            http_client=client,
+        )
+        assert res1["mode_used"] == "gemini_tts"
+        assert res1["cached"] is False
+        assert res1["mime_type"] == "audio/wav"
+        assert res1["voice_name"] == "Sulafat"
+        wav_bytes = base64.b64decode(res1["audio_base64"])
+        assert wav_bytes[:4] == b"RIFF" and wav_bytes[8:12] == b"WAVE"
+        assert len(captured_requests) == 1
+
+        # Verify request payload uses AUDIO modality, Sulafat voice, verbatim advisor instruction & expanded abbreviations
+        req_body = captured_requests[0]
+        assert req_body["generationConfig"]["responseModalities"] == ["AUDIO"]
+        assert req_body["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Sulafat"
+        prompt_sent = req_body["contents"][0]["parts"][0]["text"]
+        assert "warm, calm" in prompt_sent.lower()
+        assert "6,353 litres per day" in prompt_sent
+        assert "3.27 deci-siemens per meter" in prompt_sent
+        assert "Specialist review is required" in prompt_sent
+        assert "ECe_ss" not in prompt_sent and "dS/m" not in prompt_sent
+
+        # 2. Second identical synthetic demo call -> served from cache with ZERO additional API requests
+        res2 = synthesize_tts_audio(
+            "Need is 6,353 L/day; modeled ECe_ss is 3.27 dS/m. Specialist review is required.",
+            lang="en",
+            settings=settings,
+            source_kind="synthetic_demo",
+            http_client=client,
+        )
+        assert res2["mode_used"] == "gemini_tts"
+        assert res2["cached"] is True
+        assert res2["audio_base64"] == res1["audio_base64"]
+        assert len(captured_requests) == 1
+
+        # 3. Arabic synthetic demo call -> uses Arabic verbatim advisor prompt & expands Arabic abbreviations
+        res_ar = synthesize_tts_audio(
+            "الاحتياج اليومي 6,353 لتر/يوم وملوحة ECe 3.27 dS/m؛ يلزم تأكيد مهندس زراعي.",
+            lang="ar",
+            settings=settings,
+            source_kind="synthetic_demo",
+            http_client=client,
+        )
+        assert res_ar["mode_used"] == "gemini_tts"
+        assert res_ar["cached"] is False
+        assert len(captured_requests) == 2
+        ar_prompt = captured_requests[1]["contents"][0]["parts"][0]["text"]
+        assert "مستشار زراعي دافئ وهادئ" in ar_prompt
+        assert "6,353 لتر يومياً" in ar_prompt
+        assert "ديسي سيمنز لكل متر" in ar_prompt
+        assert "مهندس زراعي" in ar_prompt
+
+
+def test_private_farm_privacy_consent_gate_and_no_shared_caching(tmp_path: Path) -> None:
+    get_demo_audio_cache().clear()
+    get_tts_rate_limiter(20).reset()
+    settings = _make_settings(tmp_path)
+
+    call_count = 0
+    pcm_b64 = base64.b64encode(_fake_pcm_bytes()).decode("ascii")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;rate=24000", "data": pcm_b64}}]}}]},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        # 1. Private farm WITHOUT consent -> blocked before external API call, falls back locally
+        blocked = synthesize_tts_audio(
+            "Private farm Al Ain block 4 needs 9,120 L/day.",
+            lang="en",
+            settings=settings,
+            source_kind="private_farm",
+            external_tts_consent=False,
+            http_client=client,
+        )
+        assert blocked["mode_used"] == "browser_fallback"
+        assert blocked["fallback_reason"] == "private_farm_consent_required"
+        assert blocked["audio_base64"] is None
+        assert call_count == 0
+
+        # 2. Private farm WITH explicit consent -> succeeds, and is NEVER stored in shared demo cache
+        ok1 = synthesize_tts_audio(
+            "Private farm Al Ain block 4 needs 9,120 L/day.",
+            lang="en",
+            settings=settings,
+            source_kind="private_farm",
+            external_tts_consent=True,
+            http_client=client,
+        )
+        ok2 = synthesize_tts_audio(
+            "Private farm Al Ain block 4 needs 9,120 L/day.",
+            lang="en",
+            settings=settings,
+            source_kind="private_farm",
+            external_tts_consent=True,
+            http_client=client,
+        )
+        assert ok1["mode_used"] == "gemini_tts" and ok1["cached"] is False
+        assert ok2["mode_used"] == "gemini_tts" and ok2["cached"] is False
+        assert call_count == 2
+        assert get_demo_audio_cache().size() == 0
+
+
+def test_tts_rate_limiting_and_upstream_error_fallback_without_key_leak(tmp_path: Path) -> None:
+    get_demo_audio_cache().clear()
+    get_tts_rate_limiter(2).reset()
+    settings = _make_settings(tmp_path, tts_rate_limit_rpm=2)
+
+    # 1. Upstream HTTP 403 billing/permission error containing secret -> scrubbed & graceful browser fallback
+    def err_403(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            403,
+            json={"error": {"message": "Billing required for key SECRET-TTS-TEST-KEY-999 on TTS model."}},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(err_403)) as client:
+        fb = synthesize_tts_audio(
+            "Summary one.",
+            lang="en",
+            settings=settings,
+            source_kind="synthetic_demo",
+            client_key="client-err",
+            http_client=client,
+        )
+        assert fb["mode_used"] == "browser_fallback"
+        assert "HTTP 403" in (fb["fallback_reason"] or "")
+        assert "SECRET-TTS-TEST-KEY-999" not in (fb["fallback_reason"] or "")
+        assert "[REDACTED]" in (fb["fallback_reason"] or "")
+
+    # 2. Rate limiting after 2 calls in 60s for same client_key
+    def timeout_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out")
+
+    with httpx.Client(transport=httpx.MockTransport(timeout_handler)) as client:
+        fb2 = synthesize_tts_audio(
+            "Summary two.",
+            lang="en",
+            settings=settings,
+            source_kind="synthetic_demo",
+            client_key="client-err",
+            http_client=client,
+        )
+        assert fb2["mode_used"] == "browser_fallback"
+        assert "timed out" in (fb2["fallback_reason"] or "").lower()
+
+        with pytest.raises(TtsRateLimitExceeded):
+            synthesize_tts_audio(
+                "Summary three.",
+                lang="en",
+                settings=settings,
+                source_kind="synthetic_demo",
+                client_key="client-err",
+                http_client=client,
+            )
+
+
+def test_tts_fastapi_endpoint_security_auth_and_no_store_headers(tmp_path: Path, monkeypatch) -> None:
+    get_demo_audio_cache().clear()
+    get_tts_rate_limiter(12).reset()
+    monkeypatch.setenv("OASISGUARD_DATABASE_PATH", str(tmp_path / "api_tts.db"))
+    monkeypatch.setenv("OASISGUARD_PUBLIC_DEMO_MODE", "true")
+    monkeypatch.setenv("OASISGUARD_INTERNAL_API_TOKEN", "tts-internal-token")
+    monkeypatch.setenv("OASISGUARD_SESSION_SECRET", "tts-hmac-secret")
+    monkeypatch.setenv("OASISGUARD_TTS_ENABLED", "false")
+    get_settings.cache_clear()
+    try:
+        app = create_app()
+        client = TestClient(app)
+
+        # Public read-only status succeeds and never leaks tokens
+        st = client.get("/api/v1/tts/status")
+        assert st.status_code == 200
+        assert st.json()["enabled"] is False
+        assert "no-store" in st.headers.get("cache-control", "").lower()
+
+        # Unauthenticated POST rejected with 401
+        unauth = client.post(
+            "/api/v1/tts/synthesize",
+            json={"text": "Hello palms", "lang": "en", "source_kind": "synthetic_demo"},
+        )
+        assert unauth.status_code == 401
+
+        # Authenticated via signed HttpOnly public-demo cookie + CSRF token succeeds cleanly
+        sess = client.post("/api/v1/session/demo")
+        assert sess.status_code == 200
+        csrf = sess.json()["csrf_token"]
+        ok = client.post(
+            "/api/v1/tts/synthesize",
+            headers={"X-OasisGuard-CSRF-Token": csrf},
+            json={"text": "Estimated water need is 6,353 L/day.", "lang": "en", "source_kind": "synthetic_demo"},
+        )
+        assert ok.status_code == 200
+        assert "no-store" in ok.headers.get("cache-control", "").lower()
+        data = ok.json()
+        assert data["mode_used"] == "browser_fallback"
+        assert data["fallback_reason"] == "tts_disabled_by_config"
+        assert "6,353 litres per day" in data["spoken_text"]
+    finally:
+        get_settings.cache_clear()
