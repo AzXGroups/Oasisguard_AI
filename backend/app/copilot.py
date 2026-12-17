@@ -1120,72 +1120,72 @@ def build_copilot_spoken_summary(
     engine_needs_review = _engine_requires_specialist_review(context)
 
     if lang == "ar":
-        parts: list[str] = []
+        parts: list[str] = ["إليك صورة سريعة لحالة مزرعتك اليوم."]
         if gross_l is not None:
-            palm_part = f"، أي نحو {per_palm:,.0f} لتر لكل نخلة" if per_palm is not None else ""
-            base_part = f" مقارنة بالري الحالي {b_liters:,.0f} لتر يومياً" if b_liters is not None else ""
-            parts.append(f"احتياج النخيل اليومي المقدر هو {gross_l:,.0f} لتر يومياً{palm_part}{base_part}.")
+            palm_part = f"، أي قرابة {per_palm:,.0f} لتر لكل نخلة" if per_palm is not None else ""
+            base_part = f"، مقارنة بالري الحالي البالغ {b_liters:,.0f} لتر يومياً" if b_liters is not None else ""
+            parts.append(f"يقدّر احتياج النخيل اليومي بنحو {gross_l:,.0f} لتر يومياً{palm_part}{base_part}.")
         if b_lvl == "low":
-            ece_part = f" بملوحة تربة نموذجية قدرها {b_ece:.2f} ديسي سيمنز لكل متر" if b_ece is not None else ""
+            ece_part = f" عند ملوحة تربة نموذجية قدرها {b_ece:.2f} ديسي سيمنز لكل متر" if b_ece is not None else ""
             parts.append(
-                f"مستوى مخاطر الملوحة النموذجية حالياً منخفض{ece_part}، لكنه تقدير نموذجي وليس سلامة ميدانية مؤكدة."
+                f"حالياً، مستوى مخاطر الملوحة النموذجية منخفض{ece_part}، مع التذكير بأن هذا تقدير نموذجي وليس سلامة ميدانية مؤكدة."
             )
         elif b_lvl == "moderate":
-            ece_part = f" ({b_ece:.2f} ديسي سيمنز لكل متر)" if b_ece is not None else ""
-            parts.append(f"مخاطر الملوحة النموذجية متوسطة{ece_part} وتتطلب متابعة دقيقة لفحص التربة والصرف.")
+            ece_part = f" عند {b_ece:.2f} ديسي سيمنز لكل متر" if b_ece is not None else ""
+            parts.append(f"مخاطر الملوحة النموذجية متوسطة{ece_part}، لذا يُستحسن متابعة فحص التربة والصرف عن قرب.")
         elif b_lvl == "high":
-            parts.append("مخاطر الملوحة النموذجية مرتفعة، ولا يُنصح بخفض كمية الري حالياً.")
+            parts.append("مخاطر الملوحة النموذجية مرتفعة حالياً، لذا يُنصح بعدم خفض كمية الري لحماية الجذور.")
         else:
-            parts.append("بيانات الملوحة أو الري الحالية غير مكتملة، لذا تبقى التوصية التلقائية محجوبة.")
+            parts.append("بعض قياسات الملوحة أو الري الحالية غير مكتملة، لذا تبقى التوصية التلقائية محجوبة مؤقتاً.")
 
         if status == "feasible_requires_review" and best_feas.get("daily_liters") is not None:
             parts.append(
-                f"يوجد بديل نموذجي مشروط بنحو {best_feas['daily_liters']:,.0f} لتر يومياً، لكن التوصية المباشرة محجوبة لحين تأكيد مهندس زراعي لحالة ملوحة التربة والصرف."
+                f"يوجد بديل نموذجي مشروط بنحو {best_feas['daily_liters']:,.0f} لتر يومياً، وحرصاً على سلامة الجذور تبقى التوصية المباشرة محجوبة لحين تأكيد مهندس زراعي لحالة ملوحة التربة والصرف."
             )
         elif status == "actionable" and actionable.get("daily_liters") is not None:
             parts.append(
-                f"يشير النموذج إلى خيار منخفض المخاطر بنحو {actionable['daily_liters']:,.0f} لتر يومياً، مع ضرورة التحقق الميداني من ملوحة التربة والصرف قبل التنفيذ."
+                f"يشير النموذج إلى خيار منخفض المخاطر بنحو {actionable['daily_liters']:,.0f} لتر يومياً، مع التأكيد على التحقق الميداني من ملوحة التربة والصرف قبل التنفيذ."
             )
         elif engine_needs_review:
-            parts.append("تبقى التوصية التلقائية محجوبة لحين مراجعة مهندس زراعي وتأكيد فحص التربة المخبري.")
+            parts.append("ولحماية النخيل، تبقى التوصية التلقائية محجوبة لحين مراجعة مهندس زراعي وتأكيد فحص التربة المخبري.")
         else:
-            parts.append("الخطوة التالية هي فحص ملوحة التربة مخبرياً ومراجعة الصرف وتحديث سجلات الري.")
+            parts.append("الخطوة العملية التالية هي فحص ملوحة التربة مخبرياً، ومراجعة حالة الصرف، وتحديث سجلات الري.")
 
-        parts.append("يرجى الانتباه إلى أن هذه تقديرات نموذجية إرشادية وليست قياسات حقلية أو وفورات مياه مؤكدة.")
+        parts.append("وتذكّر دائماً أن هذه تقديرات نموذجية إرشادية وليست قياسات حقلية أو وفورات مياه مؤكدة.")
         return expand_scientific_text_for_speech(" ".join(parts), lang="ar")
 
-    parts_en: list[str] = []
+    parts_en: list[str] = ["Here's where things stand for your palms today."]
     if gross_l is not None:
         palm_part = f", or about {per_palm:,.0f} litres per palm" if per_palm is not None else ""
-        base_part = f", compared with current watering of {b_liters:,.0f} litres per day" if b_liters is not None else ""
-        parts_en.append(f"Estimated daily palm water need is {gross_l:,.0f} litres per day{palm_part}{base_part}.")
+        base_part = f", compared with your current watering of {b_liters:,.0f} litres per day" if b_liters is not None else ""
+        parts_en.append(f"Your estimated daily water need is {gross_l:,.0f} litres per day{palm_part}{base_part}.")
     if b_lvl == "low":
         ece_part = f" with modeled soil salinity around {b_ece:.2f} deci-siemens per meter" if b_ece is not None else ""
         parts_en.append(
-            f"Salt risk is currently low modeled risk{ece_part}, which is a model estimate and not confirmed field safety."
+            f"Right now, salt risk is low modeled risk{ece_part}, though that is a model estimate and not confirmed field safety."
         )
     elif b_lvl == "moderate":
-        ece_part = f" at {b_ece:.2f} deci-siemens per meter" if b_ece is not None else ""
-        parts_en.append(f"Modeled salt risk is moderate{ece_part} and needs close soil and drainage monitoring.")
+        ece_part = f" around {b_ece:.2f} deci-siemens per meter" if b_ece is not None else ""
+        parts_en.append(f"Modeled salt risk is moderate{ece_part}, so it's worth keeping a close eye on soil salinity and drainage.")
     elif b_lvl == "high":
-        parts_en.append("Modeled salt risk is high, so do not reduce irrigation water right now.")
+        parts_en.append("Modeled salt risk is high right now, so please do not reduce irrigation water while roots are at risk.")
     else:
-        parts_en.append("Salinity or baseline watering records are incomplete, so automatic guidance remains withheld.")
+        parts_en.append("A few salinity or baseline watering records are still missing, so automatic guidance remains withheld for now.")
 
     if status == "feasible_requires_review" and best_feas.get("daily_liters") is not None:
         parts_en.append(
-            f"A conditional option exists around {best_feas['daily_liters']:,.0f} litres per day, but automatic changes are withheld until an agricultural specialist confirms lab soil salinity and drainage."
+            f"There is a conditional option around {best_feas['daily_liters']:,.0f} litres per day, and to protect your roots, automatic changes stay withheld until an agricultural specialist confirms lab soil salinity and drainage."
         )
     elif status == "actionable" and actionable.get("daily_liters") is not None:
         parts_en.append(
-            f"The model points to a lower-risk option around {actionable['daily_liters']:,.0f} litres per day, though lab soil salinity and drainage should still be verified in the field."
+            f"The model points to a lower-risk option around {actionable['daily_liters']:,.0f} litres per day, though lab soil salinity and drainage should still be confirmed in the field."
         )
     elif engine_needs_review:
-        parts_en.append("Automatic schedule changes remain withheld until an agricultural specialist reviews lab soil salinity and drainage.")
+        parts_en.append("To protect your palms, automatic schedule changes remain withheld until an agricultural specialist reviews lab soil salinity and drainage.")
     else:
-        parts_en.append("Next steps are to check laboratory soil salinity, review field drainage, and update watering records.")
+        parts_en.append("Your best next steps are to check laboratory soil salinity, review field drainage, and update watering records.")
 
-    parts_en.append("Please remember these are modeled advisory estimates, not confirmed field measurements or verified water savings.")
+    parts_en.append("Just keep in mind that these are modeled advisory estimates, not confirmed field measurements or verified water savings.")
     return expand_scientific_text_for_speech(" ".join(parts_en), lang="en")
 
 

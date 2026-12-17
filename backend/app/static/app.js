@@ -778,22 +778,20 @@
     const isAr = lang === "ar";
     const parts = isAr
       ? [
-          `ملخص اليوم لمزرعة ${farmName}.`,
-          `الاحتياج المائي المقدر للمحصول هو ${fmtNum(cropL, 0)} لتر يومياً، أي حوالي ${fmtNum(perPalmL, 0)} لتر لكل نخلة.`,
-          `الري الحالي هو ${fmtNum(baseL, 0)} لتر يومياً.`,
-          `حالة الملوحة النموذجية هي: ${riskLabel}.`,
+          `مرحباً، إليك نظرة سريعة على حالة مزرعة ${farmName} اليوم.`,
+          `يُقدّر احتياج النخيل اليومي بنحو ${fmtNum(cropL, 0)} لتر يومياً، أي حوالي ${fmtNum(perPalmL, 0)} لتر لكل نخلة، مقارنة بالري الحالي البالغ ${fmtNum(baseL, 0)} لتر يومياً.`,
+          `وبالنسبة للملوحة النموذجية، فالحالة الحالية هي: ${riskLabel}.`,
           `${cautionTitle}.`,
-          topCheckTitle ? `أهم فحص ميداني مقترح تالياً هو: ${topCheckTitle}.` : "",
-          "تذكير مهم: هذه تقديرات نموذجية إرشادية وليست قياسات ميدانية أو وفورات مياه موثقة، ولا يُنصح بتقليل الري قبل تأكيد ملوحة التربة والصرف مع مختص.",
+          topCheckTitle ? `أهم خطوة ميدانية مفيدة تالياً هي: ${topCheckTitle}.` : "",
+          "وتذكّر أن هذه تقديرات نموذجية إرشادية وليست قياسات ميدانية أو وفورات مياه موثقة، ويلزم تأكيد ملوحة التربة والصرف مع مختص قبل خفض الري.",
         ]
       : [
-          `Here is today's summary for ${farmName}.`,
-          `Estimated crop water need is ${fmtNum(cropL, 0)} litres per day in total, about ${fmtNum(perPalmL, 0)} litres per date palm.`,
-          `Current watering is ${fmtNum(baseL, 0)} litres per day.`,
-          `Modeled salt status is ${riskLabel}.`,
+          `Here is a quick check-in on ${farmName} today.`,
+          `Your palms' estimated crop water need is ${fmtNum(cropL, 0)} litres per day in total, or about ${fmtNum(perPalmL, 0)} litres per palm, compared with current watering of ${fmtNum(baseL, 0)} litres per day.`,
+          `On salt balance, the modeled status is ${riskLabel}.`,
           `${cautionTitle}.`,
-          topCheckTitle ? `The most helpful next field check is ${topCheckTitle}.` : "",
-          "Important reminder: these are modeled advisory estimates, not verified field measurements or sensor readings, and specialist confirmation is required before reducing irrigation.",
+          topCheckTitle ? `For your most helpful next step, consider checking ${topCheckTitle}.` : "",
+          "Just keep in mind that these are modeled advisory estimates, not verified field measurements or sensor readings, and specialist confirmation is required before reducing irrigation.",
         ];
     return expandScientificTextForSpeech(parts.filter(Boolean).join(" "), lang);
   }
@@ -1037,7 +1035,7 @@
       }
     }
     u.rate = targetLang === "ar" ? 0.92 : 0.94;
-    u.pitch = 1.0;
+    u.pitch = 1.03;
     u.volume = 1.0;
     u.onerror = () => {
       if (statusEl) {

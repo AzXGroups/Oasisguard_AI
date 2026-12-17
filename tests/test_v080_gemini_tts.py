@@ -131,7 +131,9 @@ def test_gemini_tts_pcm_to_wav_conversion_verbatim_prompt_and_synthetic_demo_cac
         assert req_body["generationConfig"]["responseModalities"] == ["AUDIO"]
         assert req_body["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Sulafat"
         prompt_sent = req_body["contents"][0]["parts"][0]["text"]
-        assert "warm, calm" in prompt_sent.lower()
+        assert "friendly, knowledgeable agricultural advisor" in prompt_sent.lower()
+        assert "warm, lively female voice" in prompt_sent.lower()
+        assert "avoid robotic narration" in prompt_sent.lower()
         assert "6,353 litres per day" in prompt_sent
         assert "3.27 deci-siemens per meter" in prompt_sent
         assert "Specialist review is required" in prompt_sent
@@ -162,7 +164,8 @@ def test_gemini_tts_pcm_to_wav_conversion_verbatim_prompt_and_synthetic_demo_cac
         assert res_ar["cached"] is False
         assert len(captured_requests) == 2
         ar_prompt = captured_requests[1]["contents"][0]["parts"][0]["text"]
-        assert "مستشار زراعي دافئ وهادئ" in ar_prompt
+        assert "مستشارة زراعية ودودة وخبيرة" in ar_prompt
+        assert "صوتاً نسائياً دافئاً وحيوياً" in ar_prompt
         assert "6,353 لتر يومياً" in ar_prompt
         assert "ديسي سيمنز لكل متر" in ar_prompt
         assert "مهندس زراعي" in ar_prompt

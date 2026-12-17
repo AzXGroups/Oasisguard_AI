@@ -128,16 +128,20 @@ def normalize_audio_to_wav(raw_bytes: bytes, mime_type: str) -> tuple[bytes, str
 
 
 def build_tts_prompt(spoken_text: str, lang: Literal["en", "ar"]) -> str:
-    """Wrap expanded spoken text with warm, calm advisor delivery instructions preserving exact numbers & warnings."""
+    """Wrap expanded spoken text with friendly, lively, reassuring female advisor delivery instructions preserving exact numbers & warnings."""
     if lang == "ar":
         return (
-            "اقرأ الملخص الزراعي التالي حرفياً بصوت مستشار زراعي دافئ وهادئ وواضح وبإيقاع محادثة طبيعي. "
-            "لا تضف أو تحذف أو تغيّر أي أرقام أو استنتاجات أو تحذيرات سلامة:\n\n"
+            "تحدثي كمستشارة زراعية ودودة وخبيرة في محادثة طبيعية. "
+            "استخدمي صوتاً نسائياً دافئاً وحيوياً بنبرة معبّرة وتوقفات طبيعية وأسلوب مطمئن، "
+            "وتجنبي الإلقاء الآلي والرتابة والمبالغة في الحماس. "
+            "اقرئي الملخص الزراعي التالي بدقة دون إضافة أو حذف أو تغيير أي أرقام أو استنتاجات أو تحذيرات سلامة:\n\n"
             f"{spoken_text}"
         )
     return (
-        "Read the following agricultural summary aloud verbatim in a warm, calm, reassuring agricultural advisor voice "
-        "at a steady conversational pace. Do not add, remove, or alter any numbers, conclusions, or safety warnings:\n\n"
+        "Speak like a friendly, knowledgeable agricultural advisor having a natural conversation. "
+        "Use a warm, lively female voice with expressive intonation, natural pauses, and a reassuring tone. "
+        "Avoid robotic narration, monotonous pacing, and exaggerated enthusiasm. "
+        "Read the following agricultural summary aloud accurately without adding, removing, or altering any numbers, conclusions, or safety warnings:\n\n"
         f"{spoken_text}"
     )
 
