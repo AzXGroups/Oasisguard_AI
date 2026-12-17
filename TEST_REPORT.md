@@ -1,6 +1,6 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.0` (Optional Gemini 3.8 Flash-Lite TTS + 191-Test QA Gate & Live Staging 19/19)
+## Release Record: `v0.8.0` (Final AI Assistant UX Refinement — Practical Guidance / Scientific Analysis + 192-Test QA Gate & Live Staging 19/19)
 
 - **Date**: 2026-12-17
 - **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`)
@@ -23,10 +23,10 @@
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
 | **Live HTTPS Staging Smoke (`https://oasisguard-ai-staging.onrender.com` @ `86d5895`)** | **PASSED** | **19 / 19** (`35s`) | All 12 HTTPS API checks + 7 live Playwright browser checks passed: cold 365-day historical sim `1.42s`, warm `0.30s–0.31s`, full daily timeline `2.32s`, live 365d tables rendered in `0.40s`, `HttpOnly; Secure` cookie + CSRF, cross-session isolation (`201`/`403`/`200`), offline Copilot, SHA-256 report download (`oasisguard_farmer_en.html`), Arabic RTL, offline banner, SW `0` API cache, `0` browser errors |
-| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **159 / 159** | `0` failed, `0` skipped guardrails (all scientific, Monte Carlo, historical, security, Copilot, `git_commit` visibility, Phase 7/8, natural EN/AR voice, LaTeX/Markdown sanitization, modeled-safety honesty, separate `spoken_summary`, and optional Gemini 3.8 Flash-Lite TTS tests preserved) |
-| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice/TTS Suite** | **PASSED** | **32 / 32** (`294.24s`) | 18 WCAG 2.1 AA / performance cells (`KPI = 970.8ms–1753.1ms`, `Assets <= 1082.0 KB`, `0px` overflow across all 3 engines) + 3 interactive/503 recovery + 2 Mobile PWA + 2 Phase 8 resilience/XSS/parallel-startup session single-flight tests + 4 Phase 8.1 8-resolution/zoom/5K tests + 1 Phase 8.1 17-cell high-res tablet matrix + 2 Phase 8 voice, bilingual audience formatting & optional Gemini TTS on-demand/cache/429-fallback tests |
-| **Total Automated Release Gate** | **PASSED** | **191 / 191** | Executed via `python scripts/run_qa_audit.py` (`5m25s`, exit code `0`); all 185 prior tests preserved + 6 new Gemini TTS unit/API/E2E tests |
-| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 191 automated tests and all 19 live HTTPS staging checks |
+| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **160 / 160** | `0` failed, `0` skipped guardrails (all scientific, Monte Carlo, historical, security, Copilot, Practical Guidance / Scientific Analysis UX, LaTeX/Markdown sanitization, uncertainty analysis, separate `spoken_summary`, and optional Gemini 3.8 Flash-Lite TTS tests preserved) |
+| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice/TTS Suite** | **PASSED** | **32 / 32** (`300.71s`) | 18 WCAG 2.1 AA / performance cells (`KPI = 1010.6ms–1938.7ms`, `Assets <= 1083.2 KB`, `0px` overflow across all 3 engines) + 3 interactive/503 recovery + 2 Mobile PWA + 2 Phase 8 resilience/XSS/parallel-startup session single-flight tests + 4 Phase 8.1 8-resolution/zoom/5K tests + 1 Phase 8.1 17-cell high-res tablet matrix + 2 Phase 8 Practical Guidance/Scientific Analysis EN/AR labels, RTL-safe math isolation, mobile AR `0px` overflow, female voice priority & Gemini TTS on-demand/cache/429-fallback tests |
+| **Total Automated Release Gate** | **PASSED** | **192 / 192** | Executed via `python scripts/run_qa_audit.py` (`5m29s`, exit code `0`); all 191 prior tests preserved + 1 new Practical Guidance / Scientific Analysis & uncertainty regression test |
+| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 192 automated tests and all 19 live HTTPS staging checks |
 | **Pending Verification Items** | **PENDING** | **3** | Optional Render staging manual deploy to pick up the single-flight session lock + natural EN/AR voice upgrade, physical Android/iOS handset & tablet audio/PWA verification (`docs/PHYSICAL_DEVICE_CHECKLIST.md`), and formal approval before merging `dev/v0.8-phase-a` into `main` |
 
 ---
@@ -64,7 +64,7 @@ Tablet screenshots & measured metrics: [`docs/screenshots/v08_hires_scaling/tabl
 
 ---
 
-## 2B. Passed Tests — Pytest Regression Breakdown (`159 passed`, `0 failed`)
+## 2B. Passed Tests — Pytest Regression Breakdown (`160 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -91,7 +91,7 @@ python -m pytest -v tests backend/tests
 | `tests/test_v080_phase7_mobile_pwa.py` | Phase 7 Mobile PWA Readiness: PNG icons (`192`/`512`/`maskable`/`apple-touch-icon-180`) + iOS splash (`1170×2532`) + manifest & iOS meta tags, HTTPS `Secure` cookies + `Cache-Control: no-store` on `/api/*` + session-minting `429` rate limit, consecutive calendar-date full-year historical validation (gap, duplicate, shifted-year rejection + leap-year handling), isolated staging configs (`render.staging.yaml`, `docker-compose.staging.yml`) | 4 | 0 |
 | `tests/test_v080_phase8_staging_hardening.py` | Phase 8 Live Staging Hardening: exact parity between `evaluate_historical_day_mc_fast` and full Phase B `run_monte_carlo_uncertainty`, cold 365-day speed (`< 3s` local, `0.372s` measured) + all 5 independent benchmarks + LRU cache deep-copy isolation (`1.17ms`), async `/api/v1/historical/simulate` endpoint & Render proxy forwarding | 3 | 0 |
 | `tests/test_v080_voice_natural.py` | Natural EN/AR Voice Synthesis Helper: scientific abbreviation expansion (`ECe_ss`, `ECe`, `ECw`, `ET0`/`ET₀`, `dS/m`, `L/palm/day`, `FAO-56`/`FAO-29`, `p05–p95`), duplicate-word cleanup, concise EN/AR spoken farm summaries preserving specialist-review/advisory limitations, female-priority voice selector HTML | 2 | 0 |
-| `tests/test_v080_copilot_formatting_audience.py` | Copilot Audience Adaptation, LaTeX-Free Formatting & Separate `spoken_summary`: LaTeX-to-Unicode sanitizer, EN/AR Farmer Plain Language vs. Technical Scientific Detail parity, modeled low salinity risk ≠ confirmed field safety guardrail (mocked Gemini + offline), separate concise `spoken_summary` preserving exact numbers, expanded abbreviations & warnings | 4 | 0 |
+| `tests/test_v080_copilot_formatting_audience.py` | Copilot Practical Guidance vs. Scientific Analysis UX, LaTeX-Free Formatting & Separate `spoken_summary`: LaTeX-to-Unicode sanitizer (incl. `\sqrt`, Greek symbols), EN/AR Practical Guidance (respectful, concise, no repetitive warnings on water-only queries) vs. Scientific Analysis (equations, units, references, Monte Carlo uncertainty), modeled low salinity risk ≠ confirmed field safety guardrail, and separate concise `spoken_summary` | 5 | 0 |
 | `tests/test_v080_gemini_tts.py` | Optional Gemini 3.8 Flash-Lite TTS: disabled-by-default & secret-free `/api/v1/tts/status`, PCM-to-WAV wrapping, verbatim EN/AR warm advisor prompt (`Sulafat`), synthetic demo LRU caching, private-farm privacy consent gate (zero unconsented calls & never cached), per-client rate limiting, scrubbed 403/timeout browser fallback, and FastAPI cookie/CSRF auth + `Cache-Control: no-store` | 5 | 0 |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | 0 |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | 0 |
@@ -164,7 +164,7 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`191/191` passing + `19/19` live HTTPS staging checks passing).
+- **Current Automated Failures**: **`0`** (`192/192` passing + `19/19` live HTTPS staging checks passing).
 - **Documented Version-Sync Expectation Update**: `backend/tests/test_v071_cloud_security.py:85` updated from `version == "0.7.1"` to `version == "0.8.0"` per P2 #10 version synchronization across all health/meta/report/UI surfaces.
 
 ---

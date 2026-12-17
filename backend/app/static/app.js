@@ -203,8 +203,8 @@
       delete_farm_btn: "Delete selected farm",
       apply_calc_btn: "Update live calculations",
       ai_clear_btn: "Clear chat",
-      ai_audience_farmer: "Farmer plain language",
-      ai_audience_expert: "Technical scientific detail",
+      ai_audience_farmer: "Practical Guidance",
+      ai_audience_expert: "Scientific Analysis",
       reports_intro: "Download deterministic reports stamped with a SHA-256 input hash, provenance tags, and model limitations.",
       dl_farmer_html: "Farm Summary (HTML)",
       dl_farmer_md: "Farm Summary (Markdown)",
@@ -331,8 +331,8 @@
       delete_farm_btn: "حذف المزرعة المختارة",
       apply_calc_btn: "تحديث الحسابات المباشرة",
       ai_clear_btn: "مسح المحادثة",
-      ai_audience_farmer: "لغة مزارع مبسطة",
-      ai_audience_expert: "تفاصيل علمية فنية",
+      ai_audience_farmer: "إرشادات عملية",
+      ai_audience_expert: "تحليل علمي",
       reports_intro: "نزّل تقارير حتمية مدموغة ببصمة SHA-256 للمدخلات ووسوم المصادر والحدود العلمية.",
       dl_farmer_html: "ملخص المزرعة (HTML)",
       dl_farmer_md: "ملخص المزرعة (Markdown)",
@@ -432,6 +432,11 @@
       if (next === s) break;
       s = next;
     }
+    for (let i = 0; i < 2; i += 1) {
+      const next = s.replace(/\\sqrt\{([^{}]+)\}/g, "√($1)");
+      if (next === s) break;
+      s = next;
+    }
     const opRules = [
       [/\\left|\\right|\\big|\\Big|\\bigg|\\Bigg/g, ""],
       [/\\times/g, "×"],
@@ -444,7 +449,12 @@
       [/\\neq|\\ne\b/g, "≠"],
       [/\\rightarrow|\\to\b/g, "→"],
       [/\\infty/g, "∞"],
+      [/\\Delta\b/g, "Δ"],
+      [/\\alpha\b/g, "α"],
+      [/\\beta\b/g, "β"],
+      [/\\theta\b/g, "θ"],
       [/\\%/g, "%"],
+      [/\\\\/g, "; "],
       [/\\quad|\\qquad|\\,|\\;|\\:|\\!/g, " "],
       [/\\ /g, " "],
       [/\bET_\{?0\}?\b/g, "ET₀"],
@@ -472,17 +482,24 @@
   function renderSafeMarkdown(raw) {
     // Convert any raw LaTeX first, then strictly escape ALL HTML entities so untrusted tags/scripts can never execute.
     const safe = esc(cleanDisplayMath(raw));
+    const isolateEquations = (htmlLine) =>
+      htmlLine.replace(
+        /\b((?:ETc\s*=\s*Kc\s*[×*]\s*ET(?:₀|0)(?:\s*=\s*[0-9.,]+\s*(?:mm\/day|مم\/يوم))?)|(?:Ig\s*=\s*In\s*\/\s*(?:\(\s*Ea\s*[×*]\s*\(\s*1\s*[−-]\s*LR\s*\)\s*\)|Ea))|(?:ECe(?:_ss)?\s*=\s*0\.2\s*[×*]\s*ECw\s*[×*]\s*\(\s*1\s*\+\s*1\/LF\s*\))|(?:(?:ETc|ET₀|Ig|In|ECe_ss|ECe|ECw|LF|LR|Kc)\s*(?:=|≤|≥|≈)\s*[0-9.,]+(?:\s*(?:dS\/m|mm\/day|L\/day|L\/palm\/day|%|مم\/يوم))?))/g,
+        (match) => `<span class="math-inline" dir="ltr">${match.trim()}</span>`
+      );
     const applyInline = (line) =>
-      line
-        .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-        .replace(/`([^`\n]+)`/g, "<code>$1</code>")
-        .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>")
-        .replace(/__([^_\n]+?)__/g, "<strong>$1</strong>")
-        .replace(/~~([^~\n]+?)~~/g, "<del>$1</del>")
-        .replace(/(^|[\s(])\*([^*\n]+?)\*(?=[\s).,;:!?،؛]|$)/g, "$1<em>$2</em>")
-        .replace(/(^|[\s(])_([^_\n]+?)_(?=[\s).,;:!?،؛]|$)/g, "$1<em>$2</em>")
-        .replace(/\*\*/g, "");
+      isolateEquations(
+        line
+          .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+          .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+          .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+          .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>")
+          .replace(/__([^_\n]+?)__/g, "<strong>$1</strong>")
+          .replace(/~~([^~\n]+?)~~/g, "<del>$1</del>")
+          .replace(/(^|[\s(])\*([^*\n]+?)\*(?=[\s).,;:!?،؛]|$)/g, "$1<em>$2</em>")
+          .replace(/(^|[\s(])_([^_\n]+?)_(?=[\s).,;:!?،؛]|$)/g, "$1<em>$2</em>")
+          .replace(/\*\*/g, "")
+      );
 
     const lines = safe.split("\n");
     const out = [];

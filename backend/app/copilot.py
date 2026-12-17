@@ -539,16 +539,17 @@ def build_system_prompt(
     target_lang = "Arabic (العربية)" if lang == "ar" else "English"
     ctx_json = json.dumps(context, ensure_ascii=False, indent=2)
     style_block = (
-        "AUDIENCE: FARMER MODE (Farmer Plain Language — Short, Conversational, Practical)\n"
-        "- Use warm, friendly, conversational everyday vocabulary tailored for quick daily date palm decisions.\n"
-        "- Start with a clear direct answer in the first sentence, then keep the rest short and easy to scan using 2–4 brief plain bullets or short sentences (~60–140 words total) explaining what the numbers mean and 1–2 practical next steps.\n"
+        "AUDIENCE: FARMER MODE (Practical Guidance — Respectful, Conversational, Direct)\n"
+        "- Speak as a respectful, friendly, peer-level agricultural advisor—never patronizing and never talking down to farm managers or growers.\n"
+        "- Start with a clear direct answer in the first sentence, then use short paragraphs or 2–4 crisp bullet points (~60–140 words total) giving clear numerical results and 1–2 practical next steps.\n"
+        "- Avoid unnecessary scientific jargon and avoid repetitive warnings on simple informational questions; include specialist-review guidance only when the engine flags it and the user asks about changing schedules or salt safety.\n"
         "- NEVER use raw LaTeX ($...$, \\(...\\), \\[...\\], \\frac, \\times, \\text), code blocks, formulas, academic citations, or unexplained abbreviations (`ET0`, `ETc`, `Kc`, `ECe_ss`, `ECw`, `LF`, `LR`, `dS/m`, `S0/S1/S2`).\n"
         "- NEVER output raw internal status codes, JSON keys, or guardrail identifiers (such as `feasible_requires_review`, `none_feasible`, `synthetic_demonstration`, `recommendation_status`, `review_caveat_appended`).\n"
         "- NEVER describe modeled low salinity risk as confirmed field safety—always explain clearly that it is a modeled low-risk estimate based on current inputs, and laboratory soil checks plus drainage confirmation are still needed in the field.\n\n"
         if audience == "farmer"
-        else "AUDIENCE: EXPERT MODE (Technical Scientific Detail — Full Scientific Reasoning)\n"
+        else "AUDIENCE: EXPERT MODE (Scientific Analysis — Full Quantitative Reasoning)\n"
         "- Start with a direct technical answer in the first sentence.\n"
-        "- Provide detailed scientific reasoning preserving equations, explicit units (mm/day, L/day, L/palm/day, dS/m, %), assumptions, water–salinity trade-offs, conditional frontier alternatives (with modeled saving potential and why agronomic confirmation is needed), and approved references.\n"
+        "- Provide detailed scientific analysis including calculations, equations, explicit units (mm/day, L/day, L/palm/day, dS/m, %), Monte Carlo uncertainty analysis (sample count, target satisfaction fraction, robust alternative, uncalibrated screening disclaimer), model assumptions, water–salinity trade-offs, conditional frontier alternatives, and approved references.\n"
         "- FORMAT EQUATIONS IN CLEAN READABLE UNICODE ONLY (e.g., ETc = Kc × ET₀, Ig = In / (Ea × (1 − LR)), ECe = 0.2 × ECw × (1 + 1/LF)) — NEVER use raw LaTeX syntax ($...$, $$...$$, \\(...\\), \\[...\\], \\frac, \\times, \\text).\n"
         "- Use clean simple Markdown only (short headings, bold labels, bullet lists). Avoid complex Markdown tables or raw code fences.\n"
         "- NEVER describe modeled low salinity risk as confirmed field safety; state explicitly that low modeled ECe_ss is a steady-state screening estimate that does not replace laboratory soil-paste ECe or field drainage confirmation.\n"
@@ -829,9 +830,28 @@ def generate_deterministic_fallback(
                 f"The salt indicator for **{farm_name}** ({origin_en}) is currently **green (modeled low risk)** at your current watering (**{b_liters:,.0f} litres/day**)—this is a modeled estimate, not confirmed field safety.\n\n"
                 f"- If you see an amber specialist-review notice, it means reducing water below today's level could raise root-zone salt and requires a lab soil check and specialist review before changing schedules."
             )
+        is_water_only_q = (
+            any(w in q for w in ("how much water", "water need", "daily water", "litres", "liters", "كم يحتاج", "احتياج المياه", "المياه اليوم"))
+            and not any(
+                w in q
+                for w in (
+                    "salin", "salt", "safe", "reduc", "sav", "less", "recommend",
+                    "results", "mean", "summary", "overview", "guidance",
+                    "ملوح", "ملح", "آمن", "تقليل", "خفض", "توفير", "توصي", "النتائج", "ملخص", "تعني",
+                )
+            )
+        )
         if lang == "ar":
             origin_ar = "بيانات محاكاة تجريبية وليست قياسات حقلية" if is_demo else "بيانات مزرعة مدخلة من المستخدم"
             palm_ar = f" (حوالي **{per_palm_demand:,.0f} لتر لكل نخلة يومياً** لـ {trees} نخلة)" if per_palm_demand is not None else ""
+            if is_water_only_q:
+                return "\n\n".join(
+                    [
+                        f"يُقدَّر احتياج النخيل اليومي للمياه في **{farm_name}** بنحو **{gross_l:,.0f} لتر يومياً**{palm_ar}، مقارنة بالري الحالي البالغ **{b_liters:,.0f} لتر يومياً** ({origin_ar}).",
+                        f"- **ماذا يعني هذا الرقم**: يغطي هذا التقدير استهلاك النخيل اليومي للطقس الحالي، بينما قد تحتاج التربة مياهاً إضافية لغسل الأملاح حسب ملوحة مياه الري.",
+                        "- **الخطوة العملية التالية**: قارن هذا الرقم بجدول الري الفعلي في صفحة **مزرعتي** وحدّث قراءات ملوحة المياه أو الطقس عند تغيّرها.",
+                    ]
+                )
             if status == "actionable" and actionable:
                 guide_ar = (
                     f"**الإرشاد الحالي**: يوضح النموذج خياراً منخفض المخاطر بحوالي **{actionable['daily_liters']:,.0f} لتر يومياً** "
@@ -847,7 +867,7 @@ def generate_deterministic_fallback(
                 )
                 guide_ar = (
                     f"**الإرشاد الحالي**: يوضح النموذج بديلاً مشروطاً بحوالي **{best_feas['daily_liters']:,.0f} لتر يومياً**{save_bit_ar}. "
-                    f"لكن تم **حجب التوصية المباشرة** لحين تأكيد مهندس زراعي، لأن خفض المياه يقلل غسل الأملاح وقد يرفع الملوحة حول الجذور إذا لم يُؤكَّد الصرف وملوحة التربة ميدانياً."
+                    f"تم **حجب التوصية المباشرة** لحين تأكيد مهندس زراعي، لأن خفض المياه يقلل غسل الأملاح وقد يرفع الملوحة حول الجذور إذا لم يُؤكَّد الصرف وملوحة التربة ميدانياً."
                 )
             elif b_lvl == "insufficient_evidence":
                 guide_ar = (
@@ -867,15 +887,23 @@ def generate_deterministic_fallback(
             }
             return "\n\n".join(
                 [
-                    f"**ملخص مبسط لمزرعتك** *(الوضع غير المتصل — {origin_ar})*",
+                    f"**إرشادات عملية للري** *(الوضع غير المتصل — {origin_ar})*",
                     f"- **احتياج النخيل اليومي المقدر**: نحو **{gross_l:,.0f} لتر يومياً** للمزرعة{palm_ar}، مقارنة بالري الحالي **{b_liters:,.0f} لتر يومياً**.",
                     f"- **حالة الملوحة**: مستوى مخاطر الملوحة للري الحالي هو **{salt_map_ar.get(b_lvl, b_lvl)}**. لا يمكن استبدال فحص التربة المخبري بملوحة مياه الري وحدها.",
                     f"- {guide_ar}",
-                    "> **تنبيه مهم**: هذه الأرقام تقديرات نموذجية إرشادية وليست سلامة ميدانية مؤكدة أو وفورات مياه مثبتة.",
+                    "> **ملاحظة**: هذه الأرقام تقديرات نموذجية إرشادية وليست سلامة ميدانية مؤكدة أو وفورات مياه مثبتة.",
                 ]
             )
         origin_en = "demo simulation data, not real field measurements" if is_demo else "user-entered farm data"
         palm_en = f" (about **{per_palm_demand:,.0f} litres per palm per day** across {trees} palms)" if per_palm_demand is not None else ""
+        if is_water_only_q:
+            return "\n\n".join(
+                [
+                    f"Estimated daily crop water need for **{farm_name}** is **{gross_l:,.0f} litres/day**{palm_en}, compared with current watering of **{b_liters:,.0f} litres/day** ({origin_en}).",
+                    "- **What this covers**: This figure covers daily palm water demand for current weather; additional flushing water may still be needed depending on water salinity and drainage.",
+                    "- **Practical next step**: Compare this estimate with your current schedule in **My Farm** and keep local weather and salinity readings up to date.",
+                ]
+            )
         if status == "actionable" and actionable:
             guide_en = (
                 f"**Current guidance**: The model identifies a low-risk option at about **{actionable['daily_liters']:,.0f} litres/day** "
@@ -911,11 +939,11 @@ def generate_deterministic_fallback(
         }
         return "\n\n".join(
             [
-                f"**Plain-Language Farm Summary** *(Offline mode — {origin_en})*",
+                f"**Practical Irrigation Guidance** *(Offline mode — {origin_en})*",
                 f"- **Estimated daily palm water need**: About **{gross_l:,.0f} litres/day** for the farm{palm_en}, compared with current watering of **{b_liters:,.0f} litres/day**.",
                 f"- **Salt status**: Modeled salt risk for your current watering is **{salt_map_en.get(b_lvl, b_lvl)}**. Water salt readings cannot replace laboratory soil salt checks.",
                 f"- {guide_en}",
-                "> **Important note**: These numbers are modeled advisory estimates, not confirmed field safety or verified water savings.",
+                "> **Note**: These figures are modeled advisory estimates, not confirmed field safety or verified water savings.",
             ]
         )
 
@@ -923,11 +951,12 @@ def generate_deterministic_fallback(
     is_salinity = any(w in q for w in ("salin", "salt", "ec", "ece", "ecw", "bulk", "leach", "ملوح", "ملح", "غسل"))
     is_water = any(w in q for w in ("demand", "et0", "etc", "water", "kc", "palm", "rain", "احتياج", "مياه", "بخر", "نخل", "مطر"))
     is_conserve = any(w in q for w in ("sav", "conserv", "optim", "frontier", "reduc", "s0", "s1", "s2", "توفير", "ترشيد", "حفظ", "منحنى", "مقايض"))
-    is_science = any(w in q for w in ("assum", "limit", "ref", "fao", "model", "valid", "افتراض", "حدود", "مرجع", "نموذج", "معادل"))
+    is_science = any(w in q for w in ("assum", "limit", "ref", "fao", "model", "valid", "uncert", "monte", "افتراض", "حدود", "مرجع", "نموذج", "معادل", "عدم اليقين", "مونت"))
+    mc = context.get("monte_carlo_uncertainty") or {}
 
     if lang == "ar":
         sections: list[str] = [
-            f"**الوضع غير المتصل (تفسير حتمي مؤسس على المحرك العلمي)** — مصدر الملف: `{origin_label}`، مصدر البخر المرجعي `ET₀`: `{et0_orig}`."
+            f"**تحليل علمي (الوضع الحتمي غير المتصل)** — مصدر الملف: `{origin_label}`، مصدر البخر المرجعي `ET₀`: `{et0_orig}`."
         ]
         if is_water or not (is_salinity or is_conserve or is_science):
             palm_str = f" ({per_palm_demand:,.1f} لتر/نخلة/يوم لعدد {trees} نخلة)" if per_palm_demand is not None else ""
@@ -970,6 +999,16 @@ def generate_deterministic_fallback(
                 gate_txt = "التوصية التنفيذية **محجوبة**: لا يوجد بديل منخفض المخاطر يحقق قيود الملوحة والاحتياج والأدلة."
             sections.append(f"- **فرص الترشيد والمقايضة (مقارنات نمذجة وليست وفورات مثبتة)**: " + " | ".join(comp_bits) + f". {gate_txt}")
         if is_science or not (is_water or is_salinity or is_conserve):
+            if mc.get("available"):
+                rob = mc.get("min_water_robust_alternative") or {}
+                rob_txt = (
+                    f"البديل القوي الأقل مائياً: {rob['daily_liters']:,.0f} لتر/يوم عند هدف استيفاء {mc.get('min_satisfaction_target', 0.85):.0%}"
+                    if rob.get("daily_liters") is not None
+                    else "لا يوجد بديل قوي مستوفٍ للقيود المفترضة"
+                )
+                sections.append(
+                    f"- **تحليل عدم اليقين (مونت كارلو)**: {mc.get('n_samples')} عينة متجهة (seed = {mc.get('seed')})؛ {rob_txt}. نسب الاستيفاء ناتجة عن توزيعات فحص مفترضة غير معايرة ميدانياً وليست احتمالات حقلية موثقة."
+                )
             sections.append(
                 f"- **الافتراضات والحدود والمراجع المعتمدة**: يعتمد النموذج على حالة التوازن المستقر (`40-30-20-10` من FAO-29 الجدول 3) ومعامل `Kc` أحادي (FAO-56)، مع بقاء الصرف الفعلي غير مقاس. الثوابت المحلية غير المعايرة: `{', '.join(unverified_keys)}`. المراجع: FAO-56، FAO-29 Rev. 1 (الجدولان 3 و4)، Maas & Hoffman (1977)، Rhoades (1974)، Hargreaves & Samani (1985)."
             )
@@ -980,7 +1019,7 @@ def generate_deterministic_fallback(
 
     # English deterministic response
     sections_en: list[str] = [
-        f"**Offline Deterministic Summary (Grounded Engine Output)** — Profile origin: `{origin_label}`; ET₀ source: `{et0_orig}`."
+        f"**Scientific Analysis (Grounded Offline Engine Output)** — Profile origin: `{origin_label}`; ET₀ source: `{et0_orig}`."
     ]
     if is_water or not (is_salinity or is_conserve or is_science):
         palm_str = f" ({per_palm_demand:,.1f} L/palm/day across {trees} palms)" if per_palm_demand is not None else ""
@@ -1027,6 +1066,16 @@ def generate_deterministic_fallback(
             + f". {gate_txt_en}"
         )
     if is_science or not (is_water or is_salinity or is_conserve):
+        if mc.get("available"):
+            rob = mc.get("min_water_robust_alternative") or {}
+            rob_txt_en = (
+                f"min-water robust alternative = {rob['daily_liters']:,.0f} L/day at {mc.get('min_satisfaction_target', 0.85):.0%} modeled target"
+                if rob.get("daily_liters") is not None
+                else "no candidate meets assumed robust constraints"
+            )
+            sections_en.append(
+                f"- **Uncertainty Analysis (Monte Carlo)**: {mc.get('n_samples')} vectorized draws (seed = {mc.get('seed')}); {rob_txt_en}. Satisfaction fractions reflect assumed uncalibrated screening distributions, not field-calibrated probabilities."
+            )
         sections_en.append(
             f"- **Scientific Assumptions, Limitations & References**: Steady-state root-zone salinity uses the FAO-29 Table 3 `40-30-20-10` extraction profile; actual subsurface drainage and transient salt storage are unmeasured. Unverified local defaults: `{', '.join(unverified_keys)}`. Approved references: FAO-56, FAO-29 Rev. 1 (Tables 3 & 4), Maas & Hoffman (1977), Rhoades (1974), Hargreaves & Samani (1985), Al-Muaini et al. (2019)."
         )

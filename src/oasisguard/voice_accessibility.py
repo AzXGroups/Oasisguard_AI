@@ -39,7 +39,12 @@ def normalize_latex_and_markdown_text(text: str) -> str:
         if updated == s:
             break
         s = updated
-    # Replace common LaTeX operators and spacing commands
+    # Replace common LaTeX operators, Greek symbols, roots, and spacing commands
+    for _ in range(2):
+        updated = re.sub(r"\\sqrt\{([^{}]+)\}", r"√(\1)", s)
+        if updated == s:
+            break
+        s = updated
     latex_ops = (
         (r"\\left|\\right|\\big|\\Big|\\bigg|\\Bigg", ""),
         (r"\\times", "×"),
@@ -52,7 +57,12 @@ def normalize_latex_and_markdown_text(text: str) -> str:
         (r"\\neq|\\ne\b", "≠"),
         (r"\\rightarrow|\\to\b", "→"),
         (r"\\infty", "∞"),
+        (r"\\Delta\b", "Δ"),
+        (r"\\alpha\b", "α"),
+        (r"\\beta\b", "β"),
+        (r"\\theta\b", "θ"),
         (r"\\%", "%"),
+        (r"\\\\", "; "),
         (r"\\quad|\\qquad|\\,|\\;|\\:|\\!", " "),
         (r"\\ ", " "),
     )

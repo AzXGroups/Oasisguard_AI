@@ -195,8 +195,10 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         page.click("[data-stop-speech]")
         assert page.evaluate("() => window.__cancelCount") > c_before
 
-        # --- 1B. TECHNICAL SCIENTIFIC DETAIL MODE: LaTeX/Markdown elimination + separate spoken_summary ---
+        # --- 1B. SCIENTIFIC ANALYSIS MODE: renamed mode labels, LaTeX/Markdown elimination, RTL-safe math & separate spoken_summary ---
         page.unroute("**/api/v1/copilot/chat")
+        en_opts = page.locator("#ai-audience-sel option").all_inner_texts()
+        assert en_opts == ["Practical Guidance", "Scientific Analysis"], f"Unexpected EN mode labels: {en_opts}"
         page.select_option("#ai-audience-sel", "expert")
         latex_reply = (
             "### Technical Summary\n"
@@ -233,6 +235,7 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         assert "ETc = Kc × ET₀" in rendered_text
         assert "≤ 4.0 dS/m" in rendered_text
         assert "<strong>6,353 L/day</strong>" in rendered_html
+        assert 'class="math-inline" dir="ltr"' in rendered_html
         assert "<hr" in rendered_html
 
         page.click("[data-speak-msg='3']")
@@ -243,10 +246,12 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         assert "specialist" in ai_spoken_sep["text"].lower()
         assert "ECe" not in ai_spoken_sep["text"] and "dS/m" not in ai_spoken_sep["text"]
 
-        # Live real-backend Arabic Farmer & Expert round-trip (no route mock; language switch clears stale history -> idx 1 & 3)
+        # Live real-backend Arabic Practical Guidance & Scientific Analysis round-trip (language switch clears history -> idx 1 & 3)
         page.unroute("**/api/v1/copilot/chat")
         page.locator(".topbar-controls button[data-lang-btn='ar']").click()
         page.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=8000)
+        ar_opts = page.locator("#ai-audience-sel option").all_inner_texts()
+        assert ar_opts == ["إرشادات عملية", "تحليل علمي"], f"Unexpected AR mode labels: {ar_opts}"
         page.select_option("#ai-audience-sel", "farmer")
         page.fill("#chat-input", "هل مستوى الملوحة آمن للنخيل اليوم؟")
         page.click("#chat-form button[type='submit']")
@@ -261,14 +266,17 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         assert "ليس سلامة ميدانية مؤكدة" in ar_spoken["text"]
         assert "ECe" not in ar_spoken["text"] and "dS/m" not in ar_spoken["text"]
 
-        # Switch to Technical Scientific Detail in Arabic -> verify equations, units, refs, zero LaTeX
+        # Switch to Scientific Analysis in Arabic -> verify RTL-safe math isolation, equations, uncertainty, refs, zero LaTeX
         page.select_option("#ai-audience-sel", "expert")
-        page.fill("#chat-input", "اشرح معادلات احتياج المياه والملوحة والمراجع العلمية")
+        page.fill("#chat-input", "اشرح معادلات احتياج المياه والملوحة وتحليل عدم اليقين والمراجع العلمية")
         page.click("#chat-form button[type='submit']")
         page.wait_for_selector("[data-speak-msg='3']", timeout=12000)
         ar_expert_text = page.locator(".chat-bubble.assistant .chat-md").last.inner_text()
+        ar_expert_html = page.locator(".chat-bubble.assistant .chat-md").last.inner_html()
         assert "ETc = Kc × ET₀" in ar_expert_text
         assert "Ig = In / (Ea × (1 − LR))" in ar_expert_text
+        assert "تحليل عدم اليقين (مونت كارلو)" in ar_expert_text
+        assert 'class="math-inline" dir="ltr"' in ar_expert_html
         assert "FAO-56" in ar_expert_text and "FAO-29" in ar_expert_text
         assert "$$" not in ar_expert_text and "\\times" not in ar_expert_text and "\\frac" not in ar_expert_text
         d_ctx.close()
@@ -297,6 +305,16 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         assert "6,353" in home_ar["text"] and "لتر يومياً" in home_ar["text"]
         assert "مختص" in home_ar["text"] and "تقديرات نموذجية إرشادية" in home_ar["text"]
         assert "ECe" not in home_ar["text"] and "dS/m" not in home_ar["text"]
+
+        # Verify mobile Arabic RTL Scientific Analysis has 0px horizontal overflow with isolated LTR equations
+        mpage.locator(".bottom-nav button[data-page='assistant']").tap()
+        mpage.wait_for_selector("#ai-audience-sel", timeout=8000)
+        mpage.select_option("#ai-audience-sel", "expert")
+        mpage.fill("#chat-input", "اشرح معادلات احتياج المياه والملوحة وتحليل عدم اليقين")
+        mpage.locator("#chat-form button[type='submit']").tap()
+        mpage.wait_for_selector("[data-speak-msg='1']", timeout=12000)
+        overflow_px = mpage.evaluate("() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)")
+        assert overflow_px <= 1, f"Mobile AR RTL Scientific Analysis overflow: {overflow_px}px"
         m_ctx.close()
 
         # --- 3. GRACEFUL FALLBACK WHEN speechSynthesis IS UNSUPPORTED ---

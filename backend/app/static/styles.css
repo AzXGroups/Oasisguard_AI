@@ -1128,6 +1128,20 @@ table.og-table th {
   border-radius: 5px;
   font-size: 0.85em;
 }
+.chat-md .math-inline {
+  display: inline-block;
+  direction: ltr;
+  unicode-bidi: isolate;
+  background: #eef4ec;
+  border: 1px solid #d5e4d2;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  vertical-align: baseline;
+}
 .chat-hr {
   border: 0;
   border-top: 1px solid var(--line);

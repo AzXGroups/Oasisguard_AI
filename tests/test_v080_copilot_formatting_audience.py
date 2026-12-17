@@ -257,3 +257,76 @@ def test_speech_expansion_handles_latex_equations_and_extra_units() -> None:
     assert "ديسي سيمنز لكل متر" in spoken_ar
     assert "متر مربع" in spoken_ar
     assert "\\" not in spoken_ar and "$" not in spoken_ar
+
+
+def test_practical_guidance_and_scientific_analysis_modes_and_uncertainty() -> None:
+    inputs = _demo_inputs()
+    analysis = run_analysis(AnalysisRequest(**inputs))
+    ctx = build_grounded_context(inputs, analysis)
+    get_rate_limiter(100).reset()
+    settings = get_settings()
+
+    # Prompt adaptation uses renamed Practical Guidance & Scientific Analysis labels while preserving internal IDs
+    p_prac = build_system_prompt("en", ctx, audience="farmer")
+    p_sci = build_system_prompt("en", ctx, audience="expert")
+    assert "Practical Guidance" in p_prac and "never patronizing" in p_prac.lower()
+    assert "Scientific Analysis" in p_sci and "Monte Carlo uncertainty analysis" in p_sci
+
+    # Practical Guidance: pure daily water-need question is direct, concise, and avoids repetitive warnings
+    water_en = run_copilot_chat(
+        question="How much water do my date palms need today?",
+        lang="en",
+        analysis_inputs=inputs,
+        analysis_result=analysis,
+        settings=settings,
+        offline_only=True,
+        audience="farmer",
+    )
+    assert "6,353" in water_en["reply"] and "127" in water_en["reply"]
+    assert "specialist" not in water_en["reply"].lower()
+    assert "ECe_ss" not in water_en["reply"]
+
+    water_ar = run_copilot_chat(
+        question="كم يحتاج النخيل من المياه اليوم؟",
+        lang="ar",
+        analysis_inputs=inputs,
+        analysis_result=analysis,
+        settings=settings,
+        offline_only=True,
+        audience="farmer",
+    )
+    assert "6,353" in water_ar["reply"] and "127" in water_ar["reply"]
+    assert "مهندس زراعي" not in water_ar["reply"]
+
+    # Scientific Analysis: includes equations, units, references, AND Monte Carlo uncertainty analysis in EN & AR
+    sci_en = run_copilot_chat(
+        question="Explain the assumptions, equations, and Monte Carlo uncertainty analysis.",
+        lang="en",
+        analysis_inputs=inputs,
+        analysis_result=analysis,
+        settings=settings,
+        offline_only=True,
+        audience="expert",
+    )
+    assert "Scientific Analysis" in sci_en["reply"]
+    assert "Uncertainty Analysis (Monte Carlo)" in sci_en["reply"]
+    assert "not field-calibrated probabilities" in sci_en["reply"]
+    assert "FAO-56" in sci_en["reply"] and "FAO-29" in sci_en["reply"]
+
+    sci_ar = run_copilot_chat(
+        question="اشرح الافتراضات والمراجع وتحليل عدم اليقين بمونت كارلو.",
+        lang="ar",
+        analysis_inputs=inputs,
+        analysis_result=analysis,
+        settings=settings,
+        offline_only=True,
+        audience="expert",
+    )
+    assert "تحليل علمي" in sci_ar["reply"]
+    assert "تحليل عدم اليقين (مونت كارلو)" in sci_ar["reply"]
+    assert "غير معايرة ميدانياً" in sci_ar["reply"]
+
+    # Extended LaTeX cleanup: sqrt, Greek symbols, line breaks
+    ext_clean = normalize_latex_and_markdown_text(r"$$\Delta EC_e = \sqrt{4.0} \\ \alpha \le 0.5$$")
+    assert "Δ" in ext_clean and "√(4.0)" in ext_clean and "α ≤ 0.5" in ext_clean
+    assert "\\" not in ext_clean and "$$" not in ext_clean
