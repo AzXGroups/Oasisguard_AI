@@ -30,9 +30,11 @@ MOCK_VOICES_SCRIPT = """(() => {
   window.__cancelCount = 0;
   const mockVoices = [
     { name: 'eSpeak English', lang: 'en-US', localService: true, default: true },
+    { name: 'Microsoft Guy Online (Natural) - English (United States)', lang: 'en-US', localService: false, default: false },
     { name: 'Microsoft Aria Online (Natural) - English (United States)', lang: 'en-US', localService: false, default: false },
     { name: 'eSpeak Arabic', lang: 'ar', localService: true, default: false },
     { name: 'Majed', lang: 'ar-SA', localService: true, default: false },
+    { name: 'Microsoft Hamdan Online (Natural) - Arabic (United Arab Emirates)', lang: 'ar-AE', localService: false, default: false },
     { name: 'Microsoft Fatima Online (Natural) - Arabic (United Arab Emirates)', lang: 'ar-AE', localService: false, default: false },
   ];
   const synthMock = {
@@ -80,6 +82,8 @@ def voice_server(tmp_path_factory):
     env["OASISGUARD_PUBLIC_DEMO_MODE"] = "true"
     env["OASISGUARD_INTERNAL_API_TOKEN"] = "voice-s2s-secret"
     env["OASISGUARD_SESSION_SECRET"] = "voice-hmac-secret"
+    env["OASISGUARD_GEMINI_API_KEY"] = ""
+    env["GEMINI_API_KEY"] = ""
     env["OASISGUARD_DATABASE_PATH"] = str(tmp_path_factory.mktemp("voice_db") / "voice.db")
 
     proc = subprocess.Popen(
@@ -190,6 +194,83 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         c_before = page.evaluate("() => window.__cancelCount")
         page.click("[data-stop-speech]")
         assert page.evaluate("() => window.__cancelCount") > c_before
+
+        # --- 1B. TECHNICAL SCIENTIFIC DETAIL MODE: LaTeX/Markdown elimination + separate spoken_summary ---
+        page.unroute("**/api/v1/copilot/chat")
+        page.select_option("#ai-audience-sel", "expert")
+        latex_reply = (
+            "### Technical Summary\n"
+            "Using $$ET_c = K_c \\times ET_0 = 5.40\\ \\text{mm/day}$$ and \\(I_g = \\frac{I_n}{E_a}\\), "
+            "crop demand is **6,353 L/day** (`127 L/palm/day`). Modeled \\(\\text{EC}_e \\le 4.0\\ \\text{dS/m}\\) "
+            "(3.27 dS/m) indicates low modeled risk, not confirmed field safety.\n---\n"
+            "Reference: [FAO-56](https://www.fao.org)."
+        )
+        separate_spoken = (
+            "Estimated daily palm water need is 6,353 litres per day, about 127 litres per palm. "
+            "Modeled soil salinity is 3.27 deci-siemens per meter, which is low modeled risk and not confirmed field safety. "
+            "Specialist review is required before reducing irrigation."
+        )
+        page.route(
+            "**/api/v1/copilot/chat",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "reply": latex_reply,
+                    "spoken_summary": separate_spoken,
+                    "mode_used": "llm",
+                }),
+            ),
+        )
+        page.fill("#chat-input", "Show me the equations and references")
+        page.click("#chat-form button[type='submit']")
+        page.wait_for_selector("[data-speak-msg='3']", timeout=10000)
+
+        rendered_text = page.locator(".chat-bubble.assistant .chat-md").last.inner_text()
+        rendered_html = page.locator(".chat-bubble.assistant .chat-md").last.inner_html()
+        assert "$$" not in rendered_text and "\\times" not in rendered_text and "\\frac" not in rendered_text
+        assert "###" not in rendered_text and "**" not in rendered_text
+        assert "ETc = Kc × ET₀" in rendered_text
+        assert "≤ 4.0 dS/m" in rendered_text
+        assert "<strong>6,353 L/day</strong>" in rendered_html
+        assert "<hr" in rendered_html
+
+        page.click("[data-speak-msg='3']")
+        ai_spoken_sep = page.evaluate("() => window.__spoken[window.__spoken.length - 1]")
+        assert "Aria" in (ai_spoken_sep["voiceName"] or ""), f"Expected female voice Aria over Guy, got {ai_spoken_sep['voiceName']}"
+        assert "6,353 litres per day" in ai_spoken_sep["text"]
+        assert "not confirmed field safety" in ai_spoken_sep["text"].lower()
+        assert "specialist" in ai_spoken_sep["text"].lower()
+        assert "ECe" not in ai_spoken_sep["text"] and "dS/m" not in ai_spoken_sep["text"]
+
+        # Live real-backend Arabic Farmer & Expert round-trip (no route mock; language switch clears stale history -> idx 1 & 3)
+        page.unroute("**/api/v1/copilot/chat")
+        page.locator(".topbar-controls button[data-lang-btn='ar']").click()
+        page.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=8000)
+        page.select_option("#ai-audience-sel", "farmer")
+        page.fill("#chat-input", "هل مستوى الملوحة آمن للنخيل اليوم؟")
+        page.click("#chat-form button[type='submit']")
+        page.wait_for_selector("[data-speak-msg='1']", timeout=12000)
+        ar_farmer_text = page.locator(".chat-bubble.assistant .chat-md").last.inner_text()
+        assert "ECe_ss" not in ar_farmer_text and "FAO-56" not in ar_farmer_text
+        assert "سلامة ميدانية مؤكدة" in ar_farmer_text
+        page.click("[data-speak-msg='1']")
+        ar_spoken = page.evaluate("() => window.__spoken[window.__spoken.length - 1]")
+        assert "Fatima" in (ar_spoken["voiceName"] or ""), f"Expected female voice Fatima over Hamdan, got {ar_spoken['voiceName']}"
+        assert "6,353" in ar_spoken["text"]
+        assert "ليس سلامة ميدانية مؤكدة" in ar_spoken["text"]
+        assert "ECe" not in ar_spoken["text"] and "dS/m" not in ar_spoken["text"]
+
+        # Switch to Technical Scientific Detail in Arabic -> verify equations, units, refs, zero LaTeX
+        page.select_option("#ai-audience-sel", "expert")
+        page.fill("#chat-input", "اشرح معادلات احتياج المياه والملوحة والمراجع العلمية")
+        page.click("#chat-form button[type='submit']")
+        page.wait_for_selector("[data-speak-msg='3']", timeout=12000)
+        ar_expert_text = page.locator(".chat-bubble.assistant .chat-md").last.inner_text()
+        assert "ETc = Kc × ET₀" in ar_expert_text
+        assert "Ig = In / (Ea × (1 − LR))" in ar_expert_text
+        assert "FAO-56" in ar_expert_text and "FAO-29" in ar_expert_text
+        assert "$$" not in ar_expert_text and "\\times" not in ar_expert_text and "\\frac" not in ar_expert_text
         d_ctx.close()
 
         # --- 2. MOBILE ARABIC RTL (390x844 touch emulation) ---

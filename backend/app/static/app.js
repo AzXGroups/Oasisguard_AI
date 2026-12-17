@@ -391,14 +391,74 @@
       .replaceAll("'", "&#39;");
   }
 
+  function cleanDisplayMath(raw) {
+    let s = String(raw ?? "").replace(/\r\n?/g, "\n");
+    s = s.replace(/```[a-zA-Z0-9_-]*\n([\s\S]*?)```/g, (_, inner) => inner.trim());
+    s = s.replace(/\$\$([\s\S]*?)\$\$/g, (_, inner) => inner.trim());
+    s = s.replace(/\\\[([\s\S]*?)\\\]/g, (_, inner) => inner.trim());
+    s = s.replace(/\\\(([\s\S]*?)\\\)/g, (_, inner) => inner.trim());
+    s = s.replace(/\$(?!\s*\d+(?:[.,]\d+)?\s*(?:$|[\s.,;:!?)]))(?!\s)([^$\n]+?)(?<!\s)\$/g, "$1");
+    for (let i = 0; i < 3; i += 1) {
+      const next = s.replace(/\\(?:d?frac)\{([^{}]+)\}\{([^{}]+)\}/g, (_, a, b) => `(${a.trim()}) / (${b.trim()})`);
+      if (next === s) break;
+      s = next;
+    }
+    for (let i = 0; i < 3; i += 1) {
+      const next = s.replace(/\\(?:text|mathrm|mathbf|mathit|textit|textbf|operatorname|mathsf)\{([^{}]*)\}/g, "$1");
+      if (next === s) break;
+      s = next;
+    }
+    const opRules = [
+      [/\\left|\\right|\\big|\\Big|\\bigg|\\Bigg/g, ""],
+      [/\\times/g, "×"],
+      [/\\cdot/g, "·"],
+      [/\\div/g, "÷"],
+      [/\\pm/g, "±"],
+      [/\\approx/g, "≈"],
+      [/\\leq|\\le\b/g, "≤"],
+      [/\\geq|\\ge\b/g, "≥"],
+      [/\\neq|\\ne\b/g, "≠"],
+      [/\\rightarrow|\\to\b/g, "→"],
+      [/\\infty/g, "∞"],
+      [/\\%/g, "%"],
+      [/\\quad|\\qquad|\\,|\\;|\\:|\\!/g, " "],
+      [/\\ /g, " "],
+      [/\bET_\{?0\}?\b/g, "ET₀"],
+      [/\bET_\{?c\}?\b/g, "ETc"],
+      [/\bK_\{?c\}?\b/g, "Kc"],
+      [/\bEC_\{?e,ss\}?\b|\bEC_\{?e_ss\}?\b/g, "ECe_ss"],
+      [/\bEC_\{?e\}?\b/g, "ECe"],
+      [/\bEC_\{?w\}?\b/g, "ECw"],
+      [/\bEC_\{?bulk\}?\b/g, "EC_bulk"],
+      [/\bE_\{?a\}?\b/g, "Ea"],
+      [/\bI_\{?g\}?\b/g, "Ig"],
+      [/\bI_\{?n\}?\b/g, "In"],
+      [/\bm\^\{?3\}?\b/g, "m³"],
+      [/\bm\^\{?2\}?\b/g, "m²"],
+      [/_\{([^{}]+)\}/g, "_$1"],
+      [/\^\{2\}/g, "²"],
+      [/\^\{3\}/g, "³"],
+      [/\^\{([^{}]+)\}/g, "^$1"],
+      [/\*{3}([^*\n]+?)\*{3}/g, "**$1**"],
+    ];
+    for (const [pat, rep] of opRules) s = s.replace(pat, rep);
+    return s;
+  }
+
   function renderSafeMarkdown(raw) {
-    // Strictly escape ALL HTML entities first so untrusted tags/scripts/handlers can never execute.
-    const safe = esc(String(raw ?? "").replace(/\r\n?/g, "\n"));
+    // Convert any raw LaTeX first, then strictly escape ALL HTML entities so untrusted tags/scripts can never execute.
+    const safe = esc(cleanDisplayMath(raw));
     const applyInline = (line) =>
       line
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
         .replace(/`([^`\n]+)`/g, "<code>$1</code>")
         .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>")
-        .replace(/(^|[\s(])\*([^*\n]+?)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
+        .replace(/__([^_\n]+?)__/g, "<strong>$1</strong>")
+        .replace(/~~([^~\n]+?)~~/g, "<del>$1</del>")
+        .replace(/(^|[\s(])\*([^*\n]+?)\*(?=[\s).,;:!?،؛]|$)/g, "$1<em>$2</em>")
+        .replace(/(^|[\s(])_([^_\n]+?)_(?=[\s).,;:!?،؛]|$)/g, "$1<em>$2</em>")
+        .replace(/\*\*/g, "");
 
     const lines = safe.split("\n");
     const out = [];
@@ -430,7 +490,14 @@
         closeList();
         continue;
       }
-      const hMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+      if (/^([-*_])\1{2,}$/.test(trimmed)) {
+        flushPara();
+        flushQuote();
+        closeList();
+        out.push('<hr class="chat-hr" />');
+        continue;
+      }
+      const hMatch = trimmed.match(/^#{1,6}\s+(.+)$/);
       if (hMatch) {
         flushPara();
         flushQuote();
@@ -512,17 +579,24 @@
         if (vLang === "ar-ae") s += 55;
         else if (/^ar-(sa|qa|kw|bh|om)/.test(vLang)) s += 42;
         else if (vLang === "ar-eg" || vLang === "ar-001" || vLang === "ar") s += 25;
-        if (/(fatima|hamdan|zariyah|hamed|salma|shakir|majed|maged|laila|tarik|mariam)/.test(name)) s += 45;
+        // Prioritize natural female Arabic voices first, falling back to natural male voices only if none available
+        if (/(fatima|zariyah|salma|amal|noura|laila|layla|mariam|hoda|amina|rana|lana|samira|female)/.test(name)) s += 75;
+        else if (/(hamdan|hamed|shakir|majed|maged|tarik)/.test(name)) s += 20;
       } else {
         if (vLang === "en-us" || vLang === "en-gb") s += 35;
         else if (vLang === "en-au" || vLang === "en-ca") s += 25;
-        if (/(aria|jenny|guy|sonia|libby|samantha|ava|allison|daniel|karen|moira|tessa|serena)/.test(name)) s += 45;
+        // Prioritize natural female English voices first, falling back to natural male voices only if none available
+        if (/(aria|jenny|sonia|samantha|ava|emma|libby|allison|michelle|clara|natasha|serena|karen|moira|tessa|victoria|zira|susan|hazel|google uk english female|google us english|female)/.test(name)) {
+          s += 70;
+        } else if (/(guy|daniel|ryan|brian|andrew)/.test(name)) {
+          s += 20;
+        }
       }
-      if (/(natural|neural|online|enhanced|premium|wavenet|studio)/.test(name)) s += 60;
-      if (/google/.test(name)) s += 30;
-      if (/(espeak|festival|compact|fred|albert|zarvox)/.test(name)) s -= 50;
-      if (v.default) s += 6;
-      if (v.localService) s += 4;
+      if (/(natural|neural|online|enhanced|premium|wavenet|studio)/.test(name)) s += 55;
+      if (/google/.test(name)) s += 25;
+      if (/(espeak|festival|compact|fred|albert|zarvox)/.test(name)) s -= 60;
+      if (v.default) s += 5;
+      if (v.localService) s += 3;
       return s;
     };
 
@@ -532,10 +606,10 @@
 
   function expandScientificTextForSpeech(raw, lang) {
     const isAr = lang === "ar";
-    let s = String(raw ?? "").replace(/\r\n?/g, "\n");
-    // Strip Markdown, bullets, code ticks, emojis, and UI symbols while preserving natural pauses
+    let s = cleanDisplayMath(raw);
+    // Strip Markdown, links, bullets, code ticks, emojis, and UI symbols while preserving natural pauses
     s = s
-      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
       .replace(/[`*#]+/g, "")
       .replace(/(?:^|\s)>\s*/gm, " ")
       .replace(/^\s*[-•]\s+/gm, "")
@@ -549,6 +623,7 @@
           [/\bECe_ss\b/g, "ملوحة التربة النموذجية"],
           [/\bECe\b/g, "ملوحة التربة"],
           [/\bECw\b/g, "ملوحة مياه الري"],
+          [/\bEC_bulk\b/g, "القراءة الخام لمستشعر ملوحة التربة"],
           [/\bET(?:₀|0\b)/g, "التبخر والنتح المرجعي"],
           [/\bETc\b/g, "الاحتياج المائي للمحصول"],
           [/\bdS\/m\b/g, "ديسي سيمنز لكل متر"],
@@ -558,9 +633,13 @@
           [/\bmm\/day\b|\bmm\/d\b|مم\/يوم/g, "مليمتر يومياً"],
           [/m³\/year|m³\/yr|م³\/سنة/g, "متر مكعب سنوياً"],
           [/m³|م³/g, "متر مكعب"],
+          [/m²|م²/g, "متر مربع"],
           [/\bLF\b/g, "نسبة الغسيل"],
           [/\bLR\b/g, "متطلب الغسيل"],
           [/\bKc\b/g, "معامل المحصول"],
+          [/\bEa\b/g, "كفاءة تطبيق الري"],
+          [/\bIg\b/g, "إجمالي عمق الري"],
+          [/\bIn\b/g, "صافي احتياج الري"],
           [/\bFAO-56\b/g, "منظمة الأغذية والزراعة ستة وخمسون"],
           [/\bFAO-29\b/g, "منظمة الأغذية والزراعة تسعة وعشرون"],
           [/\bS2_target\b/g, "بديل الغسيل المستهدف"],
@@ -573,6 +652,7 @@
           [/\bECe_ss\b/g, "modeled soil salinity"],
           [/\bECe\b/g, "soil salinity"],
           [/\bECw\b/g, "irrigation water salinity"],
+          [/\bEC_bulk\b/g, "raw bulk soil sensor conductivity"],
           [/\bET(?:₀|0\b)/g, "reference evapotranspiration"],
           [/\bETc\b/g, "crop water demand"],
           [/\bdS\/m\b/g, "deci-siemens per meter"],
@@ -582,9 +662,13 @@
           [/\bmm\/day\b|\bmm\/d\b/g, "millimeters per day"],
           [/m³\/year|m³\/yr/g, "cubic meters per year"],
           [/m³/g, "cubic meters"],
+          [/m²/g, "square meters"],
           [/\bLF\b/g, "leaching fraction"],
           [/\bLR\b/g, "leaching requirement"],
           [/\bKc\b/g, "crop coefficient"],
+          [/\bEa\b/g, "application efficiency"],
+          [/\bIg\b/g, "gross irrigation depth"],
+          [/\bIn\b/g, "net irrigation requirement"],
           [/\bFAO-56\b/g, "F A O 56"],
           [/\bFAO-29\b/g, "F A O 29"],
           [/\bp05[–-]p95\b/gi, "5th to 95th percentile range"],
@@ -2360,7 +2444,9 @@
       btn.onclick = () => {
         const msg = state.chatMessages[Number(btn.getAttribute("data-speak-msg"))];
         if (!msg) return;
-        const summary = buildAssistantSpeechSummary(msg.content, state.lang);
+        const summary = msg.spoken_summary
+          ? expandScientificTextForSpeech(msg.spoken_summary, state.lang)
+          : buildAssistantSpeechSummary(msg.content, state.lang);
         speakNaturally(summary, state.lang, voiceStatusEl);
       };
     });
@@ -2408,7 +2494,11 @@
           history,
         }),
       });
-      state.chatMessages.push({ role: "assistant", content: resp.reply });
+      state.chatMessages.push({
+        role: "assistant",
+        content: resp.reply,
+        spoken_summary: resp.spoken_summary || null,
+      });
     } catch (err) {
       state.chatMessages.push({
         role: "assistant",

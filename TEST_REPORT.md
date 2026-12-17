@@ -1,6 +1,6 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.0` (Natural EN/AR Device Voice Upgrade + 181-Test QA Gate & Live Staging 19/19)
+## Release Record: `v0.8.0` (Assistant Formatting, Audience Adaptation & Female TTS Voice Upgrade — 185-Test QA Gate & Live Staging 19/19)
 
 - **Date**: 2026-12-17
 - **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`)
@@ -23,10 +23,10 @@
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
 | **Live HTTPS Staging Smoke (`https://oasisguard-ai-staging.onrender.com` @ `86d5895`)** | **PASSED** | **19 / 19** (`35s`) | All 12 HTTPS API checks + 7 live Playwright browser checks passed: cold 365-day historical sim `1.42s`, warm `0.30s–0.31s`, full daily timeline `2.32s`, live 365d tables rendered in `0.40s`, `HttpOnly; Secure` cookie + CSRF, cross-session isolation (`201`/`403`/`200`), offline Copilot, SHA-256 report download (`oasisguard_farmer_en.html`), Arabic RTL, offline banner, SW `0` API cache, `0` browser errors |
-| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **150 / 150** | `0` failed, `0` skipped guardrails (all scientific, Monte Carlo, historical, security, Copilot, `git_commit` visibility, Phase 7/8, and natural EN/AR voice expansion/guardrail tests preserved) |
-| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice Suite** | **PASSED** | **31 / 31** (`323.37s`) | 18 WCAG 2.1 AA / performance cells (`KPI = 1064.5ms–1852.4ms`, `Assets <= 1066.8 KB`, `0px` overflow across all 3 engines) + 3 interactive/503 recovery + 2 Mobile PWA + 2 Phase 8 resilience/XSS/parallel-startup session single-flight tests + 4 Phase 8.1 8-resolution/zoom/5K tests + 1 Phase 8.1 17-cell high-res tablet matrix + 1 Phase 8 natural EN/AR desktop & mobile voice test |
-| **Total Automated Release Gate** | **PASSED** | **181 / 181** | Executed via `python scripts/run_qa_audit.py` (`6m23s`, exit code `0`); all 178 prior tests preserved + 3 new voice regression tests |
-| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 181 automated tests and all 19 live HTTPS staging checks |
+| **Pytest Unit, Scientific & API Regression Suite** | **PASSED** | **154 / 154** | `0` failed, `0` skipped guardrails (all scientific, Monte Carlo, historical, security, Copilot, `git_commit` visibility, Phase 7/8, natural EN/AR voice, LaTeX/Markdown sanitization, modeled-safety honesty, and separate `spoken_summary` tests preserved) |
+| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice Suite** | **PASSED** | **31 / 31** (`297.47s`) | 18 WCAG 2.1 AA / performance cells (`KPI = 996.0ms–1627.3ms`, `Assets <= 1070.6 KB`, `0px` overflow across all 3 engines) + 3 interactive/503 recovery + 2 Mobile PWA + 2 Phase 8 resilience/XSS/parallel-startup session single-flight tests + 4 Phase 8.1 8-resolution/zoom/5K tests + 1 Phase 8.1 17-cell high-res tablet matrix + 1 Phase 8 bilingual audience formatting, LaTeX-free rendering & female-priority TTS test |
+| **Total Automated Release Gate** | **PASSED** | **185 / 185** | Executed via `python scripts/run_qa_audit.py` (`5m32s`, exit code `0`); all 181 prior tests preserved + 4 new formatting/audience/spoken-summary tests |
+| **Failed Automated Tests** | **NONE** | **0** | Zero regressions across all 185 automated tests and all 19 live HTTPS staging checks |
 | **Pending Verification Items** | **PENDING** | **3** | Optional Render staging manual deploy to pick up the single-flight session lock + natural EN/AR voice upgrade, physical Android/iOS handset & tablet audio/PWA verification (`docs/PHYSICAL_DEVICE_CHECKLIST.md`), and formal approval before merging `dev/v0.8-phase-a` into `main` |
 
 ---
@@ -64,7 +64,7 @@ Tablet screenshots & measured metrics: [`docs/screenshots/v08_hires_scaling/tabl
 
 ---
 
-## 2B. Passed Tests — Pytest Regression Breakdown (`150 passed`, `0 failed`)
+## 2B. Passed Tests — Pytest Regression Breakdown (`154 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -90,7 +90,8 @@ python -m pytest -v tests backend/tests
 | `tests/test_v080_review_corrections.py` | Independent ChatGPT audit fixes: P0 #1 cloud PWA Dockerfile/start_cloud.sh/render.yaml, P0 #2 HttpOnly public-demo session cookie + CSRF + isolation + 429 rate limit, P0 #3 consistent advisory-only historical daily/frame status, P0 #4 zero fabricated `previous_ece_ds_m`, P1 #5 honest unbounded non-finite `ECe` quantiles (strict JSON), P1 #6 incomplete-period vs annual totals, P1 #7 isolated historical playback, P1 #8 identical shared-MC across all 3 policies + 5 benchmarks, P1 #9 UI historical comparison, P2 #10–12 `v0.8.0` sync + `os.pathsep` + mobile order + `"Low modeled risk"` | 8 | 0 |
 | `tests/test_v080_phase7_mobile_pwa.py` | Phase 7 Mobile PWA Readiness: PNG icons (`192`/`512`/`maskable`/`apple-touch-icon-180`) + iOS splash (`1170×2532`) + manifest & iOS meta tags, HTTPS `Secure` cookies + `Cache-Control: no-store` on `/api/*` + session-minting `429` rate limit, consecutive calendar-date full-year historical validation (gap, duplicate, shifted-year rejection + leap-year handling), isolated staging configs (`render.staging.yaml`, `docker-compose.staging.yml`) | 4 | 0 |
 | `tests/test_v080_phase8_staging_hardening.py` | Phase 8 Live Staging Hardening: exact parity between `evaluate_historical_day_mc_fast` and full Phase B `run_monte_carlo_uncertainty`, cold 365-day speed (`< 3s` local, `0.372s` measured) + all 5 independent benchmarks + LRU cache deep-copy isolation (`1.17ms`), async `/api/v1/historical/simulate` endpoint & Render proxy forwarding | 3 | 0 |
-| `tests/test_v080_voice_natural.py` | Natural EN/AR Voice Synthesis Helper: scientific abbreviation expansion (`ECe_ss`, `ECe`, `ECw`, `ET0`/`ET₀`, `dS/m`, `L/palm/day`, `FAO-56`/`FAO-29`, `p05–p95`), duplicate-word cleanup, concise EN/AR spoken farm summaries preserving specialist-review/advisory limitations, ranked voice selector HTML | 2 | 0 |
+| `tests/test_v080_voice_natural.py` | Natural EN/AR Voice Synthesis Helper: scientific abbreviation expansion (`ECe_ss`, `ECe`, `ECw`, `ET0`/`ET₀`, `dS/m`, `L/palm/day`, `FAO-56`/`FAO-29`, `p05–p95`), duplicate-word cleanup, concise EN/AR spoken farm summaries preserving specialist-review/advisory limitations, female-priority voice selector HTML | 2 | 0 |
+| `tests/test_v080_copilot_formatting_audience.py` | Copilot Audience Adaptation, LaTeX-Free Formatting & Separate `spoken_summary`: LaTeX-to-Unicode sanitizer, EN/AR Farmer Plain Language vs. Technical Scientific Detail parity, modeled low salinity risk ≠ confirmed field safety guardrail (mocked Gemini + offline), separate concise `spoken_summary` preserving exact numbers, expanded abbreviations & warnings | 4 | 0 |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | 0 |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | 0 |
 | `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | 0 |
@@ -148,8 +149,8 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
   - Verified poor connection / `AbortController` API timeout (`350ms` simulated stall) → timeout banner → **Retry** recovery.
 - **iOS WebKit Safari Mobile Emulation (`390×844`, `is_mobile=True`, `has_touch=True`, `physical_device_tested=False`)** (`test_mobile_pwa_readiness.py` — PASSED):
   - Verified iOS `apple-touch-icon-180.png`, `apple-touch-startup-image` splash link, `apple-mobile-web-app-capable`, `env(safe-area-inset-*)` styling, Arabic RTL layout mirroring (`dir="rtl"`), Arabic installation guide, and `0px` horizontal overflow.
-- **Natural EN/AR Desktop & Mobile Emulated Voice Suite** (`tests/e2e/test_phase8_voice_natural.py` — PASSED):
-  - Verified ranked natural English (`Aria` over `eSpeak`) and Gulf/UAE Arabic (`Fatima ar-AE`) device voice selection, tuned speaking rates (`0.94` EN / `0.92` AR), scientific abbreviation expansion (`ECe_ss`, `ECw`, `ET₀`, `dS/m`, `L/palm/day`, `FAO-56`/`FAO-29`), concise Assistant condensation preserving specialist-review & advisory limitations, Stop controls, Arabic RTL mobile (`390×844`, `has_touch=True`), and graceful fallback when `window.speechSynthesis` is absent. (*Note: automated Playwright voice mocks verify voice-selection logic, speech text, rate/lang parameters, and fallback behavior; actual acoustic voice timbre depends on voices installed on physical Android/iOS/desktop devices.*)
+- **Natural EN/AR Desktop & Mobile Emulated Voice, Formatting & Audience Suite** (`tests/e2e/test_phase8_voice_natural.py` — PASSED):
+  - Verified natural **female** English (`Aria` over male `Guy` and `eSpeak`) and Gulf/UAE Arabic (`Fatima ar-AE` over male `Hamdan`, `Majed`, and `eSpeak`) device voice prioritization, tuned speaking rates (`0.94` EN / `0.92` AR), zero raw LaTeX/unrendered Markdown in displayed chat bubbles (`ETc = Kc × ET₀`, `≤ 4.0 dS/m`, `<strong>`, `<hr>`), real-backend Arabic Farmer Plain Language vs. Technical Scientific Detail responses, separate concise `spoken_summary` playback preserving exact numbers and modeled-safety/specialist-review warnings, Stop controls, Arabic RTL mobile (`390×844`, `has_touch=True`), and graceful fallback when `window.speechSynthesis` is absent. (*Note: automated Playwright voice mocks verify voice-selection ranking, speech text, rate/lang parameters, and fallback behavior; live Gemini API key is not stored in the local repository, so live Gemini responses were tested via `httpx.MockTransport` plus deterministic offline parity; actual acoustic voice timbre depends on voices installed on physical Android/iOS/desktop devices.*)
 
 ### C. Captured Desktop, Tablet & Mobile Screenshots (`docs/screenshots/`)
 - **Cross-Browser Matrix (`docs/screenshots/v08_qa_matrix/` — 18 PNGs)**:
@@ -161,7 +162,7 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`181/181` passing + `19/19` live HTTPS staging checks passing).
+- **Current Automated Failures**: **`0`** (`185/185` passing + `19/19` live HTTPS staging checks passing).
 - **Documented Version-Sync Expectation Update**: `backend/tests/test_v071_cloud_security.py:85` updated from `version == "0.7.1"` to `version == "0.8.0"` per P2 #10 version synchronization across all health/meta/report/UI surfaces.
 
 ---

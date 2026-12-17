@@ -8,13 +8,94 @@ import re
 from typing import Literal
 
 
-def expand_scientific_text_for_speech(text: str, lang: Literal["en", "ar"] = "en") -> str:
-    """Clean Markdown and expand scientific abbreviations into natural spoken English or Arabic."""
+def normalize_latex_and_markdown_text(text: str) -> str:
+    """Convert LaTeX math expressions to clean readable Unicode text without raw LaTeX commands."""
     s = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    # Strip fenced code blocks around math/plain text while keeping inner lines
+    s = re.sub(r"```[a-zA-Z0-9_-]*\n([\s\S]*?)```", lambda m: m.group(1).strip(), s)
+    # Remove display/inline LaTeX delimiters: $$...$$, \[...\], \(...\)
+    s = re.sub(r"\$\$([\s\S]*?)\$\$", lambda m: m.group(1).strip(), s)
+    s = re.sub(r"\\\[([\s\S]*?)\\\]", lambda m: m.group(1).strip(), s)
+    s = re.sub(r"\\\(([\s\S]*?)\\\)", lambda m: m.group(1).strip(), s)
+    # Strip inline $...$ math delimiters when not a plain price like $100
+    s = re.sub(r"\$(?!\s*\d+(?:[.,]\d+)?\s*(?:$|[\s.,;:!?)]))(?!\s)([^$\n]+?)(?<!\s)\$", r"\1", s)
+    # Convert \frac{a}{b} (handles up to 2 nested levels cleanly)
+    for _ in range(3):
+        updated = re.sub(
+            r"\\(?:d?frac)\{([^{}]+)\}\{([^{}]+)\}",
+            lambda m: f"({m.group(1).strip()}) / ({m.group(2).strip()})",
+            s,
+        )
+        if updated == s:
+            break
+        s = updated
+    # Unwrap \text{...}, \mathrm{...}, \mathbf{...}, \textit{...}, \operatorname{...}
+    for _ in range(3):
+        updated = re.sub(
+            r"\\(?:text|mathrm|mathbf|mathit|textit|textbf|operatorname|mathsf)\{([^{}]*)\}",
+            r"\1",
+            s,
+        )
+        if updated == s:
+            break
+        s = updated
+    # Replace common LaTeX operators and spacing commands
+    latex_ops = (
+        (r"\\left|\\right|\\big|\\Big|\\bigg|\\Bigg", ""),
+        (r"\\times", "×"),
+        (r"\\cdot", "·"),
+        (r"\\div", "÷"),
+        (r"\\pm", "±"),
+        (r"\\approx", "≈"),
+        (r"\\leq|\\le\b", "≤"),
+        (r"\\geq|\\ge\b", "≥"),
+        (r"\\neq|\\ne\b", "≠"),
+        (r"\\rightarrow|\\to\b", "→"),
+        (r"\\infty", "∞"),
+        (r"\\%", "%"),
+        (r"\\quad|\\qquad|\\,|\\;|\\:|\\!", " "),
+        (r"\\ ", " "),
+    )
+    for pat, rep in latex_ops:
+        s = re.sub(pat, rep, s)
+    # Normalize common scientific subscripts & superscripts written in LaTeX style
+    sci_sub = (
+        (r"\bET_\{?0\}?\b", "ET₀"),
+        (r"\bET_\{?c\}?\b", "ETc"),
+        (r"\bK_\{?c\}?\b", "Kc"),
+        (r"\bEC_\{?e,ss\}?\b|\bEC_\{?e_ss\}?\b", "ECe_ss"),
+        (r"\bEC_\{?e\}?\b", "ECe"),
+        (r"\bEC_\{?w\}?\b", "ECw"),
+        (r"\bEC_\{?bulk\}?\b", "EC_bulk"),
+        (r"\bE_\{?a\}?\b", "Ea"),
+        (r"\bI_\{?g\}?\b", "Ig"),
+        (r"\bI_\{?n\}?\b", "In"),
+        (r"\bP_\{?e\}?\b", "Pe"),
+        (r"\bm\^\{?3\}?\b", "m³"),
+        (r"\bm\^\{?2\}?\b", "m²"),
+    )
+    for pat, rep in sci_sub:
+        s = re.sub(pat, rep, s)
+    # Clean any remaining generic braced subscripts/superscripts like X_{max} -> X_max, 10^{3} -> 10^3
+    s = re.sub(r"_\{([^{}]+)\}", r"_\1", s)
+    s = re.sub(r"\^\{2\}", "²", s)
+    s = re.sub(r"\^\{3\}", "³", s)
+    s = re.sub(r"\^\{([^{}]+)\}", r"^\1", s)
+    # Collapse triple asterisks ***text*** -> **text** and tidy spaces around math
+    s = re.sub(r"\*{3}([^*\n]+?)\*{3}", r"**\1**", s)
+    s = re.sub(r"[ \t]{2,}", " ", s)
+    return s.strip()
+
+
+def expand_scientific_text_for_speech(text: str, lang: Literal["en", "ar"] = "en") -> str:
+    """Clean Markdown/LaTeX and expand scientific abbreviations into natural spoken English or Arabic."""
+    s = normalize_latex_and_markdown_text(text)
     # Remove Markdown formatting symbols without breaking snake_case scientific tokens (ECe_ss, S2_target)
+    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
     s = re.sub(r"[`*#]+", "", s)
     s = re.sub(r"(?:^|\s)>\s*", " ", s)
     s = re.sub(r"(?m)^\s*[-•]\s+", "", s)
+    s = re.sub(r"(?m)^\s*\d+\.\s+", "", s)
     s = re.sub(r"\n{2,}", ". ", s)
     s = re.sub(r"\n+", ". ", s)
 
@@ -23,6 +104,7 @@ def expand_scientific_text_for_speech(text: str, lang: Literal["en", "ar"] = "en
             (r"\bECe_ss\b", "ملوحة التربة النموذجية"),
             (r"\bECe\b", "ملوحة التربة"),
             (r"\bECw\b", "ملوحة مياه الري"),
+            (r"\bEC_bulk\b", "القراءة الخام لمستشعر ملوحة التربة"),
             (r"\bET(?:₀|0\b)", "التبخر والنتح المرجعي"),
             (r"\bETc\b", "الاحتياج المائي للمحصول"),
             (r"\bdS/m\b", "ديسي سيمنز لكل متر"),
@@ -32,11 +114,19 @@ def expand_scientific_text_for_speech(text: str, lang: Literal["en", "ar"] = "en
             (r"\bmm/day\b|\bmm/d\b|مم/يوم", "مليمتر يومياً"),
             (r"m³/year|m³/yr|م³/سنة", "متر مكعب سنوياً"),
             (r"m³|م³", "متر مكعب"),
+            (r"m²|م²", "متر مربع"),
             (r"\bLF\b", "نسبة الغسيل"),
             (r"\bLR\b", "متطلب الغسيل"),
             (r"\bKc\b", "معامل المحصول"),
+            (r"\bEa\b", "كفاءة تطبيق الري"),
+            (r"\bIg\b", "إجمالي عمق الري"),
+            (r"\bIn\b", "صافي احتياج الري"),
             (r"\bFAO-56\b", "منظمة الأغذية والزراعة ستة وخمسون"),
             (r"\bFAO-29\b", "منظمة الأغذية والزراعة تسعة وعشرون"),
+            (r"\bS2_target\b", "بديل الغسيل المستهدف"),
+            (r"\bS0\b", "الجدول المرجعي الحالي"),
+            (r"\bS1\b", "بديل احتياج المحصول فقط"),
+            (r"\bS2\b", "بديل الغسيل المرجعي"),
             (r"\bOasisGuard\b", "أويسس جارد"),
         ]
     else:
@@ -44,6 +134,7 @@ def expand_scientific_text_for_speech(text: str, lang: Literal["en", "ar"] = "en
             (r"\bECe_ss\b", "modeled soil salinity"),
             (r"\bECe\b", "soil salinity"),
             (r"\bECw\b", "irrigation water salinity"),
+            (r"\bEC_bulk\b", "raw bulk soil sensor conductivity"),
             (r"\bET(?:₀|0\b)", "reference evapotranspiration"),
             (r"\bETc\b", "crop water demand"),
             (r"\bdS/m\b", "deci-siemens per meter"),
@@ -53,11 +144,18 @@ def expand_scientific_text_for_speech(text: str, lang: Literal["en", "ar"] = "en
             (r"\bmm/day\b|\bmm/d\b", "millimeters per day"),
             (r"m³/year|m³/yr", "cubic meters per year"),
             (r"m³", "cubic meters"),
+            (r"m²", "square meters"),
             (r"\bLF\b", "leaching fraction"),
             (r"\bLR\b", "leaching requirement"),
             (r"\bKc\b", "crop coefficient"),
+            (r"\bEa\b", "application efficiency"),
+            (r"\bIg\b", "gross irrigation depth"),
+            (r"\bIn\b", "net irrigation requirement"),
             (r"\bFAO-56\b", "F A O 56"),
             (r"\bFAO-29\b", "F A O 29"),
+            (r"\bp05[–-]p95\b", "5th to 95th percentile range"),
+            (r"\bp50\b", "median"),
+            (r"\bp95\b", "95th percentile"),
             (r"\bS2_target\b", "target leaching schedule"),
             (r"\bS0\b", "current baseline schedule"),
             (r"\bS1\b", "crop-only schedule"),
@@ -70,11 +168,13 @@ def expand_scientific_text_for_speech(text: str, lang: Literal["en", "ar"] = "en
 
     # Smooth punctuation, dedup adjacent repeated words & spacing for natural pauses
     s = re.sub(r"\b(modeled|soil)\s+\1\b", r"\1", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bsoil\s+modeled\s+soil\b", "modeled soil", s, flags=re.IGNORECASE)
     s = re.sub(r"التربة\s+ملوحة\s+التربة", "ملوحة التربة", s)
-    s = re.sub(r"\s*[·|]\s*", ", ", s)
+    s = re.sub(r"\s*[·|]\s*", "، " if lang == "ar" else ", ", s)
+    s = re.sub(r"\s*—\s*", "، " if lang == "ar" else ", ", s)
     s = re.sub(r"\(\s*\)", "", s)
     s = re.sub(r"\.{2,}", ".", s)
-    s = re.sub(r"\s+([.,،؛:])", r"\1", s)
+    s = re.sub(r"\s+([.,،؛:!?])", r"\1", s)
     s = re.sub(r"\s{2,}", " ", s).strip()
     return s
 
@@ -184,10 +284,17 @@ def render_voice_accessibility_html(
       const l = (v.lang || "").toLowerCase();
       let s = 0;
       if (l === targetLang.toLowerCase()) s += 40;
-      if (prefix === "ar" && /^ar-(ae|sa|qa|kw|bh|om)/.test(l)) s += 25;
-      if (/(natural|neural|online|enhanced|premium|fatima|hamdan|zariyah|hamed|majed|maged|laila|tarik|aria|jenny|guy|sonia|samantha|ava|daniel|google)/.test(n)) s += 50;
-      if (/(espeak|festival|compact)/.test(n)) s -= 40;
-      if (v.localService) s += 5;
+      if (prefix === "ar") {{
+        if (/^ar-(ae|sa|qa|kw|bh|om)/.test(l)) s += 25;
+        if (/(fatima|zariyah|salma|amal|noura|laila|layla|mariam|hoda|amina|rana|lana|samira|female)/.test(n)) s += 75;
+        else if (/(hamdan|hamed|majed|maged|tarik|shakir)/.test(n)) s += 20;
+      }} else {{
+        if (/(aria|jenny|sonia|samantha|ava|emma|libby|allison|michelle|clara|natasha|serena|karen|moira|tessa|victoria|zira|susan|hazel|google uk english female|google us english|female)/.test(n)) s += 70;
+        else if (/(guy|daniel|ryan|brian|andrew)/.test(n)) s += 20;
+      }}
+      if (/(natural|neural|online|enhanced|premium|wavenet|studio)/.test(n)) s += 55;
+      if (/(espeak|festival|compact)/.test(n)) s -= 60;
+      if (v.localService) s += 4;
       return s;
     }};
     matches.sort((a, b) => score(b) - score(a));

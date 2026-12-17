@@ -13,6 +13,10 @@ import httpx
 
 from app.config import Settings
 from oasisguard.config import load_thresholds
+from oasisguard.voice_accessibility import (
+    expand_scientific_text_for_speech,
+    normalize_latex_and_markdown_text,
+)
 
 APPROVED_REFERENCES: tuple[dict[str, str], ...] = (
     {
@@ -54,6 +58,11 @@ _BANNED_CLAIMS_EN = (
     r"(?<!not\s)\bverified\s+(?:field\s+)?water\s+savings\b",
     r"(?<!not\s)\bguaranteed\s+(?:water\s+)?savings\b",
     r"(?<!not\s)\bproven\s+(?:field\s+)?savings\b",
+    r"(?<!not\s)\bconfirmed\s+(?:field\s+)?saf(?:e|ety)\b",
+    r"(?<!not\s)\bfield[- ]verified\s+saf(?:e|ety)\b",
+    r"(?<!not\s)\bguaranteed\s+saf(?:e|ety)\b",
+    r"(?<!not\s)\bsoil\s+is\s+(?:definitely|certainly|confirmed)\s+safe\b",
+    r"(?<!not\s)\bno\s+salinity\s+(?:risk|problem)\s+at\s+all\b",
     r"(?<!not\s)\bactual\s+(?:crop\s+)?yield\s+forecast\b",
     r"(?<!not\s)\bguaranteed\s+(?:date\s+palm\s+)?yield\b",
     r"(?<!not\s)\bempirically\s+validated\s+probabilit(?:y|ies)\b",
@@ -66,6 +75,9 @@ _BANNED_CLAIMS_EN = (
 
 _BANNED_CLAIMS_AR = (
     r"(?<!ليست\s)وفورات\s+(?:مياه\s+)?(?:مؤكدة|مثبتة|مضمونة)",
+    r"(?<!ليست\s)سلامة\s+ميدانية\s+مؤكدة",
+    r"(?<!ليست\s)(?:التربة|المزرعة)\s+آمنة\s+(?:تماماً|مؤكداً|بشكل\s+مؤكد)",
+    r"(?<!ليس\s)آمن\s+ميدانياً\s+بشكل\s+مؤكد",
     r"(?<!ليس\s)توقع\s+إنتاج\s+فعلي",
     r"إنتاجية\s+مضمونة",
     r"(?<!ليست\s)احتمال(?:ات|ية)\s+(?:حقلية\s+)?معايرة\s+ميدانياً",
@@ -527,15 +539,19 @@ def build_system_prompt(
     target_lang = "Arabic (العربية)" if lang == "ar" else "English"
     ctx_json = json.dumps(context, ensure_ascii=False, indent=2)
     style_block = (
-        "AUDIENCE: FARMER MODE (Farm Dashboard — Friendly, Practical, Plain Language)\n"
-        "- Use warm, friendly, concise, practical language tailored for daily date palm farm decisions.\n"
-        "- Start with a clear direct answer in the first sentence.\n"
-        "- Briefly explain what the active results mean, why they matter for palm health and salt buildup, any conditional water-saving alternative (with its modeled potential and why specialist confirmation is needed), and 1–2 practical next steps within scientific guardrails.\n"
-        "- NEVER output raw internal status codes, JSON keys, or guardrail identifiers (such as `feasible_requires_review`, `none_feasible`, `synthetic_demonstration`, `recommendation_status`, `review_caveat_appended`), unexplained equations, or unexplained abbreviations (`ET0`, `Kc`, `ECe_ss`, `LF`, `S0/S1/S2`).\n\n"
+        "AUDIENCE: FARMER MODE (Farmer Plain Language — Short, Conversational, Practical)\n"
+        "- Use warm, friendly, conversational everyday vocabulary tailored for quick daily date palm decisions.\n"
+        "- Start with a clear direct answer in the first sentence, then keep the rest short and easy to scan using 2–4 brief plain bullets or short sentences (~60–140 words total) explaining what the numbers mean and 1–2 practical next steps.\n"
+        "- NEVER use raw LaTeX ($...$, \\(...\\), \\[...\\], \\frac, \\times, \\text), code blocks, formulas, academic citations, or unexplained abbreviations (`ET0`, `ETc`, `Kc`, `ECe_ss`, `ECw`, `LF`, `LR`, `dS/m`, `S0/S1/S2`).\n"
+        "- NEVER output raw internal status codes, JSON keys, or guardrail identifiers (such as `feasible_requires_review`, `none_feasible`, `synthetic_demonstration`, `recommendation_status`, `review_caveat_appended`).\n"
+        "- NEVER describe modeled low salinity risk as confirmed field safety—always explain clearly that it is a modeled low-risk estimate based on current inputs, and laboratory soil checks plus drainage confirmation are still needed in the field.\n\n"
         if audience == "farmer"
-        else "AUDIENCE: EXPERT MODE (Advanced Analytics — Full Scientific Reasoning)\n"
+        else "AUDIENCE: EXPERT MODE (Technical Scientific Detail — Full Scientific Reasoning)\n"
         "- Start with a direct technical answer in the first sentence.\n"
-        "- Provide detailed scientific reasoning including relevant equations (e.g., ETc = Kc × ET0, Ig = In / (Ea × (1 - LR)), FAO-29 Table 3 40-30-20-10 root-zone concentration), explicit units (mm/day, L/day, L/palm/day, dS/m), assumptions, water–salinity trade-offs, conditional frontier alternatives (with modeled saving potential and why agronomic confirmation is needed), and approved references.\n"
+        "- Provide detailed scientific reasoning preserving equations, explicit units (mm/day, L/day, L/palm/day, dS/m, %), assumptions, water–salinity trade-offs, conditional frontier alternatives (with modeled saving potential and why agronomic confirmation is needed), and approved references.\n"
+        "- FORMAT EQUATIONS IN CLEAN READABLE UNICODE ONLY (e.g., ETc = Kc × ET₀, Ig = In / (Ea × (1 − LR)), ECe = 0.2 × ECw × (1 + 1/LF)) — NEVER use raw LaTeX syntax ($...$, $$...$$, \\(...\\), \\[...\\], \\frac, \\times, \\text).\n"
+        "- Use clean simple Markdown only (short headings, bold labels, bullet lists). Avoid complex Markdown tables or raw code fences.\n"
+        "- NEVER describe modeled low salinity risk as confirmed field safety; state explicitly that low modeled ECe_ss is a steady-state screening estimate that does not replace laboratory soil-paste ECe or field drainage confirmation.\n"
         "- NEVER dump raw internal JSON keys or guardrail flag names (`feasible_requires_review`, `none_feasible`, `review_caveat_appended`, `recommendation_status=...`) in prose; translate recommendation gating into natural agronomic explanation.\n\n"
     )
     return (
@@ -558,10 +574,11 @@ def build_system_prompt(
         "3. Keep irrigation-water salinity (ECw), saturated-paste soil salinity (ECe), and raw bulk sensor readings (EC_bulk) strictly separate.\n"
         "4. NEVER override recommendation_gating (`recommendation_status`, `recommended_candidate_id`, `expert_review_required`). "
         "When advising on schedule changes or water reductions, if a recommendation is withheld, keep it withheld; require specialist review only when the engine flags it, and give concrete data/field next steps when evidence is insufficient.\n"
-        "5. NEVER represent modeled volume differences (`water_saving_pct`) as verified or guaranteed field water savings.\n"
-        "6. NEVER present Maas-Hoffman relative yield-potential thresholds (4.0, 6.8, 10.9 dS/m) as actual crop yield forecasts; keep 4.0 dS/m as the conservative default target and treat 6.8 and 10.9 dS/m strictly as exploratory, review-only comparisons.\n"
-        "7. NEVER describe Monte Carlo constraint satisfaction fractions as empirically validated or field-calibrated probabilities, NEVER claim formal EVPI for decision-sensitivity rankings, and NEVER relax deterministic specialist-review gates based on an assumed Monte Carlo satisfaction rate.\n"
-        "8. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations (including uniform 40-30-20-10 root-zone screening vs. localized drip emitter bulbs) when giving technical irrigation advice.\n\n"
+        "5. NEVER represent modeled volume differences (`water_saving_pct`) as verified or guaranteed field water savings, and NEVER describe modeled low salinity risk as confirmed field safety.\n"
+        "6. NEVER output raw LaTeX syntax (`$...$`, `$$...$$`, `\\(...\\)`, `\\[...\\]`, `\\frac`, `\\times`, `\\text`). Always write clean plain text or Unicode math symbols.\n"
+        "7. NEVER present Maas-Hoffman relative yield-potential thresholds (4.0, 6.8, 10.9 dS/m) as actual crop yield forecasts; keep 4.0 dS/m as the conservative default target and treat 6.8 and 10.9 dS/m strictly as exploratory, review-only comparisons.\n"
+        "8. NEVER describe Monte Carlo constraint satisfaction fractions as empirically validated or field-calibrated probabilities, NEVER claim formal EVPI for decision-sensitivity rankings, and NEVER relax deterministic specialist-review gates based on an assumed Monte Carlo satisfaction rate.\n"
+        "9. Explicitly mention relevant unverified local defaults (`verified: false`) and model limitations (including uniform 40-30-20-10 root-zone screening vs. localized drip emitter bulbs) when giving technical irrigation advice.\n\n"
         f"GROUNDED CONTEXT:\n{ctx_json}"
     )
 
@@ -575,9 +592,11 @@ def apply_response_guardrails(
     audience: Literal["farmer", "expert"] = "expert",
     requires_advisory_caveat: bool = True,
 ) -> tuple[str, list[str]]:
-    """Enforce post-generation guardrails, scrub accidental secrets, and flag any policy adjustments."""
-    cleaned = text.strip()
+    """Enforce post-generation guardrails, normalize raw LaTeX, scrub accidental secrets, and flag policy adjustments."""
+    cleaned = normalize_latex_and_markdown_text(text)
     flags: list[str] = []
+    if cleaned != text.strip():
+        flags.append("formatting_normalized")
 
     if secret_to_scrub and secret_to_scrub in cleaned:
         cleaned = cleaned.replace(secret_to_scrub, "[REDACTED]")
@@ -594,9 +613,9 @@ def apply_response_guardrails(
 
     if "banned_overclaim_detected" in flags:
         notice = (
-            "\n\n> **تنبيه الضوابط العلمية**: الفروق المحسوبة هي نتائج نمذجة استرشادية وليست وفورات مياه ميدانية مؤكدة، ولا يجوز تجاوز المراجعة الزراعية المختصة."
+            "\n\n> **تنبيه الضوابط العلمية**: نتائج النمذجة (بما في ذلك مخاطر الملوحة النموذجية المنخفضة أو فروق المياه) تقديرات استرشادية وليست سلامة ميدانية مؤكدة أو وفورات مياه مثبتة، ولا يجوز تجاوز المراجعة الزراعية المختصة."
             if lang == "ar"
-            else "\n\n> **Scientific Guardrail Notice**: Modeled differences are advisory scenario comparisons, not verified field water savings, and agronomic review guardrails cannot be overridden."
+            else "\n\n> **Scientific Guardrail Notice**: Modeled outputs (including modeled low salinity risk and volume differences) are advisory screening estimates—not confirmed field safety or verified water savings—and agronomic review guardrails cannot be overridden."
         )
         cleaned += notice
 
@@ -785,8 +804,8 @@ def generate_deterministic_fallback(
                         f"- **الخطوات العملية التالية**: افحص ملوحة التربة مخبرياً، وراجع حالة الصرف في الحقل، وحدّث سجلات كمية الري وملوحة المياه في صفحة **مزرعتي**."
                     )
                 return (
-                    f"مؤشر الملوحة لـ **{farm_name}** ({origin_ar}) حالياً في النطاق **الأخضر (منخفض المخاطر)** للري الحالي (**{b_liters:,.0f} لتر/يوم**).\n\n"
-                    f"- إذا ظهر تنبيه أصفر أو حجب للتوصية، فسببه أن تقليل المياه عن الحالي قد يرفع الملوحة ويحتاج مراجعة مهندس زراعي أولاً."
+                    f"مؤشر الملوحة لـ **{farm_name}** ({origin_ar}) حالياً في النطاق **الأخضر (مخاطر نموذجية منخفضة)** للري الحالي (**{b_liters:,.0f} لتر/يوم**)، وهو تقدير نموذجي وليس سلامة ميدانية مؤكدة.\n\n"
+                    f"- إذا ظهر تنبيه أصفر أو حجب للتوصية، فسببه أن تقليل المياه عن الحالي قد يرفع الملوحة ويحتاج تأكيد فحص التربة ومراجعة مهندس زراعي أولاً."
                 )
             origin_en = "demo simulation data" if is_demo else "your entered farm data"
             if b_lvl == "high":
@@ -807,8 +826,8 @@ def generate_deterministic_fallback(
                     f"- **Practical next steps**: Check laboratory soil salinity, review field drainage conditions, and update your irrigation volume and water salinity records in **My Farm**."
                 )
             return (
-                f"The salt indicator for **{farm_name}** ({origin_en}) is currently **green (low risk)** at your current watering (**{b_liters:,.0f} litres/day**).\n\n"
-                f"- If you see an amber specialist-review notice, it means reducing water below today's level could raise root-zone salt and requires review before changing schedules."
+                f"The salt indicator for **{farm_name}** ({origin_en}) is currently **green (modeled low risk)** at your current watering (**{b_liters:,.0f} litres/day**)—this is a modeled estimate, not confirmed field safety.\n\n"
+                f"- If you see an amber specialist-review notice, it means reducing water below today's level could raise root-zone salt and requires a lab soil check and specialist review before changing schedules."
             )
         if lang == "ar":
             origin_ar = "بيانات محاكاة تجريبية وليست قياسات حقلية" if is_demo else "بيانات مزرعة مدخلة من المستخدم"
@@ -840,14 +859,19 @@ def generate_deterministic_fallback(
                     "**الإرشاد الحالي**: تم **حجب التوصية المباشرة** لارتفاع مخاطر الملوحة وعدم توفر خيار منخفض المخاطر؛ "
                     "يُنصح بالتحقق من ملوحة التربة والصرف ومراجعة مهندس زراعي قبل تعديل الري."
                 )
-            salt_map_ar = {"low": "منخفضة", "moderate": "متوسطة (تحتاج متابعة)", "high": "مرتفعة (تحتاج مراجعة خبير)", "insufficient_evidence": "غير مكتملة"}
+            salt_map_ar = {
+                "low": "مخاطر نموذجية منخفضة (تقدير نموذجي وليس سلامة ميدانية مؤكدة)",
+                "moderate": "مخاطر نموذجية متوسطة (تحتاج متابعة)",
+                "high": "مخاطر نموذجية مرتفعة (تحتاج مراجعة خبير)",
+                "insufficient_evidence": "بيانات غير مكتملة",
+            }
             return "\n\n".join(
                 [
                     f"**ملخص مبسط لمزرعتك** *(الوضع غير المتصل — {origin_ar})*",
                     f"- **احتياج النخيل اليومي المقدر**: نحو **{gross_l:,.0f} لتر يومياً** للمزرعة{palm_ar}، مقارنة بالري الحالي **{b_liters:,.0f} لتر يومياً**.",
-                    f"- **حالة الملوحة**: مستوى مخاطر الملوحة المقدر للري الحالي هو **{salt_map_ar.get(b_lvl, b_lvl)}**. لا يمكن استبدال فحص ملوحة التربة بملوحة مياه الري وحدها.",
+                    f"- **حالة الملوحة**: مستوى مخاطر الملوحة للري الحالي هو **{salt_map_ar.get(b_lvl, b_lvl)}**. لا يمكن استبدال فحص التربة المخبري بملوحة مياه الري وحدها.",
                     f"- {guide_ar}",
-                    "> **تنبيه مهم**: هذه الأرقام تقديرات نموذجية إرشادية وليست وفورات مياه ميدانية مثبتة أو قياسات حقلية.",
+                    "> **تنبيه مهم**: هذه الأرقام تقديرات نموذجية إرشادية وليست سلامة ميدانية مؤكدة أو وفورات مياه مثبتة.",
                 ]
             )
         origin_en = "demo simulation data, not real field measurements" if is_demo else "user-entered farm data"
@@ -880,9 +904,9 @@ def generate_deterministic_fallback(
                 "Check lab soil salinity and drainage conditions, and review with an agricultural specialist before changing irrigation."
             )
         salt_map_en = {
-            "low": "Low risk",
-            "moderate": "Moderate risk (monitor closely)",
-            "high": "High risk (specialist review needed)",
+            "low": "Low modeled risk (estimate only, not confirmed field safety)",
+            "moderate": "Moderate modeled risk (monitor closely)",
+            "high": "High modeled risk (specialist review needed)",
             "insufficient_evidence": "Missing data",
         }
         return "\n\n".join(
@@ -891,7 +915,7 @@ def generate_deterministic_fallback(
                 f"- **Estimated daily palm water need**: About **{gross_l:,.0f} litres/day** for the farm{palm_en}, compared with current watering of **{b_liters:,.0f} litres/day**.",
                 f"- **Salt status**: Modeled salt risk for your current watering is **{salt_map_en.get(b_lvl, b_lvl)}**. Water salt readings cannot replace laboratory soil salt checks.",
                 f"- {guide_en}",
-                "> **Important note**: These numbers are modeled advisory estimates, not verified field water savings or real sensor measurements.",
+                "> **Important note**: These numbers are modeled advisory estimates, not confirmed field safety or verified water savings.",
             ]
         )
 
@@ -908,18 +932,18 @@ def generate_deterministic_fallback(
         if is_water or not (is_salinity or is_conserve or is_science):
             palm_str = f" ({per_palm_demand:,.1f} لتر/نخلة/يوم لعدد {trees} نخلة)" if per_palm_demand is not None else ""
             sections.append(
-                f"- **الاحتياج المائي للمحصول (محسوب وفق FAO-56)**: عند `ET₀ = {et0_val} مم/يوم` ومعامل `Kc = {kc_val}`، يبلغ البخر-نتح `ETc = {etc_mm:.2f} مم/يوم` والعمق الصافي `{net_mm:.2f} مم/يوم`، ما يعادل حجماً إجمالياً `{gross_l:,.0f} لتر/يوم`{palm_str} بكفاءة مفترضة `{farm.get('efficiency_percent')}%`."
+                f"- **الاحتياج المائي للمحصول (محسوب وفق FAO-56)**: وفق المعادلة ETc = Kc × ET₀ و Ig = In / Ea عند ET₀ = {et0_val} مم/يوم ومعامل Kc = {kc_val}، يبلغ البخر-نتح ETc = {etc_mm:.2f} مم/يوم والعمق الصافي {net_mm:.2f} مم/يوم، ما يعادل حجماً إجمالياً {gross_l:,.0f} لتر/يوم{palm_str} بكفاءة مفترضة {farm.get('efficiency_percent')}%."
             )
         if is_salinity or not (is_water or is_conserve or is_science):
             b_str = (
-                f"`ECe_ss = {b_ece:.2f} dS/m` عند نسبة غسل `LF = {b_lf:.1%}` (المستوى: `{b_lvl}`)"
+                f"ECe_ss = {b_ece:.2f} dS/m عند نسبة غسل LF = {b_lf:.1%} (مستوى المخاطر النموذجية: {b_lvl} — تقدير فحص مستقر وليس سلامة ميدانية مؤكدة)"
                 if b_ece is not None and b_lf is not None
-                else f"غير متاحة أو صفر صرف (`{b_lvl}`)"
+                else f"غير متاحة أو صفر صرف ({b_lvl})"
             )
             sal_kind = sal_in.get("kind", "غير محدد")
             sal_val = sal_in.get("value_ds_m", "—")
             sections.append(
-                f"- **تحليل الملوحة وفصل القياسات**: المدخل النشط هو `{sal_kind}` بقيمة `{sal_val} dS/m` (ولا يُخلط بين `ECw` و`ECe` و`EC_bulk`). ملوحة المرجع المقدرة (`S0`، قواعد نمذجة): {b_str}."
+                f"- **تحليل الملوحة وفصل القياسات (FAO-29)**: المدخل النشط هو {sal_kind} بقيمة {sal_val} dS/m (ولا يُخلط بين ECw و ECe و EC_bulk). ملوحة المرجع المقدرة (S0، نموذج 40-30-20-10 المستقر ومعادلة الغسل المرجعية Ig = In / (Ea × (1 − LR))): {b_str}."
             )
         if is_conserve or not (is_water or is_science):
             comp_bits = []
@@ -961,18 +985,18 @@ def generate_deterministic_fallback(
     if is_water or not (is_salinity or is_conserve or is_science):
         palm_str = f" ({per_palm_demand:,.1f} L/palm/day across {trees} palms)" if per_palm_demand is not None else ""
         sections_en.append(
-            f"- **Crop Water Demand (Calculated via FAO-56)**: With `ET₀ = {et0_val} mm/day` and user-supplied `Kc = {kc_val}`, `ETc = {etc_mm:.2f} mm/day` and net depth = `{net_mm:.2f} mm/day`, giving crop-only gross demand of `{gross_l:,.0f} L/day`{palm_str} at `{farm.get('efficiency_percent')}%` assumed efficiency."
+            f"- **Crop Water Demand (Calculated via FAO-56)**: Using ETc = Kc × ET₀ and Ig = In / Ea with ET₀ = {et0_val} mm/day and Kc = {kc_val}, ETc = {etc_mm:.2f} mm/day and net depth In = {net_mm:.2f} mm/day, giving crop-only gross demand of {gross_l:,.0f} L/day{palm_str} at {farm.get('efficiency_percent')}% assumed efficiency."
         )
     if is_salinity or not (is_water or is_conserve or is_science):
         b_str = (
-            f"`ECe_ss = {b_ece:.2f} dS/m` at `LF = {b_lf:.1%}` (risk: `{b_lvl}`)"
+            f"ECe_ss = {b_ece:.2f} dS/m at LF = {b_lf:.1%} (modeled risk: {b_lvl} — steady-state screening estimate, not confirmed field safety)"
             if b_ece is not None and b_lf is not None
-            else f"unavailable or zero drainage (`{b_lvl}`)"
+            else f"unavailable or zero drainage ({b_lvl})"
         )
         sal_kind = sal_in.get("kind", "none")
         sal_val = sal_in.get("value_ds_m", "—")
         sections_en.append(
-            f"- **Salinity & Strict EC Separation**: Active reading is `{sal_kind}` = `{sal_val} dS/m` (`ECw`, `ECe`, and raw `EC_bulk` are never interchanged). Modeled baseline (`S0`, steady-state rule) at `{b_liters:,.0f} L/day`: {b_str}."
+            f"- **Salinity & Strict EC Separation (FAO-29)**: Active reading is {sal_kind} = {sal_val} dS/m (ECw, ECe, and raw EC_bulk are never interchanged). Modeled baseline (S0, steady-state 40-30-20-10 closure with Ig = In / (Ea × (1 − LR)) reference): {b_str}."
         )
     if is_conserve or not (is_water or is_science):
         comp_bits_en = []
@@ -1012,6 +1036,110 @@ def generate_deterministic_fallback(
     return "\n\n".join(sections_en)
 
 
+def build_copilot_spoken_summary(
+    reply: str,
+    context: dict[str, Any],
+    lang: Literal["en", "ar"],
+    audience: Literal["farmer", "expert"] = "farmer",
+    intent: ConversationalIntent = "agricultural",
+) -> str:
+    """
+    Generate a concise, conversational spoken summary separately from the detailed written reply.
+    Expands all technical abbreviations, preserves deterministic numerical accuracy,
+    never frames modeled low risk as confirmed field safety, and retains necessary warnings.
+    """
+    if intent in {"greeting", "identity", "thanks", "farewell", "off_topic"}:
+        return expand_scientific_text_for_speech(reply, lang=lang)
+
+    farm = context.get("farm_profile") or {}
+    crop = context.get("crop_water_demand") or {}
+    s0 = context.get("baseline_s0") or {}
+    s0_risk = s0.get("risk") or {}
+    gating = context.get("recommendation_gating") or {}
+
+    gross_l = crop.get("gross_volume_l_per_day")
+    trees = farm.get("tree_count")
+    per_palm = (gross_l / trees) if (gross_l is not None and trees) else None
+    b_liters = s0.get("daily_liters")
+    b_ece = s0_risk.get("ece_projected_ds_m")
+    b_raw_lvl = s0_risk.get("level", "insufficient_evidence")
+    b_lvl = b_raw_lvl.value if hasattr(b_raw_lvl, "value") else str(b_raw_lvl)
+
+    status = gating.get("recommendation_status")
+    best_feas = gating.get("best_feasible_alternative") or {}
+    actionable = gating.get("actionable_recommendation") or {}
+    engine_needs_review = _engine_requires_specialist_review(context)
+
+    if lang == "ar":
+        parts: list[str] = []
+        if gross_l is not None:
+            palm_part = f"، أي نحو {per_palm:,.0f} لتر لكل نخلة" if per_palm is not None else ""
+            base_part = f" مقارنة بالري الحالي {b_liters:,.0f} لتر يومياً" if b_liters is not None else ""
+            parts.append(f"احتياج النخيل اليومي المقدر هو {gross_l:,.0f} لتر يومياً{palm_part}{base_part}.")
+        if b_lvl == "low":
+            ece_part = f" بملوحة تربة نموذجية قدرها {b_ece:.2f} ديسي سيمنز لكل متر" if b_ece is not None else ""
+            parts.append(
+                f"مستوى مخاطر الملوحة النموذجية حالياً منخفض{ece_part}، لكنه تقدير نموذجي وليس سلامة ميدانية مؤكدة."
+            )
+        elif b_lvl == "moderate":
+            ece_part = f" ({b_ece:.2f} ديسي سيمنز لكل متر)" if b_ece is not None else ""
+            parts.append(f"مخاطر الملوحة النموذجية متوسطة{ece_part} وتتطلب متابعة دقيقة لفحص التربة والصرف.")
+        elif b_lvl == "high":
+            parts.append("مخاطر الملوحة النموذجية مرتفعة، ولا يُنصح بخفض كمية الري حالياً.")
+        else:
+            parts.append("بيانات الملوحة أو الري الحالية غير مكتملة، لذا تبقى التوصية التلقائية محجوبة.")
+
+        if status == "feasible_requires_review" and best_feas.get("daily_liters") is not None:
+            parts.append(
+                f"يوجد بديل نموذجي مشروط بنحو {best_feas['daily_liters']:,.0f} لتر يومياً، لكن التوصية المباشرة محجوبة لحين تأكيد مهندس زراعي لحالة ملوحة التربة والصرف."
+            )
+        elif status == "actionable" and actionable.get("daily_liters") is not None:
+            parts.append(
+                f"يشير النموذج إلى خيار منخفض المخاطر بنحو {actionable['daily_liters']:,.0f} لتر يومياً، مع ضرورة التحقق الميداني من ملوحة التربة والصرف قبل التنفيذ."
+            )
+        elif engine_needs_review:
+            parts.append("تبقى التوصية التلقائية محجوبة لحين مراجعة مهندس زراعي وتأكيد فحص التربة المخبري.")
+        else:
+            parts.append("الخطوة التالية هي فحص ملوحة التربة مخبرياً ومراجعة الصرف وتحديث سجلات الري.")
+
+        parts.append("يرجى الانتباه إلى أن هذه تقديرات نموذجية إرشادية وليست قياسات حقلية أو وفورات مياه مؤكدة.")
+        return expand_scientific_text_for_speech(" ".join(parts), lang="ar")
+
+    parts_en: list[str] = []
+    if gross_l is not None:
+        palm_part = f", or about {per_palm:,.0f} litres per palm" if per_palm is not None else ""
+        base_part = f", compared with current watering of {b_liters:,.0f} litres per day" if b_liters is not None else ""
+        parts_en.append(f"Estimated daily palm water need is {gross_l:,.0f} litres per day{palm_part}{base_part}.")
+    if b_lvl == "low":
+        ece_part = f" with modeled soil salinity around {b_ece:.2f} deci-siemens per meter" if b_ece is not None else ""
+        parts_en.append(
+            f"Salt risk is currently low modeled risk{ece_part}, which is a model estimate and not confirmed field safety."
+        )
+    elif b_lvl == "moderate":
+        ece_part = f" at {b_ece:.2f} deci-siemens per meter" if b_ece is not None else ""
+        parts_en.append(f"Modeled salt risk is moderate{ece_part} and needs close soil and drainage monitoring.")
+    elif b_lvl == "high":
+        parts_en.append("Modeled salt risk is high, so do not reduce irrigation water right now.")
+    else:
+        parts_en.append("Salinity or baseline watering records are incomplete, so automatic guidance remains withheld.")
+
+    if status == "feasible_requires_review" and best_feas.get("daily_liters") is not None:
+        parts_en.append(
+            f"A conditional option exists around {best_feas['daily_liters']:,.0f} litres per day, but automatic changes are withheld until an agricultural specialist confirms lab soil salinity and drainage."
+        )
+    elif status == "actionable" and actionable.get("daily_liters") is not None:
+        parts_en.append(
+            f"The model points to a lower-risk option around {actionable['daily_liters']:,.0f} litres per day, though lab soil salinity and drainage should still be verified in the field."
+        )
+    elif engine_needs_review:
+        parts_en.append("Automatic schedule changes remain withheld until an agricultural specialist reviews lab soil salinity and drainage.")
+    else:
+        parts_en.append("Next steps are to check laboratory soil salinity, review field drainage, and update watering records.")
+
+    parts_en.append("Please remember these are modeled advisory estimates, not confirmed field measurements or verified water savings.")
+    return expand_scientific_text_for_speech(" ".join(parts_en), lang="en")
+
+
 def run_copilot_chat(
     question: str,
     lang: Literal["en", "ar"],
@@ -1030,7 +1158,8 @@ def run_copilot_chat(
 ) -> dict[str, Any]:
     """
     Execute a grounded Copilot turn with rate limiting, context bounds,
-    post-generation guardrails, and graceful offline deterministic fallback.
+    post-generation guardrails, separate spoken summary generation,
+    and graceful offline deterministic fallback.
     """
     limiter = get_rate_limiter(settings.llm_rate_limit_rpm)
     limiter.check_and_consume(client_key)
@@ -1054,8 +1183,12 @@ def run_copilot_chat(
         reply = generate_deterministic_fallback(
             question, context, lang, audience=audience, history=bounded_history
         )
+        spoken_summary = build_copilot_spoken_summary(
+            reply, context, lang, audience=audience, intent=intent
+        )
         return {
             "reply": reply,
+            "spoken_summary": spoken_summary,
             "lang": lang,
             "audience": audience,
             "provider": settings.llm_provider,
@@ -1085,8 +1218,12 @@ def run_copilot_chat(
             audience=audience,
             requires_advisory_caveat=_is_advisory_or_schedule_query(question),
         )
+        spoken_summary = build_copilot_spoken_summary(
+            guarded_reply, context, lang, audience=audience, intent=intent
+        )
         return {
             "reply": guarded_reply,
+            "spoken_summary": spoken_summary,
             "lang": lang,
             "audience": audience,
             "provider": getattr(provider, "name", settings.llm_provider),
@@ -1102,8 +1239,12 @@ def run_copilot_chat(
         fallback_reply = generate_deterministic_fallback(
             question, context, lang, audience=audience, history=bounded_history
         )
+        spoken_summary = build_copilot_spoken_summary(
+            fallback_reply, context, lang, audience=audience, intent=intent
+        )
         return {
             "reply": fallback_reply,
+            "spoken_summary": spoken_summary,
             "lang": lang,
             "audience": audience,
             "provider": getattr(provider, "name", settings.llm_provider),

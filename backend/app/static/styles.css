@@ -1128,6 +1128,11 @@ table.og-table th {
   border-radius: 5px;
   font-size: 0.85em;
 }
+.chat-hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 8px 0;
+}
 
 @media (display-mode: standalone) {
   body {
