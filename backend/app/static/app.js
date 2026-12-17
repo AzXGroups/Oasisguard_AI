@@ -447,6 +447,7 @@
     vfsTimerHandle: null,
     vfsSyncedOverride: null,
     vfsPipelineResult: null,
+    vfsStaleAnalysis: null,
   };
 
   function tr(key, vars) {
@@ -1762,6 +1763,7 @@
     state.simPlaybackOverride = null;
     state.vfsSyncedOverride = null;
     state.vfsPipelineResult = null;
+    state.vfsStaleAnalysis = null;
     if (state.histSimAbort) {
       try {
         state.histSimAbort.abort();
@@ -1829,13 +1831,18 @@
     }
     const bLvl = opt.baseline_assessment?.risk?.level || "insufficient_evidence";
     const riskLabel = tr(`risk_${bLvl}`);
+    const isStaleVfs = Boolean(state.vfsStaleAnalysis);
     const isSimTelem = Boolean(state.vfsSyncedOverride || state.analysis?.input_provenance?.is_simulated_telemetry);
     const pills = [
       freshPill,
       `<span class="pill pill-${esc(bLvl)}">${esc(riskLabel)}</span>`,
-      isSimTelem
-        ? `<span class="pill pill-telemetry">● ${state.lang === "ar" ? "بيانات استشعار محاكاة (SIMULATED TELEMETRY)" : "SIMULATED TELEMETRY (Prototype)"}</span>`
-        : `<span class="pill pill-insufficient_evidence">${esc(tr("badge_future_iot"))}</span>`,
+      isStaleVfs
+        ? `<span class="pill pill-high" id="status-vfs-stale-pill">⚠ ${
+            state.lang === "ar" ? "آخر تحليل صالح — بيانات استشعار قديمة" : "Last valid analysis — outdated telemetry"
+          }</span>`
+        : isSimTelem
+          ? `<span class="pill pill-telemetry">● ${state.lang === "ar" ? "بيانات استشعار محاكاة (SIMULATED TELEMETRY)" : "SIMULATED TELEMETRY (Prototype)"}</span>`
+          : `<span class="pill pill-insufficient_evidence">${esc(tr("badge_future_iot"))}</span>`,
     ];
     strip.innerHTML = pills.join("");
   }
@@ -1931,7 +1938,16 @@
     let cautionBody = tr("caution_review_body", {
       liters: bestAlt ? fmtNum(bestAlt.daily_liters) : fmtNum(cropL),
     });
-    if (recStatus === "actionable" && bestAlt) {
+    if (state.vfsStaleAnalysis) {
+      const isArHome = state.lang === "ar";
+      cautionTone = "tone-danger";
+      cautionTitle = isArHome
+        ? "آخر تحليل صالح — بيانات استشعار قديمة"
+        : "Last valid analysis — outdated telemetry";
+      cautionBody = isArHome
+        ? "بيانات الاستشعار المحاكاة حالياً غير صالحة أو قديمة أو غير متصلة. التوصيات السابقة ليست حالية ولا ينبغي الاعتماد عليها؛ لن تُستعاد الحالة الحالية إلا بعد تحليل قياسات صالحة بنجاح."
+        : "Simulated telemetry is currently invalid, stale, or disconnected. Previous recommendations are NOT current; current analysis status will be restored only after valid measurements are successfully analyzed.";
+    } else if (recStatus === "actionable" && bestAlt) {
       cautionTone = "tone-success";
       cautionTitle = tr("caution_actionable_title", { liters: fmtNum(bestAlt.daily_liters) });
       cautionBody = tr("caution_actionable_body");
@@ -2577,6 +2593,8 @@
           </details>
         </div>
 
+        ${renderVfsStaleBanner(isAr)}
+
         <div class="dual-sim-grid">
           ${panels
         .map(
@@ -2722,6 +2740,25 @@
   }
 
   /* ===================== PHASE 9: VIRTUAL FIELD STATION (ESP32 PROTOTYPE) ===================== */
+  function renderVfsStaleBanner(isAr) {
+    if (!state.vfsStaleAnalysis) return "";
+    const ts = state.vfsStaleAnalysis.timestamp;
+    const heading = isAr
+      ? "آخر تحليل صالح — بيانات استشعار قديمة"
+      : "Last valid analysis — outdated telemetry";
+    const detail = isAr
+      ? "بيانات الاستشعار المحاكاة حالياً غير صالحة أو قديمة أو غير متصلة. التحليل والتوصيات السابقة المعروضة للاطلاع فقط وليست حالية؛ لن تُستعاد حالة التحليل الحالية إلا بعد تحليل قياسات صالحة بنجاح."
+      : "Simulated telemetry is currently invalid, stale, or disconnected. Previous analysis and recommendations are retained for reference only and are NOT current; current analysis status is restored only after valid measurements are successfully analyzed.";
+    return `
+      <div class="caution-banner tone-danger" id="vfs-stale-analysis-banner" role="alert">
+        <span aria-hidden="true">⚠️</span>
+        <div>
+          <strong>${esc(heading)}</strong>${ts ? ` <span class="ltr-num" style="font-size:0.8rem;">(${esc(ts)})</span>` : ""}
+          <p style="margin:4px 0 0;">${esc(detail)}</p>
+        </div>
+      </div>`;
+  }
+
   function vfsHeaders() {
     return {
       "Content-Type": "application/json",
@@ -2760,6 +2797,15 @@
       if (state.page === "simulation") renderActiveView();
     } catch (err) {
       state.vfsError = err.message;
+      if (state.vfsSyncedOverride || state.analysis?.input_provenance?.is_simulated_telemetry || state.vfsStaleAnalysis) {
+        state.vfsStaleAnalysis = {
+          reason: "disconnected",
+          timestamp: state.vfsSyncedOverride?.timestamp || state.vfsStaleAnalysis?.timestamp || null,
+          issues: [err.message || "Disconnected"],
+        };
+        state.vfsSyncedOverride = null;
+        updateStatusStrip();
+      }
       if (state.page === "simulation") renderActiveView();
     }
   }
@@ -2791,6 +2837,15 @@
     } catch (err) {
       state.vfsBusy = false;
       state.vfsError = err.message;
+      if (state.vfsSyncedOverride || state.analysis?.input_provenance?.is_simulated_telemetry || state.vfsStaleAnalysis) {
+        state.vfsStaleAnalysis = {
+          reason: "disconnected",
+          timestamp: state.vfsSyncedOverride?.timestamp || state.vfsStaleAnalysis?.timestamp || null,
+          issues: [err.message || "Disconnected"],
+        };
+        state.vfsSyncedOverride = null;
+        updateStatusStrip();
+      }
       stopVfsTimer();
       if (state.page === "simulation") renderActiveView();
     } finally {
@@ -2839,6 +2894,7 @@
       });
       state.vfsPipelineResult = resp;
       if (resp.pipeline_status === "analyzed_simulated_telemetry" && resp.analysis && resp.mapped_inputs) {
+        state.vfsStaleAnalysis = null;
         state.vfsSyncedOverride = {
           reported_irrigation_l_per_day: resp.mapped_inputs.reported_irrigation_l_per_day,
           ecw_ds_m: resp.mapped_inputs.salinity_value_ds_m,
@@ -2859,7 +2915,15 @@
         );
         state.vfState = vfRes;
       } else {
-        // Invalid, stale, or faulted telemetry MUST NOT override the scientific engine
+        // Invalid, stale, or faulted telemetry MUST NOT override the scientific engine;
+        // clearly mark any retained analysis as outdated until valid measurements are analyzed.
+        if (state.vfsSyncedOverride || state.analysis?.input_provenance?.is_simulated_telemetry || state.vfsStaleAnalysis) {
+          state.vfsStaleAnalysis = {
+            reason: resp.validation?.stale_data ? "stale" : "invalid",
+            timestamp: state.vfsSyncedOverride?.timestamp || state.vfsStaleAnalysis?.timestamp || null,
+            issues: resp.validation?.issues || [],
+          };
+        }
         state.vfsSyncedOverride = null;
       }
       if (!silent) state.vfsBusy = false;
@@ -2869,6 +2933,15 @@
     } catch (err) {
       if (!silent) state.vfsBusy = false;
       state.vfsError = err.message;
+      if (state.vfsSyncedOverride || state.analysis?.input_provenance?.is_simulated_telemetry || state.vfsStaleAnalysis) {
+        state.vfsStaleAnalysis = {
+          reason: "disconnected",
+          timestamp: state.vfsSyncedOverride?.timestamp || state.vfsStaleAnalysis?.timestamp || null,
+          issues: [err.message || "Disconnected"],
+        };
+        state.vfsSyncedOverride = null;
+        updateStatusStrip();
+      }
       if (state.page === "simulation") renderActiveView();
     } finally {
       if (!silent) state.vfsBusy = false;
@@ -3078,7 +3151,8 @@
     const sensors = health.sensors || {};
     const val = f.validation || {};
     const isBlocked = !val.valid_for_pipeline;
-    const isSynced = Boolean(state.vfsSyncedOverride);
+    const isStaleAnalysis = Boolean(state.vfsStaleAnalysis);
+    const isSynced = Boolean(state.vfsSyncedOverride) && !isStaleAnalysis;
     const scenarios = [
       { id: "normal", en: "Normal Conditions", ar: "ظروف عادية" },
       { id: "excess_irrigation", en: "Excess Irrigation", ar: "ري مفرط" },
@@ -3230,30 +3304,42 @@
 
         ${buildVfsTrendChartsHtml(vfs.history, isAr)}
 
-        <div class="vfs-pipeline-box ${isBlocked ? "is-blocked" : ""}" id="vfs-pipeline-status">
+        <div class="vfs-pipeline-box ${isBlocked || isStaleAnalysis ? "is-blocked" : ""}" id="vfs-pipeline-status">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
             <div>
               <strong>
                 ${isBlocked
         ? isAr
-          ? "🛡️ تم حجب القراءة غير الصالحة عن محرك التحليل العلمي"
-          : "🛡️ Invalid / Stale Telemetry Safely Blocked from Analysis Pipeline"
-        : isSynced
+          ? isStaleAnalysis
+            ? "🛡️ آخر تحليل صالح — بيانات استشعار قديمة (تم حجب القراءة غير الصالحة)"
+            : "🛡️ تم حجب القراءة غير الصالحة عن محرك التحليل العلمي"
+          : isStaleAnalysis
+            ? "🛡️ Last valid analysis — outdated telemetry (invalid/stale reading blocked)"
+            : "🛡️ Invalid / Stale Telemetry Safely Blocked from Analysis Pipeline"
+        : isStaleAnalysis
           ? isAr
-            ? "✅ القراءات المحاكاة الصالحة متصلة بمحرك التحليل العلمي (SIMULATED TELEMETRY)"
-            : "✅ Valid Simulated Telemetry Connected to FastAPI Analysis Pipeline (SIMULATED TELEMETRY)"
-          : isAr
-            ? "🔗 ربط القراءات المحاكاة الصالحة بمحرك التحليل العلمي الحالي"
-            : "🔗 Connect Valid Simulated Telemetry to Existing FastAPI Analysis Pipeline"
+            ? "⚠️ آخر تحليل صالح — بيانات استشعار قديمة (أعد التحليل بالقياسات الصالحة لاستعادة الحالة الحالية)"
+            : "⚠️ Last valid analysis — outdated telemetry (analyze valid measurements to restore current status)"
+          : isSynced
+            ? isAr
+              ? "✅ القراءات المحاكاة الصالحة متصلة بمحرك التحليل العلمي (SIMULATED TELEMETRY)"
+              : "✅ Valid Simulated Telemetry Connected to FastAPI Analysis Pipeline (SIMULATED TELEMETRY)"
+            : isAr
+              ? "🔗 ربط القراءات المحاكاة الصالحة بمحرك التحليل العلمي الحالي"
+              : "🔗 Connect Valid Simulated Telemetry to Existing FastAPI Analysis Pipeline"
       }
               </strong>
               <p class="muted" style="margin:4px 0 0;font-size:0.83rem;">
                 ${esc(
         isBlocked
           ? (val.issues || []).join(" ")
-          : isAr
-            ? "يتم تمرير ملوحة مياه الري (ECw) وحجم الري اليومي فقط بوسم SIMULATED TELEMETRY. لا تُستخدم الموصلية الظاهرية للتربة كـ ECe مخبري أبداً، وتبقى كافة ضوابط مراجعة المختص وعدم اليقين فعّالة."
-            : "Forwards ONLY valid irrigation-water ECw (EC25) and delivered volume (L/day) tagged as SIMULATED TELEMETRY. Bulk soil EC is NEVER treated as laboratory ECe, and all specialist-review & uncertainty guardrails remain intact."
+          : isStaleAnalysis
+            ? isAr
+              ? "التوصيات السابقة محتفظ بها للاطلاع فقط وليست حالية. اضغط «تحليل البيانات المحاكاة عبر المحرك» لتحليل القياسات الصالحة الحالية."
+              : "Previous recommendations are retained for reference only and are NOT current. Click Analyze Simulated Telemetry to restore current analysis status with valid measurements."
+            : isAr
+              ? "يتم تمرير ملوحة مياه الري (ECw) وحجم الري اليومي فقط بوسم SIMULATED TELEMETRY. لا تُستخدم الموصلية الظاهرية للتربة كـ ECe مخبري أبداً، وتبقى كافة ضوابط مراجعة المختص وعدم اليقين فعّالة."
+              : "Forwards ONLY valid irrigation-water ECw (EC25) and delivered volume (L/day) tagged as SIMULATED TELEMETRY. Bulk soil EC is NEVER treated as laboratory ECe, and all specialist-review & uncertainty guardrails remain intact."
       )}
               </p>
             </div>
@@ -3261,7 +3347,7 @@
               <button type="button" class="btn btn-primary" id="btn-vfs-analyze" style="min-height:42px;" ${state.vfsBusy ? "disabled" : ""}>
                 ${isAr ? "تحليل البيانات المحاكاة عبر المحرك" : "Analyze Simulated Telemetry"}
               </button>
-              ${isSynced
+              ${isSynced || isStaleAnalysis
         ? `<button type="button" class="btn btn-outline" id="btn-vfs-disconnect" style="min-height:42px;">${isAr ? "فصل المحاكاة" : "Exit Simulated Telemetry"
         }</button>`
         : ""
@@ -3309,6 +3395,7 @@
       disconnectBtn.onclick = () => {
         state.vfsSyncedOverride = null;
         state.vfsPipelineResult = null;
+        state.vfsStaleAnalysis = null;
         updateStatusStrip();
         refreshAnalysis();
       };
@@ -4057,7 +4144,8 @@
     const isSimTelem = Boolean(state.vfsSyncedOverride || state.analysis?.input_provenance?.is_simulated_telemetry);
     root.innerHTML = `
       <div class="section-stack">
-        ${isSimTelem
+        ${renderVfsStaleBanner(isAr)}
+        ${isSimTelem && !state.vfsStaleAnalysis
         ? `<div class="caution-banner" role="note">
                  <span aria-hidden="true">📡</span>
                  <div><strong>${isAr ? "بيانات استشعار محاكاة (SIMULATED TELEMETRY)" : "SIMULATED TELEMETRY Active"}:</strong> ${isAr
@@ -4220,6 +4308,7 @@
 
     root.innerHTML = `
       <div class="section-stack">
+        ${renderVfsStaleBanner(isAr)}
         <div class="card">
           <h2 class="section-title">📈 ${esc(tr("analytics_frontier"))}</h2>
           <div class="chart-box">${buildFrontierSvg(opt)}</div>

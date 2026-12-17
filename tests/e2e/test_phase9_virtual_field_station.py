@@ -203,3 +203,76 @@ def test_phase9_virtual_field_station_mobile_and_tablet_responsive(phase9_server
         tab_ctx.close()
 
         browser.close()
+
+
+@pytest.mark.e2e
+def test_phase9_stale_analysis_banner_en_ar_and_recovery(phase9_server: str):
+    """Regression test:
+    1. Analyze valid simulated telemetry -> current SIMULATED TELEMETRY status.
+    2. Switch to Sensor Failure -> retained analysis MUST be labeled
+       'Last valid analysis — outdated telemetry' (EN) and 'آخر تحليل صالح — بيانات استشعار قديمة' (AR)
+       across status strip, Simulation, and Home (never presenting previous recommendations as current).
+    3. Switching to Normal Conditions WITHOUT re-analyzing MUST keep stale status active.
+    4. Clicking 'Analyze Simulated Telemetry' on valid Normal telemetry MUST restore current analysis status.
+    """
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        console_errors: list[str] = []
+        page.on("pageerror", lambda err: console_errors.append(str(err)))
+
+        page.goto(f"{phase9_server}/?page=simulation", wait_until="networkidle")
+        page.locator("#virtual-field-station-panel").wait_for(state="visible", timeout=10000)
+
+        # 1. Analyze valid High Salinity telemetry -> current SIMULATED TELEMETRY status
+        page.click('[data-vfs-scenario="high_salinity"]')
+        page.wait_for_timeout(400)
+        page.click("#btn-vfs-analyze")
+        page.wait_for_timeout(700)
+        assert "SIMULATED TELEMETRY" in page.locator("#status-strip").inner_text()
+        assert page.locator("#vfs-stale-analysis-banner").count() == 0
+
+        # 2. Telemetry becomes stale/invalid (Sensor Failure) -> retained analysis labeled outdated (EN)
+        page.click('[data-vfs-scenario="sensor_failure"]')
+        page.wait_for_timeout(600)
+        assert "Last valid analysis — outdated telemetry" in page.locator("#status-vfs-stale-pill").inner_text()
+        assert "Last valid analysis — outdated telemetry" in page.locator("#vfs-stale-analysis-banner").inner_text()
+        assert "Last valid analysis — outdated telemetry" in page.locator("#vfs-pipeline-status").inner_text()
+
+        # Check Home view also refuses to present previous recommendations as current
+        page.click('#desktop-nav [data-page="home"]')
+        page.wait_for_timeout(450)
+        assert "Last valid analysis — outdated telemetry" in page.locator(".caution-banner").first.inner_text()
+
+        # Switch to Arabic RTL and verify Arabic stale-analysis label on Home & Simulation
+        page.click('.topbar [data-lang-btn="ar"]')
+        page.wait_for_timeout(500)
+        assert "آخر تحليل صالح — بيانات استشعار قديمة" in page.locator("#status-vfs-stale-pill").inner_text()
+        assert "آخر تحليل صالح — بيانات استشعار قديمة" in page.locator(".caution-banner").first.inner_text()
+
+        page.click('#desktop-nav [data-page="simulation"]')
+        page.wait_for_timeout(500)
+        assert "آخر تحليل صالح — بيانات استشعار قديمة" in page.locator("#vfs-stale-analysis-banner").inner_text()
+
+        # Switch back to English for recovery check
+        page.click('.topbar [data-lang-btn="en"]')
+        page.wait_for_timeout(450)
+
+        # 3. Switching back to Normal Conditions alone MUST NOT clear stale status until analyzed
+        page.click('[data-vfs-scenario="normal"]')
+        page.wait_for_timeout(450)
+        assert page.locator("#vfs-stale-analysis-banner").count() == 1
+        assert "Last valid analysis — outdated telemetry" in page.locator("#status-vfs-stale-pill").inner_text()
+
+        # 4. Analyzing valid Normal measurements restores current analysis status
+        page.click("#btn-vfs-analyze")
+        page.wait_for_timeout(700)
+        assert page.locator("#vfs-stale-analysis-banner").count() == 0
+        assert page.locator("#status-vfs-stale-pill").count() == 0
+        assert "SIMULATED TELEMETRY" in page.locator("#status-strip").inner_text()
+        assert "Valid Simulated Telemetry Connected" in page.locator("#vfs-pipeline-status").inner_text()
+
+        assert not console_errors, f"Uncaught page errors: {console_errors}"
+        browser.close()
+
