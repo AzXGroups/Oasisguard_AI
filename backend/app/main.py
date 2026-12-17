@@ -621,6 +621,7 @@ def create_app() -> FastAPI:
         return {
             "provider": active.llm_provider,
             "model": active.gemini_model,
+            "fallback_model": active.gemini_fallback_model,
             "api_key_configured": configured,
             "offline_fallback_available": True,
             "timeout_seconds": active.llm_timeout_seconds,

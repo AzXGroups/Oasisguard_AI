@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     llm_provider: str = "gemini"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-2.5-flash"
+    gemini_fallback_model: str | None = "gemini-3.1-flash-lite"
     gemini_base_url: str = "https://generativelanguage.googleapis.com"
     llm_timeout_seconds: float = 25.0
     llm_rate_limit_rpm: int = 20

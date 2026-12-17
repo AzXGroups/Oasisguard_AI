@@ -451,6 +451,7 @@ class GeminiProvider:
 def build_provider(
     settings: Settings,
     client: httpx.Client | None = None,
+    model_override: str | None = None,
 ) -> LLMProvider | None:
     provider_name = settings.llm_provider.strip().lower()
     if provider_name == "gemini":
@@ -459,7 +460,7 @@ def build_provider(
             return None
         return GeminiProvider(
             api_key=key,
-            model=settings.gemini_model,
+            model=model_override or settings.gemini_model,
             base_url=settings.gemini_base_url,
             client=client,
         )
@@ -1678,14 +1679,43 @@ def run_copilot_chat(
         }
 
     system_prompt = build_system_prompt(lang, context, audience=audience)
+    active_provider = provider
+    failover_used = False
     try:
-        raw_reply = provider.generate(
-            system_prompt=system_prompt,
-            user_prompt=question,
-            history=bounded_history,
-            timeout_s=settings.llm_timeout_seconds,
-        )
-        upstream_status = getattr(provider, "last_http_status", 200)
+        try:
+            raw_reply = active_provider.generate(
+                system_prompt=system_prompt,
+                user_prompt=question,
+                history=bounded_history,
+                timeout_s=settings.llm_timeout_seconds,
+            )
+        except CopilotError as primary_exc:
+            # Bounded single-hop failover to verified secondary text model on transient 503/5xx/429/404/timeout
+            # (never on 401/403 authentication errors; deterministic fallback & all guardrails remain intact).
+            fallback_model = getattr(settings, "gemini_fallback_model", None)
+            should_failover = (
+                primary_exc.category in ("provider_error", "quota_exceeded", "timeout")
+                and primary_exc.http_status not in (400, 401, 403)
+                and provider_override is None
+                and bool(fallback_model)
+                and fallback_model != getattr(active_provider, "model", None)
+            )
+            if not should_failover:
+                raise
+            alt_provider = build_provider(settings, client=http_client, model_override=fallback_model)
+            if alt_provider is None:
+                raise
+            active_provider = alt_provider
+            failover_used = True
+            secondary_timeout = min(float(settings.llm_timeout_seconds), 18.0)
+            raw_reply = active_provider.generate(
+                system_prompt=system_prompt,
+                user_prompt=question,
+                history=bounded_history,
+                timeout_s=secondary_timeout,
+            )
+
+        upstream_status = getattr(active_provider, "last_http_status", 200)
         if not normalize_latex_and_markdown_text(raw_reply).strip():
             raise CopilotError(
                 "LLM response rejected by post-generation guardrails (empty after normalization).",
@@ -1701,6 +1731,8 @@ def run_copilot_chat(
             audience=audience,
             requires_advisory_caveat=_is_advisory_or_schedule_query(question),
         )
+        if failover_used:
+            flags = [*flags, "secondary_model_failover"]
         if not guarded_reply.strip():
             raise CopilotError(
                 "LLM response rejected by post-generation guardrails.",
@@ -1711,8 +1743,8 @@ def run_copilot_chat(
             guarded_reply, context, lang, audience=audience, intent=intent, question=question
         )
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-        provider_name = getattr(provider, "name", settings.llm_provider)
-        model_name = getattr(provider, "model", settings.gemini_model)
+        provider_name = getattr(active_provider, "name", settings.llm_provider)
+        model_name = getattr(active_provider, "model", settings.gemini_model)
         emit_copilot_diagnostic_log(
             correlation_id=correlation_id,
             mode_used="llm",
