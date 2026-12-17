@@ -41,10 +41,11 @@ from app.schemas import (
     FarmUpdate,
     HistoricalSimulationRequest,
     ReportExportRequest,
+    TtsPreviewRequest,
     TtsSynthesizeRequest,
 )
 from app.services import run_analysis
-from app.tts import TtsRateLimitExceeded, synthesize_tts_audio, tts_status_payload
+from app.tts import TtsRateLimitExceeded, synthesize_tts_audio, synthesize_tts_preview, tts_status_payload
 from app.weather import WeatherError, fetch_open_meteo_et0, resolve_weather_et0
 from oasisguard.decision.historical_simulation import (
     HistoricalSimulationConfig,
@@ -694,8 +695,42 @@ def create_app() -> FastAPI:
                     text=payload.text,
                     lang=payload.lang,
                     settings=active,
+                    voice_name=payload.voice_name,
                     source_kind=payload.source_kind,
                     external_tts_consent=payload.external_tts_consent,
+                    client_key=limiter_key,
+                )
+            )
+            if out.get("correlation_id"):
+                response.headers["X-OasisGuard-Correlation-Id"] = str(out["correlation_id"])
+            return out
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except TtsRateLimitExceeded as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+    @app.post(
+        "/api/v1/tts/preview",
+        tags=["copilot"],
+        dependencies=[Depends(require_write_or_demo_session_auth)],
+    )
+    async def tts_preview(
+        payload: TtsPreviewRequest,
+        request: Request,
+        response: Response,
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        """Cached short voice preview clip for comparing prebuilt Gemini advisor voices (Charon, Aoede, Sulafat)."""
+        client_host = request.client.host if request.client else "local"
+        session_id = resolve_session_id(request)
+        limiter_key = f"tts:{session_id or client_host}"
+        try:
+            out = await anyio.to_thread.run_sync(
+                partial(
+                    synthesize_tts_preview,
+                    lang=payload.lang,
+                    voice_name=payload.voice_name,
+                    settings=active,
                     client_key=limiter_key,
                 )
             )

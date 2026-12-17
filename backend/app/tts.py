@@ -23,6 +23,39 @@ from oasisguard.voice_accessibility import expand_scientific_text_for_speech
 
 LOGGER = logging.getLogger("oasisguard.tts")
 
+SUPPORTED_TTS_VOICES: tuple[dict[str, str], ...] = (
+    {
+        "id": "Charon",
+        "label_en": "Charon — Calm, informative advisor",
+        "label_ar": "شارون — مستشار هادئ وواضح",
+        "style": "informative_calm",
+    },
+    {
+        "id": "Aoede",
+        "label_en": "Aoede — Warm, expressive advisor",
+        "label_ar": "آويدي — مستشارة دافئة ومعبّرة",
+        "style": "warm_expressive",
+    },
+    {
+        "id": "Sulafat",
+        "label_en": "Sulafat — Warm, reassuring advisor",
+        "label_ar": "سلافات — مستشارة دافئة ومطمئنة",
+        "style": "warm_reassuring",
+    },
+)
+ALLOWED_TTS_VOICE_IDS: frozenset[str] = frozenset(v["id"] for v in SUPPORTED_TTS_VOICES)
+
+VOICE_PREVIEW_SCRIPTS: dict[str, str] = {
+    "en": (
+        "Hello from OasisGuard. Today's demo crop water need is 6,353 litres per day across 50 date palms. "
+        "Remember, these are modeled advisory estimates and specialist review is recommended before changing irrigation."
+    ),
+    "ar": (
+        "مرحباً بك في أويسس جارد. الاحتياج اليومي المقدر للمحصول في العرض التجريبي هو 6,353 لتر يومياً لخمسين نخلة. "
+        "تذكّر أن هذه تقديرات نموذجية إرشادية ويُوصى بمراجعة مختص قبل تعديل جدول الري."
+    ),
+}
+
 TtsFallbackCategory = Literal[
     "tts_disabled",
     "private_farm_consent_required",
@@ -217,21 +250,34 @@ def normalize_audio_to_wav(raw_bytes: bytes, mime_type: str) -> tuple[bytes, str
     return raw_bytes, mime_type
 
 
-def build_tts_prompt(spoken_text: str, lang: Literal["en", "ar"]) -> str:
-    """Wrap expanded spoken text with friendly, lively, reassuring female advisor delivery instructions preserving exact numbers & warnings."""
+def build_tts_prompt(
+    spoken_text: str,
+    lang: Literal["en", "ar"],
+    voice_name: str = "Charon",
+) -> str:
+    """Wrap expanded spoken text with warm, natural, conversational advisor delivery preserving exact numbers & warnings."""
+    is_female = voice_name in {"Aoede", "Sulafat"}
     if lang == "ar":
+        persona_ar = (
+            "تحدثي كمستشارة زراعية ودودة وخبيرة في محادثة طبيعية بصوت نسائي دافئ وحيوي بنبرة معبّرة وتوقفات طبيعية وأسلوب مطمئن"
+            if is_female
+            else "تحدث كمستشار زراعي ودود وخبير في محادثة طبيعية بصوت هادئ ودافئ وواضح وبنبرة معبّرة وتوقفات طبيعية وأسلوب مطمئن"
+        )
         return (
-            "تحدثي كمستشارة زراعية ودودة وخبيرة في محادثة طبيعية. "
-            "استخدمي صوتاً نسائياً دافئاً وحيوياً بنبرة معبّرة وتوقفات طبيعية وأسلوب مطمئن، "
-            "وتجنبي الإلقاء الآلي والرتابة والمبالغة في الحماس. "
-            "اقرئي الملخص الزراعي التالي بدقة دون إضافة أو حذف أو تغيير أي أرقام أو استنتاجات أو تحذيرات سلامة:\n\n"
+            f"{persona_ar}، وتجنب الإلقاء الآلي والرتابة والمبالغة في الحماس. "
+            "اقرأ الملخص الزراعي التالي بدقة دون إضافة أو حذف أو تغيير أي أرقام أو وحدات أو استنتاجات أو تحذيرات سلامة:\n\n"
             f"{spoken_text}"
         )
+    voice_desc_en = (
+        "a warm, lively female voice with expressive intonation, natural pauses, and a reassuring tone"
+        if is_female
+        else "a warm, calm, clear advisor voice with natural conversational intonation, measured pauses, and a reassuring tone"
+    )
     return (
-        "Speak like a friendly, knowledgeable agricultural advisor having a natural conversation. "
-        "Use a warm, lively female voice with expressive intonation, natural pauses, and a reassuring tone. "
+        f"Speak like a friendly, knowledgeable agricultural advisor having a natural conversation. "
+        f"Use {voice_desc_en}. "
         "Avoid robotic narration, monotonous pacing, and exaggerated enthusiasm. "
-        "Read the following agricultural summary aloud accurately without adding, removing, or altering any numbers, conclusions, or safety warnings:\n\n"
+        "Read the following agricultural summary aloud accurately without adding, removing, or altering any numbers, units, conclusions, or safety warnings:\n\n"
         f"{spoken_text}"
     )
 
@@ -345,6 +391,7 @@ class GeminiTtsProvider:
 def build_tts_provider(
     settings: Settings,
     client: httpx.Client | None = None,
+    model_override: str | None = None,
 ) -> TtsProvider | None:
     if not settings.tts_enabled:
         return None
@@ -353,30 +400,34 @@ def build_tts_provider(
         return None
     return GeminiTtsProvider(
         api_key=key,
-        model=settings.gemini_tts_model,
+        model=model_override or settings.gemini_tts_model,
         base_url=settings.gemini_base_url,
         client=client,
     )
 
 
 def tts_status_payload(settings: Settings) -> dict[str, Any]:
-    """Return non-sensitive Gemini TTS capability status for frontend coordination."""
+    """Return non-sensitive Gemini TTS capability status and selectable voice catalog."""
     return {
         "enabled": bool(settings.tts_enabled),
         "provider": "gemini",
         "model": settings.gemini_tts_model,
+        "fallback_model": settings.gemini_tts_fallback_model,
+        "default_voice": settings.gemini_tts_voice_en,
         "voice_en": settings.gemini_tts_voice_en,
         "voice_ar": settings.gemini_tts_voice_ar,
+        "available_voices": [dict(v) for v in SUPPORTED_TTS_VOICES],
         "api_key_configured": bool(settings.resolve_gemini_api_key()),
         "ready": bool(settings.tts_enabled and settings.resolve_gemini_api_key()),
         "browser_fallback_available": True,
+        "arabic_english_voice_blocked": True,
         "rate_limit_rpm": settings.tts_rate_limit_rpm,
         "max_chars": settings.tts_max_chars,
         "demo_cache_entries": get_demo_audio_cache().size(),
         "private_farm_requires_consent": True,
         "billing_note": (
-            "Gemini TTS models may require a billing-enabled Gemini API project; "
-            "free browser speech synthesis is always available automatically as fallback."
+            "gemini-2.5-flash-preview-tts supports Google AI Studio Free Tier interactive limits; "
+            "free browser speech synthesis is always available as automatic fallback (Arabic never uses English-only system voices)."
         ),
     }
 
@@ -386,6 +437,7 @@ def synthesize_tts_audio(
     lang: Literal["en", "ar"],
     settings: Settings,
     *,
+    voice_name: str | None = None,
     source_kind: Literal["synthetic_demo", "private_farm"] = "synthetic_demo",
     external_tts_consent: bool = False,
     client_key: str = "local",
@@ -393,8 +445,9 @@ def synthesize_tts_audio(
     http_client: httpx.Client | None = None,
 ) -> dict[str, Any]:
     """
-    Generate optional Gemini TTS audio on-demand with privacy consent enforcement,
-    synthetic demo audio caching, per-client rate limiting, and clean browser fallback metadata.
+    Generate optional Gemini TTS audio on-demand with selectable prebuilt voices (Charon, Aoede, Sulafat),
+    privacy consent enforcement, synthetic demo audio caching, per-client rate limiting,
+    optional model fallback on HTTP 404, and clean browser fallback metadata.
     """
     t0 = time.perf_counter()
     correlation_id = uuid.uuid4().hex[:12]
@@ -409,20 +462,25 @@ def synthesize_tts_audio(
         tail = expanded[-220:]
         expanded = f"{head}. {tail}" if tail not in head else head
 
-    voice_name = settings.gemini_tts_voice_ar if lang == "ar" else settings.gemini_tts_voice_en
+    default_voice = settings.gemini_tts_voice_ar if lang == "ar" else settings.gemini_tts_voice_en
+    selected_voice = voice_name or default_voice
+    if selected_voice not in ALLOWED_TTS_VOICE_IDS:
+        raise ValueError(f"Unsupported TTS voice '{selected_voice}'. Allowed voices: {', '.join(sorted(ALLOWED_TTS_VOICE_IDS))}.")
 
     def _browser_fallback(
         reason: str,
         category: TtsFallbackCategory,
         http_status: int | None = None,
+        model_used: str | None = None,
     ) -> dict[str, Any]:
+        active_model = model_used or settings.gemini_tts_model
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         emit_tts_diagnostic_log(
             correlation_id=correlation_id,
             mode_used="browser_fallback",
             provider="gemini",
-            model=settings.gemini_tts_model,
-            voice_name=voice_name,
+            model=active_model,
+            voice_name=selected_voice,
             lang=lang,
             source_kind=source_kind,
             cached=False,
@@ -442,8 +500,8 @@ def synthesize_tts_audio(
             "latency_ms": latency_ms,
             "correlation_id": correlation_id,
             "provider": "gemini",
-            "model": settings.gemini_tts_model,
-            "voice_name": voice_name,
+            "model": active_model,
+            "voice_name": selected_voice,
             "lang": lang,
             "cached": False,
             "mime_type": None,
@@ -466,7 +524,7 @@ def synthesize_tts_audio(
     # 3. Synthetic demo cache lookup BEFORE consuming external API call (never cache private farm data)
     cache_key: str | None = None
     if source_kind == "synthetic_demo":
-        digest = hashlib.sha256(f"{provider.model}|{voice_name}|{lang}|{expanded}".encode("utf-8")).hexdigest()
+        digest = hashlib.sha256(f"{provider.model}|{selected_voice}|{lang}|{expanded}".encode("utf-8")).hexdigest()
         cache_key = digest
         hit = get_demo_audio_cache().get(digest)
         if hit is not None:
@@ -475,8 +533,8 @@ def synthesize_tts_audio(
                 correlation_id=correlation_id,
                 mode_used="gemini_tts",
                 provider=getattr(provider, "name", "gemini"),
-                model=getattr(provider, "model", settings.gemini_tts_model),
-                voice_name=voice_name,
+                model=hit.get("model") or getattr(provider, "model", settings.gemini_tts_model),
+                voice_name=selected_voice,
                 lang=lang,
                 source_kind=source_kind,
                 cached=True,
@@ -496,8 +554,8 @@ def synthesize_tts_audio(
                 "latency_ms": latency_ms,
                 "correlation_id": correlation_id,
                 "provider": getattr(provider, "name", "gemini"),
-                "model": getattr(provider, "model", settings.gemini_tts_model),
-                "voice_name": voice_name,
+                "model": hit.get("model") or getattr(provider, "model", settings.gemini_tts_model),
+                "voice_name": selected_voice,
                 "lang": lang,
                 "cached": True,
                 "mime_type": hit["mime_type"],
@@ -516,7 +574,7 @@ def synthesize_tts_audio(
             mode_used="browser_fallback",
             provider="gemini",
             model=settings.gemini_tts_model,
-            voice_name=voice_name,
+            voice_name=selected_voice,
             lang=lang,
             source_kind=source_kind,
             cached=False,
@@ -530,33 +588,56 @@ def synthesize_tts_audio(
         )
         raise TtsRateLimitExceeded(str(exc)) from exc
 
-    # 5. Call Gemini 3.8 Flash-Lite TTS with verbatim warm/lively agricultural advisor delivery
-    prompt_text = build_tts_prompt(expanded, lang=lang)
+    # 5. Call Gemini TTS with verbatim advisor delivery (automatic fallback model only on HTTP 404 model_unavailable)
+    prompt_text = build_tts_prompt(expanded, lang=lang, voice_name=selected_voice)
+    active_provider = provider
     try:
-        audio_bytes, mime_type = provider.synthesize(
+        audio_bytes, mime_type = active_provider.synthesize(
             prompt_text=prompt_text,
-            voice_name=voice_name,
+            voice_name=selected_voice,
             timeout_s=settings.tts_timeout_seconds,
         )
     except TtsError as exc:
-        return _browser_fallback(str(exc), exc.category, exc.http_status)
+        fallback_model = settings.gemini_tts_fallback_model
+        if (
+            exc.category == "model_unavailable"
+            and provider_override is None
+            and fallback_model
+            and fallback_model != active_provider.model
+        ):
+            alt_provider = build_tts_provider(settings, client=http_client, model_override=fallback_model)
+            if alt_provider is not None:
+                try:
+                    active_provider = alt_provider
+                    audio_bytes, mime_type = active_provider.synthesize(
+                        prompt_text=prompt_text,
+                        voice_name=selected_voice,
+                        timeout_s=settings.tts_timeout_seconds,
+                    )
+                except TtsError as exc2:
+                    return _browser_fallback(str(exc2), exc2.category, exc2.http_status, model_used=active_provider.model)
+            else:
+                return _browser_fallback(str(exc), exc.category, exc.http_status, model_used=active_provider.model)
+        else:
+            return _browser_fallback(str(exc), exc.category, exc.http_status, model_used=active_provider.model)
 
     audio_b64 = base64.b64encode(audio_bytes).decode("ascii")
+    active_model = getattr(active_provider, "model", settings.gemini_tts_model)
     if cache_key is not None:
         get_demo_audio_cache().put(
             cache_key,
-            {"mime_type": mime_type, "audio_base64": audio_b64},
+            {"mime_type": mime_type, "audio_base64": audio_b64, "model": active_model},
             max_entries=settings.tts_cache_max_entries,
         )
 
     latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-    upstream_status = getattr(provider, "last_http_status", 200)
+    upstream_status = getattr(active_provider, "last_http_status", 200)
     emit_tts_diagnostic_log(
         correlation_id=correlation_id,
         mode_used="gemini_tts",
-        provider=getattr(provider, "name", "gemini"),
-        model=getattr(provider, "model", settings.gemini_tts_model),
-        voice_name=voice_name,
+        provider=getattr(active_provider, "name", "gemini"),
+        model=active_model,
+        voice_name=selected_voice,
         lang=lang,
         source_kind=source_kind,
         cached=False,
@@ -575,12 +656,36 @@ def synthesize_tts_audio(
         "upstream_http_status": upstream_status,
         "latency_ms": latency_ms,
         "correlation_id": correlation_id,
-        "provider": getattr(provider, "name", "gemini"),
-        "model": getattr(provider, "model", settings.gemini_tts_model),
-        "voice_name": voice_name,
+        "provider": getattr(active_provider, "name", "gemini"),
+        "model": active_model,
+        "voice_name": selected_voice,
         "lang": lang,
         "cached": False,
         "mime_type": mime_type,
         "audio_base64": audio_b64,
         "spoken_text": expanded,
     }
+
+
+def synthesize_tts_preview(
+    lang: Literal["en", "ar"],
+    voice_name: str,
+    settings: Settings,
+    *,
+    client_key: str = "local",
+    provider_override: TtsProvider | None = None,
+    http_client: httpx.Client | None = None,
+) -> dict[str, Any]:
+    """Generate or serve a cached synthetic preview clip for comparing prebuilt advisor voices."""
+    script = VOICE_PREVIEW_SCRIPTS["ar" if lang == "ar" else "en"]
+    return synthesize_tts_audio(
+        text=script,
+        lang=lang,
+        settings=settings,
+        voice_name=voice_name,
+        source_kind="synthetic_demo",
+        external_tts_consent=False,
+        client_key=client_key,
+        provider_override=provider_override,
+        http_client=http_client,
+    )

@@ -55,8 +55,13 @@ def test_tts_disabled_by_default_and_status_exposes_zero_secrets(tmp_path: Path)
     status = tts_status_payload(settings)
     assert status["enabled"] is False
     assert status["ready"] is False
-    assert status["model"] == "gemini-3.8-flash-lite-tts"
-    assert status["voice_en"] == "Sulafat"
+    assert status["model"] == "gemini-2.5-flash-preview-tts"
+    assert status["fallback_model"] == "gemini-3.8-flash-lite-tts"
+    assert status["default_voice"] == "Charon"
+    assert status["voice_en"] == "Charon"
+    assert status["voice_ar"] == "Charon"
+    assert [v["id"] for v in status["available_voices"]] == ["Charon", "Aoede", "Sulafat"]
+    assert status["arabic_english_voice_blocked"] is True
     assert status["browser_fallback_available"] is True
     assert status["private_farm_requires_consent"] is True
     assert "SUPER-SECRET-NEVER-LEAK" not in json.dumps(status)
@@ -165,7 +170,7 @@ def test_gemini_tts_pcm_to_wav_conversion_verbatim_prompt_and_synthetic_demo_cac
         assert len(captured_requests) == 2
         ar_prompt = captured_requests[1]["contents"][0]["parts"][0]["text"]
         assert "مستشارة زراعية ودودة وخبيرة" in ar_prompt
-        assert "صوتاً نسائياً دافئاً وحيوياً" in ar_prompt
+        assert "بصوت نسائي دافئ وحيوي" in ar_prompt
         assert "6,353 لتر يومياً" in ar_prompt
         assert "ديسي سيمنز لكل متر" in ar_prompt
         assert "مهندس زراعي" in ar_prompt
@@ -374,3 +379,121 @@ def test_tts_structured_diagnostic_logging_and_zero_secret_or_private_text_leak(
         )
     assert r_404["fallback_category"] == "model_unavailable"
     assert r_404["upstream_http_status"] == 404
+
+
+def test_tts_prebuilt_voices_charon_aoede_sulafat_preview_and_model_fallback(tmp_path: Path, monkeypatch) -> None:
+    """Verify Charon, Aoede, and Sulafat voices in EN & AR, automatic 404 fallback between
+    TTS models, strict voice allowlisting (422), and secured /api/v1/tts/preview endpoint."""
+    from app.tts import synthesize_tts_preview
+
+    get_demo_audio_cache().clear()
+    get_tts_rate_limiter(30).reset()
+    settings = _make_settings(
+        tmp_path,
+        gemini_tts_model="gemini-2.5-flash-preview-tts",
+        gemini_tts_fallback_model="gemini-3.8-flash-lite-tts",
+        gemini_tts_voice_en="Charon",
+        gemini_tts_voice_ar="Charon",
+        tts_rate_limit_rpm=30,
+    )
+    pcm_b64 = base64.b64encode(_fake_pcm_bytes()).decode("ascii")
+    seen_voices: list[tuple[str, str]] = []
+
+    def multi_voice_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        vname = body["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"]
+        prompt = body["contents"][0]["parts"][0]["text"]
+        seen_voices.append((vname, prompt))
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;codec=pcm;rate=24000", "data": pcm_b64}}]}}]},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(multi_voice_handler)) as client:
+        for voice in ("Charon", "Aoede", "Sulafat"):
+            res_en = synthesize_tts_audio(
+                "Estimated crop water need is 6,353 L/day. Modeled ECe_ss is 3.27 dS/m. Specialist review is required.",
+                lang="en",
+                settings=settings,
+                source_kind="synthetic_demo",
+                voice_name=voice,
+                http_client=client,
+            )
+            assert res_en["mode_used"] == "gemini_tts"
+            assert res_en["voice_name"] == voice
+            assert res_en["mime_type"] == "audio/wav"
+            assert base64.b64decode(res_en["audio_base64"])[:4] == b"RIFF"
+
+            res_ar = synthesize_tts_preview(lang="ar", voice_name=voice, settings=settings, http_client=client)
+            assert res_ar["mode_used"] == "gemini_tts"
+            assert res_ar["voice_name"] == voice
+            assert "6,353" in res_ar["spoken_text"]
+            assert "تقديرات نموذجية" in res_ar["spoken_text"]
+
+        # Preview cache hit on second identical Charon AR preview -> zero extra API calls
+        before_calls = len(seen_voices)
+        res_ar_cached = synthesize_tts_preview(lang="ar", voice_name="Charon", settings=settings, http_client=client)
+        assert res_ar_cached["cached"] is True
+        assert len(seen_voices) == before_calls
+
+    assert [v for v, _ in seen_voices[:6]] == ["Charon", "Charon", "Aoede", "Aoede", "Sulafat", "Sulafat"]
+    # Charon uses calm knowledgeable advisor framing; Aoede/Sulafat use warm lively female advisor framing
+    assert "warm, calm, clear advisor voice" in seen_voices[0][1].lower()
+    assert "warm, lively female voice" in seen_voices[2][1].lower()
+    assert "6,353 litres per day" in seen_voices[0][1]
+    assert "3.27 deci-siemens per meter" in seen_voices[0][1]
+    assert "Specialist review is required" in seen_voices[0][1]
+
+    # Automatic 404 fallback from primary model -> fallback model
+    get_demo_audio_cache().clear()
+    tried_urls: list[str] = []
+
+    def fallback_404_handler(request: httpx.Request) -> httpx.Response:
+        tried_urls.append(str(request.url))
+        if "gemini-2.5-flash-preview-tts" in str(request.url):
+            return httpx.Response(404, json={"error": {"message": "Preview TTS model not found"}})
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;codec=pcm;rate=24000", "data": pcm_b64}}]}}]},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(fallback_404_handler)) as client:
+        fb_ok = synthesize_tts_audio(
+            "Crop water need is 6,353 L/day.",
+            lang="en",
+            settings=settings,
+            source_kind="synthetic_demo",
+            voice_name="Charon",
+            http_client=client,
+        )
+    assert fb_ok["mode_used"] == "gemini_tts"
+    assert fb_ok["model"] == "gemini-3.8-flash-lite-tts"
+    assert len(tried_urls) == 2
+
+    # FastAPI /api/v1/tts/preview auth + strict voice allowlist (422 on unknown voice)
+    monkeypatch.setenv("OASISGUARD_DATABASE_PATH", str(tmp_path / "preview_api.db"))
+    monkeypatch.setenv("OASISGUARD_PUBLIC_DEMO_MODE", "true")
+    monkeypatch.setenv("OASISGUARD_INTERNAL_API_TOKEN", "preview-s2s")
+    monkeypatch.setenv("OASISGUARD_SESSION_SECRET", "preview-hmac")
+    monkeypatch.setenv("OASISGUARD_TTS_ENABLED", "false")
+    get_settings.cache_clear()
+    try:
+        api_client = TestClient(create_app())
+        assert api_client.post("/api/v1/tts/preview", json={"lang": "en", "voice_name": "Charon"}).status_code == 401
+        csrf = api_client.post("/api/v1/session/demo").json()["csrf_token"]
+        bad = api_client.post(
+            "/api/v1/tts/preview",
+            headers={"X-OasisGuard-CSRF-Token": csrf},
+            json={"lang": "en", "voice_name": "UnknownVoice"},
+        )
+        assert bad.status_code == 422
+        good = api_client.post(
+            "/api/v1/tts/preview",
+            headers={"X-OasisGuard-CSRF-Token": csrf},
+            json={"lang": "ar", "voice_name": "Charon"},
+        )
+        assert good.status_code == 200
+        assert good.json()["voice_name"] == "Charon"
+        assert "no-store" in good.headers.get("cache-control", "").lower()
+    finally:
+        get_settings.cache_clear()

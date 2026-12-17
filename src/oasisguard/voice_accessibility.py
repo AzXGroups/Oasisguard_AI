@@ -313,8 +313,12 @@ def render_voice_accessibility_html(
   if (window.speechSynthesis.getVoices) window.speechSynthesis.getVoices();
   playBtn.addEventListener("click", () => {{
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(TEXT);
     const chosen = pickVoice(LANG);
+    if (LANG.startsWith("ar") && !chosen) {{
+      statusEl.textContent = "لا يتوفر صوت عربي مثبت على هذا الجهاز؛ لن يُقرأ النص العربي بصوت إنجليزي.";
+      return;
+    }}
+    const u = new SpeechSynthesisUtterance(TEXT);
     if (chosen) {{
       u.voice = chosen;
       u.lang = chosen.lang || LANG;
@@ -322,7 +326,7 @@ def render_voice_accessibility_html(
       u.lang = LANG;
     }}
     u.rate = RATE;
-    u.pitch = 1.0;
+    u.pitch = 1.03;
     window.speechSynthesis.speak(u);
   }});
   stopBtn.addEventListener("click", () => {{

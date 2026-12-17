@@ -582,6 +582,112 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
         assert ipage.evaluate("() => window.__playCalls") >= 2
         assert "Pause" in ipage.locator("#btn-home-pause").inner_text()
         inter_ctx.close()
+
+        # --- 6. VOICE SELECTION (Charon / Aoede / Sulafat), VOICE PREVIEW & STRICT ARABIC NON-ENGLISH GUARD ---
+        vp_ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        vpage = vp_ctx.new_page()
+        vpage.on("pageerror", lambda err: errors.append(f"voice-preview pageerror: {err}"))
+        # Browser with ONLY English voices (zero Arabic voices) to verify strict Arabic non-English guard!
+        vpage.add_init_script("""(() => {
+          window.__spokenEnOnly = [];
+          window.__audioPlayedInline = [];
+          const synthMock = {
+            getVoices: () => [
+              { name: 'Microsoft Zira - English (United States)', lang: 'en-US', localService: true, default: true },
+              { name: 'Microsoft Aria Online (Natural) - English (United States)', lang: 'en-US', localService: false, default: false },
+            ],
+            addEventListener: () => {},
+            cancel: () => {},
+            speak: (u) => { window.__spokenEnOnly.push({ text: u.text, lang: u.lang, voice: u.voice ? u.voice.name : null }); },
+          };
+          class MockUtterance { constructor(t) { this.text = t; this.lang = ''; this.rate = 1; this.pitch = 1; this.volume = 1; this.voice = null; } }
+          class InlineAudio {
+            constructor(src) { this.src = src || ''; this.playsInline = false; this.paused = true; this.currentTime = 0; }
+            play() { this.paused = false; window.__audioPlayedInline.push({ src: this.src, playsInline: this.playsInline }); return Promise.resolve(); }
+            pause() { this.paused = true; }
+          }
+          Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: MockUtterance, configurable: true, writable: true });
+          Object.defineProperty(window, 'speechSynthesis', { value: synthMock, configurable: true, writable: true });
+          Object.defineProperty(window, 'Audio', { value: InlineAudio, configurable: true, writable: true });
+        })();""")
+
+        preview_payloads: list[dict] = []
+        vpage.route(
+            "**/api/v1/tts/status",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "enabled": True,
+                    "ready": True,
+                    "api_key_configured": True,
+                    "model": "gemini-2.5-flash-preview-tts",
+                    "default_voice": "Charon",
+                    "available_voices": [
+                        {"id": "Charon", "label_en": "Charon — Calm, informative advisor", "label_ar": "شارون — مستشار هادئ وواضح"},
+                        {"id": "Aoede", "label_en": "Aoede — Warm, expressive advisor", "label_ar": "آويدي — مستشارة دافئة ومعبّرة"},
+                        {"id": "Sulafat", "label_en": "Sulafat — Warm, reassuring advisor", "label_ar": "سلافات — مستشارة دافئة ومطمئنة"},
+                    ],
+                    "browser_fallback_available": True,
+                    "arabic_english_voice_blocked": True,
+                }),
+            ),
+        )
+        vpage.route(
+            "**/api/v1/tts/preview",
+            lambda route: (
+                preview_payloads.append(json.loads(route.request.post_data or "{}")),
+                route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps({
+                        "mode_used": "gemini_tts",
+                        "voice_name": json.loads(route.request.post_data or "{}").get("voice_name", "Charon"),
+                        "mime_type": "audio/wav",
+                        "audio_base64": tiny_wav_b64,
+                        "cached": False,
+                    }),
+                ),
+            )[-1],
+        )
+
+        vpage.goto(f"{voice_server}/", wait_until="networkidle")
+        vpage.wait_for_selector("#home-voice-select", timeout=12000)
+
+        # Verify all 3 voices present, Charon default, 0px mobile overflow, and preview calls /tts/preview with selected voice
+        voice_vals = vpage.locator("#home-voice-select option").evaluate_all("els => els.map(e => e.value)")
+        assert voice_vals == ["Charon", "Aoede", "Sulafat"]
+        assert vpage.locator("#home-voice-select").input_value() == "Charon"
+        assert vpage.evaluate("() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)") <= 1
+
+        vpage.select_option("#home-voice-select", "Aoede")
+        vpage.locator("#btn-home-voice-preview").tap()
+        vpage.wait_for_function("() => window.__audioPlayedInline.length >= 1", timeout=8000)
+        assert preview_payloads[-1] == {"lang": "en", "voice_name": "Aoede"}
+        assert vpage.evaluate("() => window.__audioPlayedInline[0].playsInline") is True
+
+        # Switch to Arabic with server TTS disabled -> MUST refuse English system voice for Arabic (0 speak calls!)
+        vpage.unroute("**/api/v1/tts/status")
+        vpage.route(
+            "**/api/v1/tts/status",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"enabled": False, "ready": False, "api_key_configured": False, "browser_fallback_available": True}),
+            ),
+        )
+        vpage.goto(f"{voice_server}/", wait_until="networkidle")
+        vpage.wait_for_selector("#home-voice-select", timeout=12000)
+        # Persisted voice selection survives reload
+        assert vpage.locator("#home-voice-select").input_value() == "Aoede"
+        vpage.locator(".mobile-bar button[data-lang-btn='ar']").tap()
+        vpage.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=8000)
+        assert vpage.evaluate("() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)") <= 1
+        vpage.locator("#btn-home-speak").tap()
+        assert vpage.evaluate("() => window.__spokenEnOnly.length") == 0, "English voice MUST NEVER speak Arabic!"
+        assert vpage.evaluate("() => window.__oasisguardVoiceDiag && window.__oasisguardVoiceDiag.code") == "arabic_voice_unavailable"
+        assert "لن يُقرأ النص العربي بصوت إنجليزي" in vpage.locator("#home-voice-status").inner_text()
+        vp_ctx.close()
         browser.close()
 
     assert errors == [], f"Gemini TTS E2E errors: {errors}"

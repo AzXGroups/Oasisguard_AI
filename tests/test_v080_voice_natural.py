@@ -74,3 +74,4 @@ def test_spoken_farm_summary_never_omits_limitations_or_specialist_review():
     ar_html = render_voice_accessibility_html(ar_script, mode="read_aloud", lang="ar")
     assert "pickVoice" in en_html and "0.94" in en_html
     assert "pickVoice" in ar_html and "0.92" in ar_html and 'dir="rtl"' in ar_html
+    assert "لن يُقرأ النص العربي بصوت إنجليزي" in ar_html
