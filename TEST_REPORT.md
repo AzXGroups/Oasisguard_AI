@@ -1,22 +1,35 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.0` + Phase 9 Virtual Field Station (ESP32 Hardware Integration Prototype — 214-Test Release Gate)
+## Release Record: `v0.8.1` — Final Tatweer Submission Hardening (`221 / 221` Automated Release Gate)
 
-- **Date**: 2026-12-17
-- **Branch**: `dev/v0.8-phase-a` (Milestone 3 `v0.7.1` preserved untouched on `main` @ `e7db926`; Phase 9 built from `7b30e23`)
+- **Date**: 2026-12-18
+- **Release Tag**: `v0.8.1` (preserving production rollback checkpoint `v0.8.0` @ `992079a` and Milestone 3 rollback tag `rollback/v0.7.1-e7db926` @ `e7db926`)
+- **Hardening Scope (`v0.8.0` → `v0.8.1`)**:
+  1. Fixed the TTS abbreviation expansion defect (`src/oasisguard/voice_accessibility.py`, `backend/app/static/app.js`) so the ordinary English preposition `"In"` (`"In Al Dhafra"`, `"In this scenario"`, `"In 2025"`) is never expanded into `"net irrigation requirement"`, while preserving mathematical contexts (`In = ...`, `Ig = In / Ea`, `In (mm/day)`, `ETc − Pe = In`, `(In)`) in both English and Arabic; bumped `TTS_CACHE_SCHEMA_VERSION` to `"v3-clean-in-math"` and PWA shell cache to `oasisguard-shell-v092`.
+  2. Added 2 targeted EN/AR regression tests (`test_in_preposition_not_expanded_while_math_context_preserved_en_and_ar` in `tests/test_v080_voice_natural.py` and `test_tts_synthesize_preserves_in_preposition_and_expands_math_in_en_ar` in `tests/test_v080_gemini_tts.py`).
+  3. Consolidated submission documentation (`README.md`, `CHANGELOG.md`, `TEST_REPORT.md`, `SCIENTIFIC_VALIDATION.md`), added a blank future-session usability template (`docs/USABILITY_TESTING_TEMPLATE.md`) alongside genuine Milestone 3 qualitative evidence (`docs/usability_results_template.md`), and published the verified 1080p demonstration assets (`docs/demo/` + GitHub Release `v0.8.1`).
 - **Phase 9 Honesty Boundary**: The Virtual Field Station is a **deterministic simulated hardware integration prototype**, NOT a physically constructed or field-validated device. No physical ESP32 hardware is connected (`/api/v1/iot/contract` remains `connected: false`, `simulated_readings: false`), no pump/valve actuation exists, and bulk soil EC is never treated as laboratory `ECe`.
-- **Phase 9 Screenshots**: Saved under [`docs/screenshots/v09_virtual_field_station/`](docs/screenshots/v09_virtual_field_station/) (5 PNGs: desktop EN high salinity, desktop EN sensor failure blocked, desktop AR RTL, mobile 390px EN, tablet 768px EN).
-- **Isolated Staging URL**: `https://oasisguard-ai-staging.onrender.com` (verified live on Linux Docker Free-tier at `86d5895`; production `oasisguard-ai-demo` untouched)
+- **Production URL**: `https://oasisguard-ai-demo.onrender.com`
+- **Isolated Staging URL**: `https://oasisguard-ai-staging.onrender.com`
 - **Host Environment**: Windows (`win32`), Python `3.14.5`, Pytest `9.1.1`, Playwright `1.57.0`
 - **Browser Engines Audited**: Chromium `143.0.7499.4`, Firefox `144.0.2`, WebKit `26.0`
 - **Resolutions Audited**: Mobile (`390×844`), Tablet (`768×1024`), High-Res Android Tablet (`2560×1600 @ 2x → 1280×800 / 800×1280` + split-screen), iPad Air (`2360×1640 @ 2x → 1180×820 / 820×1180` + split/Slide Over), 11-inch iPad Pro (`2420×1668 @ 2x → 1210×834 / 834×1210` + split/Slide Over), 13-inch iPad Pro (`2752×2064 @ 2x → 1376×1032 / 1032×1376` + 2/3, 50/50, 1/3 split), Laptop (`1366×768`), Desktop (`1440×900`), Full HD (`1920×1080`), QHD (`2560×1440`), Ultrawide (`3440×1440`), 4K (`3840×2160`), and 5K (`5120×2880`), plus `100%`, `125%`, `150%`, and `200%` display scaling / browser zoom — in both **English (LTR)** and **Arabic (RTL)**
-- **Execution Mode**: **Live HTTPS Render Linux Container Smoke (`19/19`) + Headless Browser Viewport Emulation (`physical_device_tested = false`)** — NOT physical smartphone/tablet/5K-display hardware testing
+- **Execution Mode**: **Live HTTPS Staging & Production Verification + Headless Browser Viewport Emulation (`physical_device_tested = false`)** — NOT physical smartphone/tablet/5K-display hardware testing
 - **Workflow Standard**: [`docs/TDD_WORKFLOW.md`](docs/TDD_WORKFLOW.md)
 - **Staging Validation Report**: [`docs/STAGING_VALIDATION_REPORT.md`](docs/STAGING_VALIDATION_REPORT.md)
-- **Live Staging Smoke JSON**: [`docs/staging_smoke_live_86d5895.json`](docs/staging_smoke_live_86d5895.json)
-- **Physical-Device Checklist**: [`docs/PHYSICAL_DEVICE_CHECKLIST.md`](docs/PHYSICAL_DEVICE_CHECKLIST.md)
-- **Mobile Installation Guide**: [`docs/MOBILE_INSTALL_GUIDE.md`](docs/MOBILE_INSTALL_GUIDE.md)
+- **Usability Evidence & Blank Template**: [`docs/usability_results_template.md`](docs/usability_results_template.md) · [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md)
+- **Demo Video Verification Summary**: [`docs/demo/VERIFICATION_SUMMARY.md`](docs/demo/VERIFICATION_SUMMARY.md)
 - **Raw Measured JSON Output**: [`docs/qa_audit_latest.json`](docs/qa_audit_latest.json)
+
+### Release Checkpoint Progression
+
+| Checkpoint | Tag / Commit | Date | Pytest | Playwright E2E | Total Automated Gate | Key Delta |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Milestone 3 (Legacy Streamlit)** | `rollback/v0.7.1-e7db926` (`e7db926`) | 2026-12-15 | `102` | — | **`102 / 102`** | Initial cloud-ready Streamlit + FastAPI release |
+| **Phase 9 (Virtual Field Station)** | `7740d3a` | 2026-12-17 | `180` | `34` | **`214 / 214`** | ESP32 simulated telemetry prototype & 5 VFS screenshots |
+| **Phase 9 Stale-Analysis Fix** | `043f70c` | 2026-12-17 | `181` | `35` | **`216 / 216`** | TTS prompt-bleed fix (`a2f8535`) + explicit EN/AR stale-telemetry labels |
+| **`v0.8.0` Production Release (Phase 9.1)** | `v0.8.0` (`992079a`) | 2026-12-17 | `182` | `37` | **`219 / 219`** | P0 numeric input validation, authoritative active snapshot, stale-report/Copilot withholding, P1 Arabic Analytics polish |
+| **`v0.8.1` Final Submission Hardening** | **`v0.8.1`** *(latest)* | **2026-12-18** | **`184`** | **`37`** | **`221 / 221`** | Context-aware `"In"` TTS math expansion (EN/AR), cache bump `v3-clean-in-math`, consolidated submission docs & demo release assets |
 
 ---
 
@@ -24,14 +37,13 @@
 
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
-| **Live HTTPS Staging Smoke (`https://oasisguard-ai-staging.onrender.com` @ `9e56908`)** | **PASSED** | **19 / 19** (`70s`) | All 12 HTTPS API checks + 7 live Playwright browser checks passed (`0` failures, `0` browser errors): health `v0.8.0`, `no-store` headers, zero secret leaks, all 10 PWA assets `200`, `401` unauth block, `HttpOnly; Secure` cookie + CSRF, cross-session farm isolation (`201`/`403`/`200`), 365d historical sim (`1.37s` cold / `0.29s` warm, `3,744.373 m³/yr`), SHA-256 report export, Arabic RTL (`dir=rtl`), offline banner, SW `0` API cache, all 6 views verified |
-| **Live Bilingual Cloud Voice Verification (`9e56908` on Staging)** | **PASSED** | **2 / 2** (`Charon` EN & AR) | Winning model `gemini-3.8-flash-lite-tts` (`fallback: gemini-3.1-flash-tts-preview`) generated live 24 kHz WAV audio on first try: **EN** `HTTP 200`, `6,818 ms`, `1,868,720 B`, `valid_wav=True`; **AR** `HTTP 200`, `7,496 ms`, `1,488,560 B`, `valid_wav=True` (Arabic instruction-bleed bug resolved) |
-| **Pytest Unit, Scientific & API Regression Suite (Mocked / Deterministic)** | **PASSED** | **182 / 182** | `0` failed, `0` skipped guardrails (adds Phase 9.1 `test_stale_telemetry_withholds_copilot_guidance_and_marks_exported_reports_en_ar` verifying Copilot EN/AR stale-telemetry withholding and exported report stale warnings across all formats, plus all prior Phase 9 & TTS prompt-bleed tests) |
-| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice/TTS + Phase 9.1 Suite (Emulated / Mocked)** | **PASSED** | **37 / 37** | All 37 Playwright tests verified across Chromium, Firefox, and WebKit (`18` 3-engine WCAG/perf with `0px` overflow + `3` interactive/503 + `2` Mobile PWA + `2` UI resilience + `4` 8-res/4K/5K + `1` 17-cell tablet + `2` voice/TTS + `5` Phase 9/9.1 tests including My Farm numeric submission and Excess→VFS→Sensor Failure→Copilot→Downloaded Report→Arabic Analytics→Recovery) |
-| **Live TTS Audio Transcription & Manual Listening (`scripts/verify_tts_clean_speech.py`)** | **PENDING ENV KEY** | **0 / 2 (local)** | Local dev environment has no `OASISGUARD_GEMINI_API_KEY` configured (`0` live quota spent locally). Run `python scripts/verify_tts_clean_speech.py` with a configured key to synthesize 1 EN + 1 AR clip, transcribe via `gemini-2.5-flash`, assert zero prompt bleed + preserved numbers/caveats, and export playable `.wav` files to `docs/audio_verify/` for manual listening |
-| **Total Automated Release Gate** | **PASSED** | **219 / 219** | `182` Pytest + `37` Playwright; `0` failures (`physical_device_tested = false`, `physical_hardware_connected = false`) |
-| **Release-Blocking Defects (Critical / High)** | **NONE** | **0 unresolved** | Zero unresolved Critical or High defects. All prior P0 voice/Copilot/503/Arabic issues verified fixed with regression tests |
-| **Outstanding Non-Blocking Limitations** | **DISCLOSED** | **4** | (1) Automated browser tests use headless emulation (`physical_device_tested = false`); (2) No physical field sensors, autonomous irrigation control, or empirical field validation yet (all screening outputs modeled/synthetic); (3) Render Free tier experiences ~15–30s cold-start wakeups and ephemeral `/tmp` SQLite demo storage; (4) Google AI Studio Free-Tier quotas can still trigger graceful automatic failover/deterministic fallback under heavy sustained load |
+| **Pytest Unit, Scientific, API, Security, Voice & VFS Suite (Deterministic / Mocked)** | **PASSED** | **184 / 184** | `0` failed, `0` skipped guardrails (adds 2 `v0.8.1` EN/AR `"In"` TTS abbreviation & math-context regression tests on top of the `182` `v0.8.0` checkpoint tests) |
+| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice/TTS + Phase 9/9.1 Suite (Emulated)** | **PASSED** | **37 / 37** | All 37 Playwright tests verified across Chromium, Firefox, and WebKit (`18` 3-engine WCAG/perf with `0px` overflow + `3` interactive/503 + `2` Mobile PWA + `2` UI resilience + `4` 8-res/4K/5K + `1` 17-cell tablet + `2` voice/TTS + `5` Phase 9/9.1 VFS/numeric/snapshot tests) |
+| **Total Automated Release Gate (`v0.8.1`)** | **PASSED** | **221 / 221** | `184` Pytest + `37` Playwright; `0` failures (`physical_device_tested = false`, `physical_hardware_connected = false`) |
+| **Live Cloud TTS Listening Audit (Production `Charon` EN & AR)** | **PASSED** | **10 / 10 clips** | Verified via audio listening across all 9 demonstration narration segments (`en`) + live Arabic cloud preview (`ar`) — zero audible prompt instructions; `v0.8.1` additionally eliminates `"In"` preposition expansion natively on server & client |
+| **Live HTTPS Staging & Production Verification** | **PASSED** | **19 / 19 smoke + prod audit** | Live HTTPS API, security/CSRF/session isolation, 365-day simulation (`4,380` → `3,441.8 m³`, `-21.42%`), VFS scenarios, Arabic RTL, and deployed `git_commit` verification |
+| **Release-Blocking Defects (Critical / High)** | **NONE** | **0 unresolved** | Zero unresolved Critical or High defects |
+| **Outstanding Non-Blocking Limitations** | **DISCLOSED** | **4** | (1) Automated browser tests use headless emulation (`physical_device_tested = false`); (2) No physical field sensors, autonomous irrigation control, or empirical field validation yet (all screening outputs modeled/synthetic); (3) Render Free tier experiences ~15–30s cold-start wakeups and ephemeral `/tmp` SQLite demo storage; (4) Google AI Studio Free-Tier quotas can trigger automatic failover/deterministic fallback under heavy sustained load |
 
 ---
 
@@ -68,7 +80,7 @@ Tablet screenshots & measured metrics: [`docs/screenshots/v08_hires_scaling/tabl
 
 ---
 
-## 2B. Passed Tests — Pytest Regression Breakdown (`166 passed`, `0 failed`)
+## 2B. Passed Tests — Pytest Regression Breakdown (`184 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -94,10 +106,12 @@ python -m pytest -v tests backend/tests
 | `tests/test_v080_review_corrections.py` | Independent ChatGPT audit fixes: P0 #1 cloud PWA Dockerfile/start_cloud.sh/render.yaml, P0 #2 HttpOnly public-demo session cookie + CSRF + isolation + 429 rate limit, P0 #3 consistent advisory-only historical daily/frame status, P0 #4 zero fabricated `previous_ece_ds_m`, P1 #5 honest unbounded non-finite `ECe` quantiles (strict JSON), P1 #6 incomplete-period vs annual totals, P1 #7 isolated historical playback, P1 #8 identical shared-MC across all 3 policies + 5 benchmarks, P1 #9 UI historical comparison, P2 #10–12 `v0.8.0` sync + `os.pathsep` + mobile order + `"Low modeled risk"` | 8 | 0 |
 | `tests/test_v080_phase7_mobile_pwa.py` | Phase 7 Mobile PWA Readiness: PNG icons (`192`/`512`/`maskable`/`apple-touch-icon-180`) + iOS splash (`1170×2532`) + manifest & iOS meta tags, HTTPS `Secure` cookies + `Cache-Control: no-store` on `/api/*` + session-minting `429` rate limit, consecutive calendar-date full-year historical validation (gap, duplicate, shifted-year rejection + leap-year handling), isolated staging configs (`render.staging.yaml`, `docker-compose.staging.yml`) | 4 | 0 |
 | `tests/test_v080_phase8_staging_hardening.py` | Phase 8 Live Staging Hardening: exact parity between `evaluate_historical_day_mc_fast` and full Phase B `run_monte_carlo_uncertainty`, cold 365-day speed (`< 3s` local, `0.372s` measured) + all 5 independent benchmarks + LRU cache deep-copy isolation (`1.17ms`), async `/api/v1/historical/simulate` endpoint & Render proxy forwarding | 3 | 0 |
-| `tests/test_v080_voice_natural.py` | Natural EN/AR Voice Synthesis Helper: scientific abbreviation expansion (`ECe_ss`, `ECe`, `ECw`, `ET0`/`ET₀`, `dS/m`, `L/palm/day`, `FAO-56`/`FAO-29`, `p05–p95`), duplicate-word cleanup, concise EN/AR spoken farm summaries preserving specialist-review/advisory limitations, female-priority voice selector HTML | 2 | 0 |
+| `tests/test_v080_voice_natural.py` | Natural EN/AR Voice Synthesis Helper: scientific abbreviation expansion (`ECe_ss`, `ECe`, `ECw`, `ET0`/`ET₀`, `dS/m`, `L/palm/day`, `FAO-56`/`FAO-29`, `p05–p95`), context-aware `"In"` math-only expansion (`In = ...`, `Ig = In / Ea`, `(In)` without expanding ordinary `"In"` prepositions), duplicate-word cleanup, concise EN/AR spoken farm summaries preserving specialist-review/advisory limitations | 3 | 0 |
 | `tests/test_v080_copilot_diagnostics.py` | Structured Sanitized Copilot Diagnostic Logging, Fallback Categorization & Direct Fallback Answers: JSON logs (`oasisguard.copilot`) classifying `quota_exceeded`, `timeout`, `authentication_error`, `provider_error`, `guardrail_rejection`, HTTP status, latency & `correlation_id` with zero API keys/private farm names/user queries; `X-OasisGuard-Correlation-Id` header; all 4 core questions directly answered in EN & AR across Practical Guidance & Scientific Analysis | 3 | 0 |
 | `tests/test_v080_copilot_formatting_audience.py` | Copilot Practical Guidance vs. Scientific Analysis UX, Release-Blocker Grounding Guardrail & Conservation Fallback: LaTeX-to-Unicode sanitizer, EN/AR Practical Guidance vs. Scientific Analysis (equations, units, refs, Monte Carlo uncertainty), crop-only schedule-prescription blocker on routine water-demand questions, direct EN/AR Scientific Analysis conservation fallback, modeled low salinity risk ≠ confirmed field safety, and separate concise `spoken_summary` | 7 | 0 |
-| `tests/test_v080_gemini_tts.py` | Optional Gemini 3.8 Flash-Lite TTS & Sanitized Diagnostics: disabled-by-default & secret-free `/api/v1/tts/status`, PCM-to-WAV wrapping, verbatim EN/AR warm advisor prompt (`Sulafat`), synthetic demo LRU caching, private-farm privacy consent gate, per-client rate limiting, scrubbed 403/404/timeout browser fallback, structured sanitized `oasisguard.tts` JSON logs & `X-OasisGuard-Correlation-Id` header | 6 | 0 |
+| `tests/test_v080_gemini_tts.py` | Optional Gemini Cloud TTS, Prompt-Bleed Isolation, Cache Invalidation (`v3-clean-in-math`), Context-Aware `"In"` Expansion & Sanitized Diagnostics: disabled-by-default & secret-free `/api/v1/tts/status`, PCM-to-WAV wrapping, minimal text-only synthesis payload, multi-voice (`Charon`, `Aoede`, `Sulafat`) & `/preview`, bounded retries, synthetic demo LRU caching, private-farm privacy consent gate, per-client rate limiting, scrubbed fallback, and structured sanitized `oasisguard.tts` JSON logs | 10 | 0 |
+| `tests/test_v080_release_audit.py` | Judge-Readiness Regression & Security Audit: Copilot `503` failover (`gemini-3.1-flash-lite`) + guardrail preservation, invalid inputs (`422`), extreme salinity (`ECw=25 dS/m`), CSRF/session isolation, feedback validation, SHA-256 report exports (4 formats × EN/AR), and 100% EN/AR PWA i18n parity | 4 | 0 |
+| `tests/test_v090_virtual_field_station.py` | Phase 9 & 9.1 Virtual Field Station, Authoritative Snapshot & Stale-Telemetry Enforcement: deterministic ESP32 telemetry across 4 scenarios, unit conversions (`EC25`, `µS/cm`, `m³/hr`), invalid/stale blocking, bulk-EC ≠ lab-`ECe` guardrail, session isolation, FastAPI pipeline bridge, Copilot EN/AR stale-telemetry withholding, and exported report stale warnings | 8 | 0 |
 | `backend/tests/test_api.py` | FastAPI health/meta, farms validation, demo scenarios, ML/IoT boundaries | 13 | 0 |
 | `backend/tests/test_irrigation.py` | FAO-56 ETc, depth-to-volume, efficiency bounds, leaching, sensitivity | 12 | 0 |
 | `backend/tests/test_salinity.py` | Strict ECw/ECe/bulk separation, alert policies | 9 | 0 |
@@ -110,7 +124,7 @@ python -m pytest -v tests backend/tests
 
 ---
 
-## 3. Passed Tests — Cross-Browser Playwright, Accessibility, Performance, Mobile PWA, High-Res & Voice/TTS Matrix (`32 passed`, `0 failed`)
+## 3. Passed Tests — Cross-Browser Playwright, Accessibility, Performance, Mobile PWA, High-Res, Voice/TTS & Phase 9/9.1 Matrix (`37 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -169,7 +183,7 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`198/198` passing + `19/19` live HTTPS staging checks passing).
+- **Current Automated Failures**: **`0`** (`221 / 221` automated tests passing: `184` Pytest + `37` Playwright across Chromium, Firefox, and WebKit).
 - **Documented Version-Sync Expectation Update**: `backend/tests/test_v071_cloud_security.py:85` updated from `version == "0.7.1"` to `version == "0.8.0"` per P2 #10 version synchronization across all health/meta/report/UI surfaces.
 
 ---

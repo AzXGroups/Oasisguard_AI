@@ -75,3 +75,58 @@ def test_spoken_farm_summary_never_omits_limitations_or_specialist_review():
     assert "pickVoice" in en_html and "0.94" in en_html
     assert "pickVoice" in ar_html and "0.92" in ar_html and 'dir="rtl"' in ar_html
     assert "لن يُقرأ النص العربي بصوت إنجليزي" in ar_html
+
+
+def test_in_preposition_not_expanded_while_math_context_preserved_en_and_ar():
+    """Regression: ordinary English preposition 'In' must NEVER expand to
+    'net irrigation requirement', while genuine FAO mathematical notation
+    (In = ..., Ig = In / Ea, In (mm/day), (In), ETc - Pe = In) MUST expand in EN & AR.
+    """
+    # Ordinary English prose contexts
+    en_prose = (
+        "In Al Dhafra, agriculture faces water scarcity. "
+        "In this synthetic excess-irrigation scenario, modeled irrigation changes. "
+        "In 2025, annual volume was 4,380 m³. In summary, consult a specialist. "
+        "In (1) summer and (2) winter, demand varies."
+    )
+    en_prose_spoken = expand_scientific_text_for_speech(en_prose, lang="en")
+    assert "net irrigation requirement" not in en_prose_spoken
+    assert en_prose_spoken.startswith("In Al Dhafra")
+    assert "In this synthetic excess-irrigation scenario" in en_prose_spoken
+    assert "In 2025" in en_prose_spoken
+    assert "In summary" in en_prose_spoken
+
+    # Genuine English mathematical contexts
+    en_math_cases = [
+        ("In = max(0, ETc − Pe)", "net irrigation requirement = max(0, crop water demand − Pe)"),
+        ("Ig = In / Ea", "gross irrigation depth = net irrigation requirement / application efficiency"),
+        ("Ig = In / (Ea × (1 − LR))", "gross irrigation depth = net irrigation requirement / (application efficiency × (1 − leaching requirement))"),
+        ("In = 5.4 mm/day", "net irrigation requirement = 5.4 millimeters per day"),
+        ("In: 5.4 mm/day", "net irrigation requirement: 5.4 millimeters per day"),
+        ("In (mm/day) is 5.4", "net irrigation requirement (millimeters per day) is 5.4"),
+        ("ETc − Pe = In", "crop water demand − Pe = net irrigation requirement"),
+        ("Net irrigation depth (In) stays modeled.", "Net irrigation depth (net irrigation requirement) stays modeled."),
+    ]
+    for raw, expected_sub in en_math_cases:
+        spoken = expand_scientific_text_for_speech(raw, lang="en")
+        assert "net irrigation requirement" in spoken, f"Failed to expand math In in: {raw!r} -> {spoken!r}"
+        assert expected_sub == spoken, f"Unexpected expansion for {raw!r}: {spoken!r}"
+
+    # Arabic: embedded English phrase starting with "In " must NOT falsely expand
+    ar_mixed_prose = "في عرض In Al Dhafra التجريبي لعام 2025، تبقى النتائج تقديرات نموذجية."
+    ar_mixed_spoken = expand_scientific_text_for_speech(ar_mixed_prose, lang="ar")
+    assert "صافي احتياج الري" not in ar_mixed_spoken
+    assert "In Al Dhafra" in ar_mixed_spoken
+
+    # Arabic: genuine mathematical notation MUST expand to صافي احتياج الري
+    ar_math_cases = [
+        "المعادلة: Ig = In / Ea حيث In = 5.4 mm/day",
+        "صافي عمق الري (In) يساوي ETc − Pe = In",
+        "In (مم/يوم) = 5.4",
+        "In: 5.4 مم/يوم",
+    ]
+    for raw_ar in ar_math_cases:
+        spoken_ar = expand_scientific_text_for_speech(raw_ar, lang="ar")
+        assert "صافي احتياج الري" in spoken_ar, f"Failed to expand Arabic math In in: {raw_ar!r} -> {spoken_ar!r}"
+        assert " In " not in f" {spoken_ar} ", f"Left unexpanded math In in: {raw_ar!r} -> {spoken_ar!r}"
+

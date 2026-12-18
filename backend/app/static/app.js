@@ -714,6 +714,14 @@
       .replace(/\n{2,}/g, ". ")
       .replace(/\n+/g, ". ");
 
+    // Context-aware expansion of mathematical symbol "In" (net irrigation requirement) BEFORE unit expansion
+    // so ordinary English prepositions ("In Al Dhafra", "In 2025", "In this scenario") are never expanded.
+    const inLabel = isAr ? "صافي احتياج الري" : "net irrigation requirement";
+    s = s
+      .replace(/\bIn\b(?=\s*(?:[=≈≤≥<>\/×*+−-]|:\s*\d|\((?:mm|L|m³|مم|لتر)))/g, inLabel)
+      .replace(/([=≈≤≥<>\/×*+−-]\s*)\bIn\b/g, `$1${inLabel}`)
+      .replace(/\(\s*In\s*\)/g, `(${inLabel})`);
+
     const rules = isAr
       ? [
         [/\bECe_ss\b/g, "ملوحة التربة النموذجية"],
@@ -735,7 +743,6 @@
         [/\bKc\b/g, "معامل المحصول"],
         [/\bEa\b/g, "كفاءة تطبيق الري"],
         [/\bIg\b/g, "إجمالي عمق الري"],
-        [/\bIn\b/g, "صافي احتياج الري"],
         [/\bFAO-56\b/g, "منظمة الأغذية والزراعة ستة وخمسون"],
         [/\bFAO-29\b/g, "منظمة الأغذية والزراعة تسعة وعشرون"],
         [/\bS2_target\b/g, "بديل الغسيل المستهدف"],
@@ -764,7 +771,6 @@
         [/\bKc\b/g, "crop coefficient"],
         [/\bEa\b/g, "application efficiency"],
         [/\bIg\b/g, "gross irrigation depth"],
-        [/\bIn\b/g, "net irrigation requirement"],
         [/\bFAO-56\b/g, "F A O 56"],
         [/\bFAO-29\b/g, "F A O 29"],
         [/\bp05[–-]p95\b/gi, "5th to 95th percentile range"],
@@ -1110,7 +1116,7 @@
 
     const voiceName = state.selectedVoice || "Charon";
     const voiceLabel = voiceDisplayName(voiceName);
-    const ttsCacheVer = (state.ttsStatus && state.ttsStatus.cache_schema_version) || "v2-clean-transcript";
+    const ttsCacheVer = (state.ttsStatus && state.ttsStatus.cache_schema_version) || "v3-clean-in-math";
 
     // 1. Dynamic AI Assistant answers NEVER read from the demo cache; only exact per-message replays reuse their own clip
     if (resolvedContentKind === "dynamic_answer" && replayKey) {
@@ -1264,7 +1270,7 @@
       return speakNaturally(fallbackText, targetLang, statusEl);
     }
 
-    const ttsCacheVer = (state.ttsStatus && state.ttsStatus.cache_schema_version) || "v2-clean-transcript";
+    const ttsCacheVer = (state.ttsStatus && state.ttsStatus.cache_schema_version) || "v3-clean-in-math";
     const previewCacheKey = `${ttsCacheVer}|preview|${targetLang}|${voiceName}`;
     if (state.ttsDemoCache.has(previewCacheKey)) {
       const cached = state.ttsDemoCache.get(previewCacheKey);
