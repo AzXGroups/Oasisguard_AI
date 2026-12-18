@@ -1,193 +1,234 @@
-# OasisGuard AI: Verified Scientific Research, Agricultural Models & Validation Dossier
+# OasisGuard AI: Salinity-Aware Irrigation Decision Support for Date Palm Farms in Al Dhafra
 
-**Salinity-Aware Irrigation Decision Support for Date Palm Farms in Al Dhafra**  
-*Technical Literature Review & Model Verification Reference | Tatweer Hackathon 2026 (Environment Track) | 12 December 2026*
-
----
-
-## Executive Summary
-
-Date palm (*Phoenix dactylifera* L.) cultivation across Liwa and Al Dhafra depends on brackish-to-saline groundwater under hyper-arid evaporative demand. Cutting irrigation volumes exclusively to match atmospheric demand ($\text{ET}_c$) without accounting for root-zone salt accumulation risks osmotic crop stress and soil degradation, whereas fixed calendar watering often over-extracts non-renewable groundwater.
-
-This dossier establishes the **peer-reviewed scientific foundation, mathematical equations, operational bounds, and validation governance** for the **OasisGuard AI** decision-support prototype. Every equation and threshold in `src/oasisguard/` and `config/thresholds.yaml` traces strictly to established academic and institutional literature (FAO Irrigation and Drainage Papers 29, 56, 57, and 61; IWMI; ICBA; ASCE; ASABE; and peer-reviewed *Agricultural Water Management*, *Water Resources Research*, *Soil Science Society of America Journal*, *Ecography*, and *Geoscientific Model Development* studies). No unverified methods, synthetic accuracy claims, or unproven agronomic prescriptions are permitted.
-
-### Upgraded Research Prompt Used for Literature Verification
-> *Conduct an exhaustive, evidence-grounded scientific review to anchor the **OasisGuard AI** decision-support system (date palm irrigation and salinity management in Al Dhafra / Liwa, UAE). Restrict all citations strictly to established, peer-reviewed academic journals and authoritative agricultural/hydrological institutions (FAO, IWMI, ICBA, ASCE, ASABE, USDA) with verified DOIs or official URLs—introducing no unproven methods or fabricated claims. Structure findings across three pillars: (1) Al Dhafra hydrogeology, UAE empirical date palm water/salinity trials, and physicochemical separation of $\text{EC}_w$, $\text{EC}_e$, $\text{EC}_p$, and $\text{EC}_{\text{bulk}}$; (2) FAO-56 water demand, arid $K_c$ adjustment, Hargreaves–Samani fallback, Maas–Hoffman / FAO-56 $K_s$ stress, and FAO-29 steady-state leaching vs. transient critiques; and (3) block cross-validation against autocorrelation leakage, hydrological accuracy metrics, and open-data provenance.*
+**Scientific Foundation, Uncertainty-Aware Modeling & Empirical Verification Report (`v0.8.0` / Phase 9.1 Release)**  
+*Final Scientific & Technical Verification Dossier | Tatweer Hackathon 2026 (Environment Track) | 18 December 2026*
 
 ---
 
-## 1. Scientific Foundation: Al Dhafra Context & Soil-Water Salinity Physics
+## Abstract & Executive Summary
+
+Date palm (*Phoenix dactylifera* L.) cultivation across Liwa and Al Dhafra depends on brackish-to-saline groundwater under hyper-arid atmospheric demand. Reducing irrigation volumes solely to match crop evapotranspiration ($\text{ET}_c$) without accounting for root-zone salt accumulation risks osmotic crop stress and secondary soil salinization, whereas fixed daily schedules frequently over-extract non-renewable groundwater during cool months and under-irrigate during peak summer advection.
+
+**OasisGuard AI (`v0.8.0` / Phase 9.1)** implements and verifies an accessible, bilingual (**English / Arabic RTL**), software-first **human-in-the-loop decision-support platform** addressing the research question:
+
+> *Can a transparent, low-cost application combine water-demand estimates and salinity observations to give growers more useful irrigation decisions than a fixed daily schedule, without increasing modeled salt risk?*
+
+Building from 26 peer-reviewed and authoritative agricultural/hydrological references (FAO Papers 29, 56, 57, and 61; USDA Handbook No. 60; IWMI; ICBA; ECMWF ERA5/ERA5-Land; and *Agricultural Water Management*, *Water Resources Research*, *SSSAJ*, *Ecography*, *Transactions of the ASABE*, and *GMD*), the finalized platform integrates five verified scientific and engineering layers:
+
+1. **Phase A — Deterministic FAO-56 / FAO-29 Screening & Exact Target Inversion**: Pairs FAO-56 water demand ($\text{ET}_c = K_c \times \text{ET}_0$, Open-Meteo `ET0` + offline Hargreaves–Samani fallback) with exact 5-point `40-30-20-10` root-zone salinity closure, 80-iteration monotone bisection target inversion (`S2_target`), strict physicochemical separation of $\text{EC}_w$, laboratory $\text{EC}_e$, and raw $\text{EC}_{\text{bulk}}$, and real-farm vs. synthetic advisory gating.
+2. **Phase B — Vectorized Common-Random-Numbers (CRN) Monte Carlo Uncertainty Engine**: Evaluates candidate schedules across shared NumPy parameter samples ($\text{EC}_w$, $\text{ET}_0$, $K_c$, application efficiency $E_a$), reporting `p05–p95` root-zone $\text{EC}_{e,\text{ss}}$ bands (retaining unbounded $+\infty$ zero-drainage states transparently) while preserving deterministic specialist-review gates (`field_calibrated = false`).
+3. **Phase C — Counterfactual Decision-Sensitivity Measurement Intelligence**: Ranks missing blocking farm evidence ahead of dynamically computed CRN parameter-uncertainty reductions without claiming uncalibrated Expected Value of Perfect Information (`formal_evpi_claimed = false`).
+4. **Phase D — 365-Day Historical Al Dhafra (Liwa 2025 ERA5) Multi-Policy Simulation**: Evaluates Fixed Baseline (`S0`), Crop-Only (`S1`), and Uncertainty-Aware Robust policies across 365 verified 2025 daily reanalysis records for Mezaira'a / Liwa (`2,540.6 mm` annual $\text{ET}_0$), demonstrating how flat baselines incur `163` water-demand and `204` salinity exceedance days, how over-irrigated baselines (`12,000 L/d`) permit **`14.51%` (`635.6 m³/yr`) modeled annual reduction** with `0` failures, and how hyper-saline `10.0 dS/m` regimes are transparently withheld (`365/365` days `withheld_infeasible`).
+5. **Phase 9 / 9.1 — Virtual Field Station (Simulated ESP32 Telemetry Prototype) & 219-Test QA Gate**: Validates unit normalization, USDA HB-60 $\text{EC}_{25}$ compensation, stale/fault rejection (`> 3600 s`), Copilot stale-telemetry withholding, and bulk-EC quarantine across **219 / 219 passing automated tests** (`182` Pytest + `37` cross-browser Playwright checks), **19 / 19 live HTTPS Linux container checks**, and **2 genuine external qualitative usability sessions (`U01`, `U02`)**—while enforcing `predictions_served = false`, `iot_connected = false`, zero valve actuation, and zero fabricated field water-saving claims.
+
+---
+
+## 1. Hydrogeological Context, UAE Empirical Benchmarks & Soil-Water Physics
 
 ### 1.1 Hydrogeological Context of Liwa Oasis & Al Dhafra
-- **Primary Source**: Fragaszy & McDonnell (2017), *Oasis at a Crossroads: Agriculture and Groundwater in Liwa*, IWMI/USAID Project Report No. 15 [7].
-- **Established Findings**:
-  - Liwa sits atop a shallow freshwater mound on the northern margin of the Rub' al Khali desert that historically stored over 80% of Abu Dhabi Emirate's remaining fresh groundwater reserves.
-  - Modern tube-well extraction for date palms, fodder, and protected agriculture vastly exceeds near-zero natural recharge, causing water-table drawdown, upconing of deeper saline aquifers, and rising well salinity.
-  - High potential evapotranspiration coupled with brackish irrigation accelerates secondary root-zone salinization, making integrated water-and-salt stewardship central to Abu Dhabi groundwater regulations (including Law No. 5 and the Liwa Strategic Water Reserve).
+- **Primary Source**: Fragaszy & McDonnell (2017, *IWMI/USAID Project Report No. 15*) [7].
+- **Local Resource Reality**: Liwa sits atop a shallow freshwater mound on the northern edge of the Rub' al Khali desert that historically held >80% of Abu Dhabi's remaining fresh groundwater. Intensive tube-well pumping vastly exceeds near-zero natural recharge, lowering water tables and causing upconing of deeper brackish groundwater. High evaporative demand coupled with saline irrigation accelerates secondary root-zone salinization, making coupled water-and-salt management central to Abu Dhabi groundwater governance (Law No. 5 and the Liwa Strategic Water Reserve).
 
-### 1.2 Empirical Date Palm (*Phoenix dactylifera* L.) Water Use & Salinity Response in the UAE
+### 1.2 Empirical Date Palm (*Phoenix dactylifera* L.) Water Use & Salinity Trials in the UAE
 - **Controlled Saline Groundwater Trials — Al-Muaini et al. (2019a)** (*Agricultural Water Management*, 211: 123–131; DOI: `10.1016/j.agwat.2018.09.042`) [2]:
-  - Investigated the UAE **'Lulu'** date palm cultivar irrigated with **$S1 = 5\text{ dS/m}$** and **$S3 = 15\text{ dS/m}$** groundwater, measuring tree transpiration ($\text{ET}_c$) via compensation heat-pulse sap-flow sensors.
-  - Peak summer $\text{ET}_c$ reached **$190\text{ L tree}^{-1}\text{ d}^{-1}$** at $5\text{ dS/m}$ ($S1$) but declined to **$130\text{ L tree}^{-1}\text{ d}^{-1}$** at $15\text{ dS/m}$ ($S3$) due to osmotic restriction on root water uptake.
-  - Conventional fixed farm watering reached up to **$275\text{ L tree}^{-1}\text{ d}^{-1}$**. Aligning seasonal irrigation to $\text{ET}_0$ with an explicit leaching fraction indicated *potential* reductions of 25%–50% relative to fixed over-irrigation (treated in OasisGuard AI strictly as published literature context, never as a software-claimed saving).
+  - Measured actual transpiration ($\text{ET}_c$) of the UAE **'Lulu'** date palm cultivar over four years using compensation heat-pulse sap-flow sensors under **$S1 = 5\text{ dS/m}$** and **$S3 = 15\text{ dS/m}$** groundwater.
+  - Peak mid-summer $\text{ET}_c$ reached **$190\text{ L tree}^{-1}\text{ d}^{-1}$** at $5\text{ dS/m}$ ($S1$, fruit yield $68\text{ kg tree}^{-1}$) but fell to **$130\text{ L tree}^{-1}\text{ d}^{-1}$** at $15\text{ dS/m}$ ($S3$, yield $46\text{ kg tree}^{-1}$) due to osmotic suppression of root water uptake, compared with conventional uniform farm watering up to **$275\text{ L tree}^{-1}\text{ d}^{-1}$**.
 - **Commercial Farm Survey — Al-Muaini et al. (2019b)** (*Agricultural Water Management*, 223: 105702; DOI: `10.1016/j.agwat.2019.105702`) [3]:
-  - Surveyed 10 commercial Abu Dhabi date palm farms using proximal canopy light interception ($\text{LI}$) and satellite fractional ground cover ($\text{FGC}$).
-  - Median commercial tree water use was **$70\text{ kL tree}^{-1}\text{ yr}^{-1}$** (~10% of large commercial palms exceeded $100\text{ kL tree}^{-1}\text{ yr}^{-1}$), roughly double smaller research-station trees.
-  - Derived the canopy-scaled evapotranspiration relationship:
-    $$\text{ET}_c = 0.95 \times \text{LI} \times \text{ET}_0$$
-  - Recommended an operational allocation target of **$1.5 \times \text{ET}_c$** (incorporating a **25% safety factor** + **25% salt-leaching fraction**) to balance crop health with Abu Dhabi Law No. 5 groundwater limits.
+  - Surveyed 10 commercial Abu Dhabi date palm farms using proximal canopy light interception ($\text{LI}$) and satellite fractional ground cover ($\text{FGC}$), finding median consumption of **$70\text{ kL tree}^{-1}\text{ yr}^{-1}$** (~10% of mature commercial palms $>100\text{ kL tree}^{-1}\text{ yr}^{-1}$) and establishing:
 
-### 1.3 Salt Tolerance Benchmarks for Date Palm
-- **Primary Sources**: Maas & Hoffman (1977) [12]; Ayers & Westcot (1985, *FAO Paper 29*) [4]; Allen et al. (1998, *FAO Paper 56*) [1].
-- Date palm is classified as **salt tolerant**, with saturation-extract threshold $\text{EC}_{e,t} = 4.0\text{ dS/m}$ (at $25^\circ\text{C}$) and linear yield-decline slope $b = 3.6\%\text{ per dS/m}$ above $4.0\text{ dS/m}$:
+$$\text{ET}_c = 0.95 \times \text{LI} \times \text{ET}_0$$
 
-| Relative Yield Potential | 100% (Threshold) | 90% | 75% | 50% | 0% (Max $\text{EC}_e$) | Slope $b$ |
+  - Recommended an operational allocation target of **$1.5 \times \text{ET}_c$** (combining a 25% safety margin and a 25% leaching allowance) under Abu Dhabi Law No. 5. OasisGuard AI cites these savings strictly as literature motivation, never as software-achieved outcomes.
+
+### 1.3 Verified Crop Salt-Tolerance Benchmarks (`config/thresholds.yaml`)
+- **Primary Sources**: Maas & Hoffman (1977) [12]; Ayers & Westcot (1985, *FAO Paper 29 Rev. 1*, Table 4) [4]; Allen et al. (1998, *FAO Paper 56*) [1].
+- Date palm is classified as **salt tolerant** with saturation-extract threshold $\text{EC}_{e,t} = 4.0\text{ dS/m}$ (at $25^\circ\text{C}$) and linear yield-decline slope $b = 3.6\%\text{ per dS/m}$ above $4.0\text{ dS/m}$, registered as `verified: true` in `config/thresholds.yaml`:
+
+| Relative Yield Potential Tier | 100% (Default Target) | 90% (Exploratory) | 75% (Exploratory) | 50% (Reference) | 0% ($\text{EC}_{e,\max}$) | Slope $b$ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Root-Zone $\text{EC}_e$ (dS/m at 25°C)** | **4.0** | **6.8** | **10.9** *(11)* | **17.9** *(18)* | **32.0** | **3.6% / dS/m** |
 | **Ref. $\text{EC}_w$ (dS/m, ~15–20% LF)** | **2.7** | **4.5** | **7.3** | **12.0** | **21.0** | — |
+| **OasisGuard Governance** | Actionable if gated | Review-only | Review-only | High-risk alert | Drip LR denominator | Context only |
 
-*(Values `6.8 / 10.9 / 17.9 / 32.0` follow the exact Maas–Hoffman linear slope $b = 3.6\%/\text{dS/m}$; FAO-29 Table 4 prints integer-rounded `11` and `18` at 75% and 50% yield.)*
+*(Values `6.8 / 10.9 / 17.9 / 32.0` follow the exact Maas–Hoffman piecewise-linear slope $b = 3.6\%/\text{dS/m}$; FAO-29 Table 4 prints integer-rounded `11` and `18` at 75% and 50% potential.)*
 
-### 1.4 Physicochemical Separation of EC Metrics (`ECw`, `ECe`, `ECp`, `EC_bulk`)
-- **Primary Sources**: Rhoades, Chanduvi & Lesch (1999, *FAO Paper 57*) [15]; Corwin & Lesch (2005) [6]; Sheets & Hendrickx (1995) [17]; Hilhorst (2000) [10].
+### 1.4 Physicochemical Separation of EC Metrics & $25^\circ\text{C}$ Standardization
+- **Primary Sources**: U.S. Salinity Laboratory Staff (1954, *USDA Handbook No. 60*) [24]; Rhoades, Chanduvi & Lesch (1999, *FAO Paper 57*) [15]; Corwin & Lesch (2005) [6]; Sheets & Hendrickx (1995) [17]; Hilhorst (2000) [10].
 
-| Metric | Symbol | Physical Medium | Agronomic Meaning & Non-Interchangeability |
+| Metric | Symbol | Physical Medium | Implemented OasisGuard Handling (`models.py`, `processor.py`, `virtual_station.py`) |
 | :--- | :---: | :--- | :--- |
-| **Irrigation Water EC** | $\text{EC}_w$ | Applied well / drip water | Solute input concentration per liter applied; root-zone salinity concentrates well above $\text{EC}_w$ as pure water evapotranspires. |
-| **Saturation Extract EC** | $\text{EC}_e$ | Lab extract from saturated soil paste | **Universal agronomic benchmark** for crop tolerance tables [4, 12]; costly and slow for daily farm tracking. |
-| **Pore Water EC** | $\text{EC}_p$ ($\sigma_p$) | In-situ soil solution at field moisture | Actual osmotic concentration around roots; typically $\ge 2 \times \text{EC}_e$ at field capacity and rises sharply as soil dries. |
-| **Apparent / Bulk Soil EC** | $\text{EC}_a$ / $\text{EC}_{\text{bulk}}$ ($\sigma_b$) | Bulk solid + liquid + air matrix | Fast field sensor reading (EMI/TDR/FDR), simultaneously affected by moisture $\theta$, clay conductance, bulk density, and temperature. **Requires site-specific calibration to $\text{EC}_e$** [6]. |
+| **Irrigation Water EC** | $\text{EC}_w$ | Applied well / mainline water | Normalized from `dS/m`, `mS/cm`, or `µS/cm` (`1 dS/m = 1000 µS/cm`); drives FAO-29 leaching & frontier equations. |
+| **Saturation Extract EC** | $\text{EC}_e$ | Lab extract from saturated soil paste | Gold-standard benchmark against Table 4 thresholds; requires actual timestamp (`recency_window_days = 30`). |
+| **Pore-Water EC** | $\text{EC}_p$ ($\sigma_p$) | In-situ soil solution at field $\theta$ | Typically $\ge 2\times\text{EC}_e$ at field capacity; concentrates hyperbolically as soil dries. |
+| **Bulk / Apparent Soil EC** | $\text{EC}_{\text{bulk}}$ ($\sigma_b$) | Composite solid + liquid + air matrix | **Strictly isolated (`bulk_sensor`)**; forbidden from threshold comparison as $\text{EC}_e$ without documented site calibration [6]. |
 
-#### Temperature Standardization to $25^\circ\text{C}$ (`EQ-05`)
-Electrolytic conductivity rises by ~1.9%–2.1% per $^\circ\text{C}$ [6, 15]. Standardizing raw field conductivity $\text{EC}_T$ measured at temperature $T$ ($^\circ\text{C}$) to $25^\circ\text{C}$ via the **Sheets & Hendrickx (1995)** exponential model (recommended by Corwin & Lesch, 2005 [6]) gives:
+- **Temperature Standardization to $25^\circ\text{C}$ (`EQ-05`)**: Electrolytic conductivity rises by ~1.9%–2.1% per $^\circ\text{C}$ [6, 15, 24]. Both `validation/processor.py` and `virtual_station.py` implement the classical **USDA Handbook No. 60** linear compensation ($\alpha = 0.02\ ^\circ\text{C}^{-1}$), which tracks the **Sheets & Hendrickx (1995)** exponential EMI curve within $<1.5\%$ across $15\text{–}45^\circ\text{C}$ (Figure 1c):
 
-$$\text{EC}_{25} = \text{EC}_T \cdot f_T, \qquad f_T = 0.4470 + 1.4034 \, e^{-T / 26.815}$$
+$$\text{EC}_{25,\text{HB60}} = \frac{\text{EC}_T}{1 + 0.02(T - 25)}, \qquad f_{T,\text{SH95}} = 0.4470 + 1.4034 \, e^{-T / 26.815}$$
 
-At $T = 25^\circ\text{C}$, $f_{25} = 0.9994 \approx 1.000$. At $T = 40^\circ\text{C}$ (common in Al Dhafra summer topsoil), $f_{40} = 0.763$—meaning an uncompensated sensor over-reports salinity by **31%**.
-
-#### Dielectric Bulk-to-Pore Sensor Validity Boundary (Hilhorst, 2000)
-Capacitive/dielectric sensors relate pore-water conductivity $\sigma_p$ to bulk conductivity $\sigma_b$ and bulk dielectric permittivity $\epsilon_b$ via:
-
-$$\sigma_p = \frac{\epsilon_p \, \sigma_b}{\epsilon_b - \epsilon_{b=0}}$$
-
-where $\epsilon_p \approx 80.3$ (at $20^\circ\text{C}$) and $\epsilon_{b=0} \approx 4.1$ (range $1.9\text{–}7.6$). **Critical Operational Bound**: Hilhorst (2000) [10] proved linearity only for volumetric moisture $\theta \ge 0.10$ and $\sigma_p \le 3.0\text{ dS/m}$. Under hyper-arid UAE sandy soils irrigated with $5\text{–}15\text{ dS/m}$ groundwater, bulk sensors routinely violate both bounds—providing rigorous physical justification for **Guardrail G1** (strictly isolating `EC_bulk` from `ECe`).
+- **Dielectric Bulk-Sensor Boundary (`EQ-10`, Hilhorst, 2000 [10])**: Capacitive probes estimate pore-water conductivity via $\sigma_p = \epsilon_p \sigma_b / (\epsilon_b - \epsilon_{b=0})$, which is physically linear **only** for volumetric moisture $\theta \ge 0.10$ and $\sigma_p \le 3.0\text{ dS/m}$. Because Al Dhafra sandy soils irrigated with $5\text{–}15\text{ dS/m}$ water routinely violate both bounds, OasisGuard AI structurally blocks automatic `EC_bulk` $\to \text{EC}_e$ conversion across SQL constraints, FastAPI validation, and Virtual Field Station ingestion.
 
 ![Verified Salinity Physics Curves](figures/fig1_salinity_physics.png)
 
-*Figure 1: Verified physicochemical curves implemented in OasisGuard AI: (a) Exact FAO-29 40–30–20–10 concentration factor $X(\text{LF})$ vs. rough two-point approximation; (b) Maas & Hoffman (1977) / FAO-29 date palm tolerance thresholds and OasisGuard risk bands; (c) Sheets & Hendrickx (1995) $\text{EC}_{25}$ temperature standardization factor.*
+*Figure 1: Verified physicochemical relationships in OasisGuard AI: (a) Exact FAO-29 40–30–20–10 concentration factor $X(\text{LF})$ vs. discarded two-point approximation; (b) Maas & Hoffman (1977) / FAO-29 date palm tolerance tiers; (c) Implemented USDA Handbook No. 60 ($2\%/^\circ\text{C}$) vs. Sheets & Hendrickx (1995) $\text{EC}_{25}$ standardization.*
 
 ---
 
-## 2. Established Agricultural & Hydrological Models
+## 2. Deterministic Agronomic, Leaching & Target-Inversion Engine (Phase A)
 
-### 2.1 Crop Water Demand & Arid Climate Adjustment (FAO-56)
-
+### 2.1 FAO-56 Water Demand, Hargreaves Fallback & Rainfall Provenance
 - **Primary Sources**: Allen et al. (1998, *FAO Paper 56*) [1]; Hargreaves & Samani (1985) [9].
-- **Single Crop Coefficient Demand (`EQ-01`)**: Where $1\text{ mm}$ over irrigated area $A$ ($\text{m}^2$) equals $A$ liters ($V_{\text{palm}} = V / N_{\text{trees}}$):
+- **Crop Evapotranspiration & Gross Volume (`EQ-01`, `EQ-04`)**: For irrigated area $A$ ($\text{m}^2$) and tree count $N_{\text{trees}}$, $1\text{ mm} \times 1\text{ m}^2 = 1\text{ L}$:
 
-$$\text{ET}_c = K_c \times \text{ET}_0, \qquad V_{\text{net}} = \max(0,\ \text{ET}_c - P_{\text{eff}} - \Delta S) \times A$$
+$$\text{ET}_c = K_c \times \text{ET}_0, \qquad I_n = \max(0,\ \text{ET}_c - P_e), \qquad I_g = \frac{I_n}{E_a \cdot (1 - \text{LF})}, \qquad V_L = I_g \times A$$
 
-- **FAO-56 Table 12 Standard Sub-Humid Date Palm $K_c$** ($\text{RH}_{\min} = 45\%$, $u_2 = 2\text{ m/s}$, $h = 8\text{ m}$): $K_{c,\text{ini}} = 0.90$, $K_{c,\text{mid}} = 0.95$, $K_{c,\text{end}} = 0.95$ (basal $K_{cb} = 0.80, 0.85, 0.85$).
-- **Arid-Climate $K_c$ Adjustment — FAO-56 Equation 62 (`EQ-02`)**: Under Al Dhafra summer advection ($\text{RH}_{\min} \approx 20\%$, $u_2 \approx 3\text{ m/s}$, $h = 8\text{ m}$), Eq. 62 adjusts $K_{c,\text{mid}}$ from $0.95$ to **$1.14$**, consistent with regional hyper-arid empirical ranges ($0.60\text{–}1.18$):
+- **Climatic & Cultivar $K_c$ Context (`EQ-02`)**: FAO-56 Table 12 lists sub-humid date palm $K_c = 0.90 / 0.95 / 0.95$ ($\text{RH}_{\min}=45\%$, $u_2=2\text{ m/s}$, $h=8\text{ m}$); under hyper-arid advection ($\text{RH}_{\min}\approx 20\%$, $u_2\approx 3\text{ m/s}$), FAO-56 Eq. 62 raises $K_{c,\text{mid}}$ to $1.14$, matching regional UAE ranges ($0.60\text{–}1.18$). Because orchard age and canopy light interception vary widely across farms [3], `Kc` remains user-configurable rather than silently hardcoded by season.
+- **Offline Temperature-Only $\text{ET}_0$ Fallback (`EQ-03`, `agronomy/et0_fallback.py`)**: Uses Hargreaves–Samani (FAO-56 Eq. 21–25, 52) with latent heat $\lambda = 2.45\text{ MJ kg}^{-1}$ ($1/2.45 \approx 0.408\text{ mm MJ}^{-1}\text{ m}^2$):
 
-$$K_{c,\text{mid}} = K_{c,\text{mid(table)}} + \left[0.04(u_2 - 2) - 0.004(\text{RH}_{\min} - 45)\right] \left(\frac{h}{3}\right)^{0.3}$$
+$$\text{ET}_0 = 0.0023 \cdot \left(\frac{R_a}{2.45}\right) \cdot (T_{\text{mean}} + 17.8) \cdot \sqrt{\max(0,\ T_{\max} - T_{\min})}$$
 
-- **Offline Temperature-Only $\text{ET}_0$ Fallback — Hargreaves–Samani / FAO-56 Eq. 52 (`EQ-03`)**: Where $R_a$ ($\text{MJ m}^{-2}\text{ d}^{-1}$) is extraterrestrial radiation (FAO-56 Eq. 21) and **$0.408 = 1/2.45$ converts $\text{MJ m}^{-2}\text{ d}^{-1}$ to $\text{mm d}^{-1}$** (FAO-56 Eq. 20; omitting `0.408` overestimates $\text{ET}_0$ by $2.45\times$):
+- **Rainfall Provenance Safeguard**: Model precipitation from NWP/reanalysis grids is exposed for meteorological context (`weather_model_precip_auto_subtracted = false`) and is never silently deducted from irrigation demand unless confirmed against `effective_rain_threshold = 5.0 mm` (`verified: false`).
 
-$$\text{ET}_0 = 0.0023 \cdot (0.408 \, R_a) \cdot (T_{\text{mean}} + 17.8) \cdot \sqrt{T_{\max} - T_{\min}}$$
+### 2.2 FAO-29 Exact `40-30-20-10` Closure, Localized-Drip Nuance & Monotone Bisection (`S2_target`)
+- **Reference Leaching Formulas (`EQ-06`, `EQ-07`, `agronomy/leaching.py`)** [4, 23]:
 
-- **Gross Applied Irrigation with Leaching (`EQ-04`)**: Where $E_a \in (0, 1]$ is application efficiency and $\text{LR}_{\text{eff}} = \min(\text{LR},\ \text{LR}_{\max})$ enforces a physical domain cap ($\text{LR}_{\max} = 0.50$) to prevent singular or negative volumes under hyper-saline groundwater:
+$$\text{LR}_{\text{conv}} = \frac{\text{EC}_w}{5\,\text{EC}_{e,t} - \text{EC}_w}, \qquad \text{LR}_{\text{drip}} = \frac{\text{EC}_w}{2\,\text{EC}_{e,\max}}$$
 
-$$I_{\text{gross}} = \frac{\max(0,\ \text{ET}_c - P_{\text{eff}} - \Delta S)}{E_a \cdot (1 - \text{LR}_{\text{eff}})}$$
+- **Exact 5-Point `40-30-20-10` Root-Zone Concentration Closure (`EQ-08`)** [4]: Averaging soil-water concentration across the five cumulative root-extraction boundaries $u \in \{0,\ 0.4,\ 0.7,\ 0.9,\ 1.0\}$ and halving for saturated-paste conversion ($\text{EC}_e \approx 0.5\,\text{EC}_{sw}$) yields (reproducing FAO-29 Table 3 within $\le 0.06$ across $\text{LF} = 0.05\text{–}0.50$: $X = 3.25,\ 2.05,\ 1.59,\ 1.33,\ 1.04,\ 0.76$ vs. published $3.2,\ 2.1,\ 1.5,\ 1.3,\ 1.0,\ 0.8$):
 
-### 2.2 Coupled Water & Osmotic Salinity Stress (FAO-56 Chapter 8)
-Above $\text{EC}_{e,\text{threshold}} = 4.0\text{ dS/m}$, osmotic stress suppresses transpiration via `EQ-09`:
+$$X(\text{LF}) = \frac{1}{10}\sum_{k=0}^{4} \frac{1}{1 - u_k(1 - \text{LF})}, \qquad \text{EC}_{e,\text{ss}}(\text{EC}_w, \text{LF}) = \text{EC}_w \cdot X(\text{LF})$$
 
-$$K_s = \max\left(0,\ \min\left(1,\ 1 - \frac{b}{100}\left(\overline{\text{EC}_e} - \text{EC}_{e,\text{threshold}}\right)\right)\right)$$
+- **Localized-Drip vs. 1-D Uniform Closure Disclosure (`LOCALIZED_DRIP_LIMITATION`)**: Under $\text{EC}_w = 6.0\text{ dS/m}$, high-frequency drip $\text{LR}_{\text{drip}} = 6 / 64 = 0.09375$ maintains moisture near the emitter core while pushing salts to the wetting-bulb perimeter; evaluating $\text{LF} = 0.09375$ through the 1-D uniform `40-30-20-10` closure yields conservative $\text{EC}_{e,\text{ss}} = 12.84\text{ dS/m}$ (`high` risk), intentionally triggering specialist review rather than silent approval.
+- **Exact Monotone Bisection Target Inversion (`EQ-11`, `invert_steady_state_ece`)**: Since $X(\text{LF})$ is strictly decreasing on $(0, 1)$, Phase A solves $\text{EC}_{e,\text{ss}}(\text{EC}_w, \text{LF}) < \text{EC}_{e,\text{target}}$ to $10^{-12}$ tolerance in 80 bisection iterations over $[\max(\text{LF}_{\min}, \text{LR}),\ \text{LF}_{\max}]$ (`0.01..0.45`) to generate candidate **`S2_target`**:
+  - At $\text{EC}_w = 2.5\text{ dS/m}$: $\text{LF}_{\text{req}} \approx 0.1494$ ($\text{EC}_{e,\text{ss}} = 4.00\text{ dS/m}$), strictly more exact and water-efficient than coarse grid stepping (Figure 2a).
+  - At $\text{EC}_w = 6.0$ or $10.0\text{ dS/m}$: $\text{EC}_{e,\text{ss}}(\text{EC}_w, 0.45) = 4.87$ or $8.11\text{ dS/m} > 4.0\text{ dS/m}$; `invert_steady_state_ece` returns `feasible = False` (`target_infeasible_within_operational_lf_cap`) and omits `S2_target` (Figure 2b).
+- **Steady-State Overestimation & Drainage Caveats**: Following **Letey et al. (2011)** [11] and **Tanji & Kielen (2002, *FAO Paper 61*)** [19], all steady-state outputs are disclosed as conservative equilibrium screening bounds assuming unobstructed subsurface drainage (neglecting calcite/gypsum precipitation, transient storage, and shallow water-table capillary rise [14, 18]).
 
-When soil water depletion ($D_r > \text{RAW}$) co-occurs with salinity, FAO-56 combines both multiplicatively:
+![Phase A Target Inversion and Operational Feasibility](figures/fig2_tradeoff_frontier.png)
 
-$$K_s = \left(\frac{\text{TAW} - D_r}{\text{TAW} - \text{RAW}}\right) \cdot \left[1 - \frac{b}{100}\left(\overline{\text{EC}_e} - \text{EC}_{e,\text{threshold}}\right)\right]$$
+*Figure 2: (a) Phase A water–salinity frontier on the 50-palm block ($\text{EC}_w = 2.5\text{ dS/m}$, $\text{ET}_0 = 6.96\text{ mm/d}$, $K_c = 0.9$, $E_a = 85\%$), highlighting exact `S2_target` monotone bisection ($\text{LF} = 14.9\%$, $8.66\text{ kL/d}$); (b) Steady-state $\text{EC}_{e,\text{ss}}$ feasibility curves up to $\text{LF}_{\max} = 0.45$ across $2.5\text{–}15.0\text{ dS/m}$ wells.*
 
-### 2.3 Steady-State Leaching, Exact 5-Point Concentration & High-Salinity Bounds
+### 2.3 Evidence Gating & Real-Farm vs. Synthetic Advisory Separation
+- **No Fabricated Timestamps**: Undated readings retain `timestamp = None` (`_is_recent() == False`) while safety-flagging undated soil readings $\ge 6.8\text{ dS/m}$.
+- **Missing Water-Balance Gate**: Presence of $\text{EC}_w$ + low $\text{EC}_e$ without complete water balance (`applied_l` or `etc_l` missing) classifies as `insufficient_evidence` (`expert_review_required = True`).
+- **Real-Farm Actionability Gate**: `select_recommendations()` strictly separates `synthetic_demonstration` from `real_farm_advisory`; for real farms, **no schedule is ever marked `"actionable"`** when recent dated laboratory $\text{EC}_e$ ($\le 30\text{ days}$) or confirmed subsurface drainage evidence is absent.
 
-- **FAO-29 / Rhoades Leaching Requirement Formulas (`EQ-06`, `EQ-07`)** [4, 15, 23] — Surface / basin / sprinkler (Rhoades, 1974; Ayers & Westcot, 1985 FAO-29 Rev. 1) vs. high-frequency localized drip (Rhoades, 1974; Ayers & Westcot, 1976 FAO-29 1st ed.; Keller & Bliesner, 1990 [23]):
+---
 
-$$\text{LR}_{\text{surf}} = \frac{\text{EC}_w}{5\,\text{EC}_{e,\text{target}} - \text{EC}_w}, \qquad \text{LR}_{\text{drip}} = \frac{\text{EC}_w}{2\,\text{EC}_{e,\max}}$$
+## 3. Uncertainty-Aware Screening & Measurement Intelligence (Phases B & C)
 
-- **Exact FAO-29 40–30–20–10 Root-Zone Concentration Factor (`EQ-08`)** [4]: Under the classical 40%–30%–20%–10% quarter-depth water extraction pattern and $\text{EC}_e = 0.5\,\text{EC}_{sw}$, steady-state root-zone salinity is:
+### 3.1 Common-Random-Numbers (CRN) Vectorized Monte Carlo (`decision/uncertainty.py`)
+To quantify parameter sensitivity without hiding deterministic rules, Phase B evaluates all fixed candidates (`S0`, `S1`, `S2`, `S2_target`, and the 20-point frontier) simultaneously over identical NumPy random draws (`np.random.default_rng(seed=42)`, $N = 1,000$, Common Random Numbers):
 
-$$X(\text{LF}) = \frac{1}{10}\left(1 + \frac{1}{1 - 0.4(1-\text{LF})} + \frac{1}{1 - 0.7(1-\text{LF})} + \frac{1}{1 - 0.9(1-\text{LF})} + \frac{1}{\text{LF}}\right), \qquad \text{EC}_{e,\text{ss}} = X(\text{LF}) \cdot \text{EC}_w$$
+$$\text{EC}_w^{(i)} \sim \mathcal{N}_{\text{trunc}}\left(\text{EC}_w,\ (0.15\,\text{EC}_w)^2\right)\ \text{on}\ [0,\ 2.5\,\text{EC}_w], \qquad \text{ET}_0^{(i)} \sim \mathcal{N}_{\text{trunc}}\left(\text{ET}_0,\ (0.12\,\text{ET}_0)^2\right)\ \text{on}\ [0,\ 2.5\,\text{ET}_0]$$
 
-| Leaching Fraction ($\text{LF}$) | 0.05 | 0.10 | 0.15 | 0.20 | 0.30 | 0.43 |
+$$K_c^{(i)} \sim \mathcal{U}(\max(0.05, K_c - 0.10),\ \min(1.50, K_c + 0.10)), \qquad E_a^{(i)} \sim \mathcal{U}(\max(35\%, E_a - 7.5\%),\ \min(98\%, E_a + 5.0\%))$$
+
+- **Honest Non-Finite Quantiles & Uncalibrated Disclosure (`EQ-12`)**: Every distribution carries `field_calibrated = False`; constraint satisfaction rates ($\ge 85\%$) and water-demand failure limits ($\le 5\%$) are explicitly labeled **assumed screening rates, not empirical field probabilities**. Whenever a sample experiences zero drainage ($\text{LF}^{(i)} = 0$ with $\text{EC}_w^{(i)} > 0$), full-sample order statistics retain $+\infty$ (`null` with `*_unbounded = true` in strict RFC-8259 JSON) alongside `non_finite_ece_fraction` and conditional `finite_only_*` percentiles.
+- **Guardrail Invariance**: Monte Carlo satisfaction never relaxes deterministic `specialist_review_required` or missing-evidence blocks, strictly distinguishing `min_water_robust_alternative` ($10.26\text{ kL/d}$ at $\text{LF}=28\%$, $86.8\%$ satisfaction in Figure 3a) from `actionable = False`.
+
+### 3.2 Counterfactual Decision-Sensitivity Measurement Intelligence (`decision/measurement_intelligence.py`)
+
+Phase C answers *"Which measurement should the grower or specialist collect next?"* in two strict tiers:
+
+1. **Tier 1 — Discrete Blocking Evidence Gaps**: Surfaces missing $\text{EC}_w$, missing/undated/stale ($>30\text{ d}$) laboratory $\text{EC}_e$, uncalibrated `EC_bulk`, or unconfirmed drainage before continuous refinement.
+2. **Tier 2 — Calculated CRN Counterfactual Sensitivity**: Holds each uncertain input ($\text{ET}_0$, $E_a$, $K_c$, $\text{EC}_w$) at its nominal value one at a time while keeping the other three uncertain on the exact same CRN draws, ranking strictly by calculated `feasibility_unlocked`, `robust_volume_reduction_l`, `satisfaction_gain_pct`, and `ece_band_width_reduction_ds_m` (Figure 3b)—while explicitly setting `formal_evpi_claimed = False`.
+
+![Phase B Monte Carlo Uncertainty Envelope and Phase C Sensitivity Ranking](figures/fig3_mc_uncertainty_and_sensitivity.png)
+
+*Figure 3: Live `oasisguard` Phase B & C outputs ($50\text{ palms}$, $1,000\text{ m}^2$, $\text{EC}_w = 2.5\text{ dS/m}$, $\text{ET}_0 = 6.96\text{ mm/d}$, $K_c = 0.9$, $E_a = 85\%$, $N = 1,000$ CRN samples): (a) Median `p50` and `p05–p95` root-zone $\text{EC}_{e,\text{ss}}$ envelope identifying `Frontier (LF=28%)` ($10.26\text{ kL/d}$) as minimum-water robust candidate; (b) Calculated CRN counterfactual decision-sensitivity ranking.*
+
+---
+
+## 4. 365-Day Historical Al Dhafra Reanalysis Simulation (Phase D)
+
+### 4.1 Verified 2025 Liwa Oasis (Mezaira'a) ERA5 / ERA5-Land Archive
+- **Primary Sources**: Hersbach et al. (2020, *QJRMS*, DOI: `10.1002/qj.3803`) [25]; Muñoz-Sabater et al. (2021, *ESSD*, DOI: `10.5194/essd-13-4349-2021`) [26]; Open-Meteo Historical Weather API (CC BY 4.0 / Copernicus C3S) [20].
+- **Archive Integrity (`data/historical/al_dhafra_liwa_2025.json`)**: Requested Mezaira'a / Liwa (`23.1333° N, 53.7833° E`; resolved grid `23.163443° N, 53.81152° E`, elevation `101.0 m`, `Asia/Dubai`), spanning **365 consecutive calendar days** (`2025-01-01` to `2025-12-31`, `0` missing values, canonical SHA-256 checksum verified on load).
+- **2025 Reanalysis Climatology**: Cumulative annual $\text{ET}_0 = \mathbf{2,540.6\text{ mm}}$ (daily mean $6.96\text{ mm/d}$, range $2.02\text{–}13.28\text{ mm/d}$): Winter mean $4.05\text{ mm/d}$ ($\overline{T}_{\max} = 25.7^\circ\text{C}$), Spring $8.26\text{ mm/d}$ ($37.9^\circ\text{C}$), Summer $9.35\text{ mm/d}$ ($44.7^\circ\text{C}$), Autumn $6.10\text{ mm/d}$ ($36.8^\circ\text{C}$). Total model precipitation ($21.2\text{ mm}$) is never auto-subtracted (`Pe = 0 mm/d`).
+
+### 4.2 Multi-Policy Annual & Seasonal Evaluation (`decision/historical_simulation.py`)
+Evaluated on a synthetic 50-palm drip block ($1,000\text{ m}^2$, $K_c = 0.9$, $E_a = 85\%$, `seed = 42`, $500$ shared CRN samples/day) following Gu et al. (2020) [8] scheduling categories:
+
+| Scenario Regime & Policy | Annual Volume ($\text{m}^3\text{/yr}$) | Per-Palm ($\text{m}^3\text{/palm/yr}$) | Feasible / Withheld Days | Nominal Water-Failure Days | Nominal Salinity-Exceedance Days | Volume $\Delta$ vs. Baseline |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Exact FAO-29 $X(\text{LF}) = \text{EC}_e / \text{EC}_w$** | **3.25** | **2.05** | **1.59** | **1.33** | **1.04** | **0.84** |
-| *FAO-29 Table 3 Published Values* | *3.2* | *2.1* | *1.5* | *1.3* | *1.0* | *—* |
-| *Discarded 2-point `(1+1/LF)/4` approx.* | *5.25* | *2.75* | *1.92* | *1.50* | *1.08* | *0.83* |
+| **Regime 1: Flat Baseline (`8,000 L/d`, `ECw = 2.5 dS/m`)** | | | | | | |
+| `S0` Fixed Calendar Baseline (`8,000 L/d`) | `2,920.0` | `58.4` | `365 / 0` | **`163`** | **`204`** | — |
+| `S1` Weather / Crop-Only (`LF = 0`) | `2,690.0` | `53.8` | `365 / 0` | `0` | **`365`** | `-7.88%` *(unsafe)* |
+| **Phase B Uncertainty-Aware Robust** | **`3,744.4`** | **`74.9`** | **`365 / 0`** | **`0`** | **`0`** | **`+28.23%`** *(fixes deficit)* |
+| **Regime 2: Excess Baseline (`12,000 L/d`, `ECw = 2.5 dS/m`)** | | | | | | |
+| `S0` Excess Fixed Baseline (`12,000 L/d`) | `4,380.0` | `87.6` | `365 / 0` | `13` *(peak summer)* | `53` | — |
+| **Phase B Uncertainty-Aware Robust** | **`3,744.4`** | **`74.9`** | **`365 / 0`** | **`0`** | **`0`** | **`-14.51%`** (`-635.6 m³`) |
+| **Regime 3: High Salinity (`8,000 L/d`, `ECw = 10.0 dS/m`)** | | | | | | |
+| **Phase B Uncertainty-Aware Robust** | `None` *(withheld)* | `None` | **`0 / 365`** | — | — | `None` *(never `0 L` saved)* |
 
-- **High-Salinity Feasibility Boundary ($\text{EC}_w \ge 5\,\text{EC}_{e,\text{target}}$)**: As shown in Figure 2(b), when $\text{EC}_w = 15\text{ dS/m}$ (Al-Muaini $S3$ regime [2]), holding $\text{EC}_e = 4.0\text{ dS/m}$ yields $\text{LR}_{\text{surf}} = 15 / (20 - 15) = 3.00 > 1.0$, which is **physically unfeasible** (100% yield potential cannot be maintained with $15\text{ dS/m}$ water alone; even at $\text{LF} = 0.45$, $\text{EC}_{e,\text{ss}} \approx 12.2\text{ dS/m}$, ~71% relative potential). **Mandatory Software Guard**: Whenever $\text{EC}_w \ge 5\,\text{EC}_{e,\text{target}}$ or $\text{LR} > \text{LR}_{\max}$ ($0.50$), OasisGuard AI caps $\text{LR}_{\text{eff}} = \text{LR}_{\max}$, flags `unfeasible_target_ece`, sets `expert_review_required = True`, and explains that water blending or an agronomist-supervised target threshold adjustment (e.g., $90\%$ or $75\%$ potential) is required.
-- **Transient vs. Steady-State Critique (Letey et al., 2011 [11])**: Transient models (UNSATCHEM, TETrans) prove that steady-state FAO-29 equations **systematically overestimate required leaching** (especially at low $\text{LF}$) by neglecting salt precipitation (calcite/gypsum), soil storage buffering, and episodic rain. OasisGuard AI therefore labels $\text{LR}$ and $\text{EC}_{e,\text{ss}}$ as **conservative steady-state screening bounds**, not transient soil predictions.
-- **Drainage & Waterlogging Constraints (Tanji & Kielen, 2002, *FAO Paper 61* [19]; AquaCrop / BUDGET [14, 18])**: Applying extra leaching water over **poor drainage or shallow water tables** induces waterlogging and upward capillary resalinization. When `drainage_condition == "poor"`, OasisGuard AI caps recommended leaching expansion and triggers an immediate drainage warning.
+**Key Scientific Insights (Figure 4)**:
 
-![Water-Salinity Trade-Off Frontier](figures/fig2_tradeoff_frontier.png)
+1. **Why Flat Schedules Fail Both Ways**: An `8,000 L/d` flat schedule over-irrigates in winter (`720.0 m³` vs. `537.5 m³` robust) yet fails crop demand on `163` spring/summer days and exceeds $4.0\text{ dS/m}$ steady-state salinity on `204` days. Notably, the robust policy's `74.9 m³/palm/yr` (`74.9 kL/tree/yr`) aligns closely with Al-Muaini et al. (2019b)'s [3] empirical UAE commercial-farm median of `70 kL/tree/yr`.
+2. **Why Pure ET-Matching (`S1`) Is Dangerous Under Brackish Wells**: `S1` cuts water to `2,690.0 m³/yr` with `0` water failures, but incurs **`365 / 365` nominal steady-state salinity exceedances** (`LF = 0`).
+3. **Seasonal Reallocation Under Over-Irrigation**: Against `12,000 L/d` (`4,380.0 m³/yr`), the robust policy reduces modeled annual application by **`14.51%` (`635.6 m³/yr`)**—saving `50.2%` in winter while adding targeted leaching buffer on the `13` hottest summer days to drop failures from `13` water / `53` salt to `0 / 0`.
+4. **Infeasibility & Non-Transient Honesty**: Under $\text{EC}_w = 10.0\text{ dS/m}$, all `365` days return `withheld_infeasible` (`annual_volume = None`), preventing withheld days from masquerading as water savings; all daily records enforce `steady_state_not_transient_trajectory = True` and `actionable = False`.
 
-*Figure 2: (a) Golden Case ($1\text{ ha}$, $\text{ET}_0 = 8\text{ mm/d}$, $K_c = 0.9$, $E_a = 0.9$, $\text{EC}_w = 6\text{ dS/m}$) water–salinity trade-off frontier comparing S1 (near-ET only), S2a (90%-potential target $\text{LR}$), S0 (fixed schedule), and S2b (conservative 100%-threshold $\text{LR}$); (b) Steady-state $\text{EC}_{e,\text{ss}}$ feasibility curves across groundwater salinities from $2.7$ to $15.0\text{ dS/m}$.*
+![2025 Liwa ERA5 Multi-Policy Historical Simulation](figures/fig4_liwa_2025_historical_simulation.png)
 
-### 2.4 Peer-Reviewed Taxonomy of Irrigation Scheduling Approaches
-
-Following **Gu et al. (2020)** (*Journal of Irrigation and Drainage Engineering*, DOI: `10.1061/(ASCE)IR.1943-4774.0001464`) [8]:
-
-1. **Fixed / Calendar Schedules (`S0`)**: Zero sensing cost, but ignores seasonal $\text{ET}_0$ and groundwater salinity shifts.
-2. **Soil-Moisture Triggered Control**: Tracks volumetric water status, but blind to osmotic stress unless paired with calibrated salinity monitoring.
-3. **Weather / ET-Only Scheduling (`S1`)**: Matches $\text{ET}_c$, risking root-zone salt accumulation when cutting water under brackish wells.
-4. **Salinity-Aware Integrated Decision Support (`S2` — OasisGuard AI)**: Couples FAO-56 $\text{ET}_c$ with FAO-29/61 leaching & drainage rules, exposing trade-offs and data limitations to keep a human grower or agronomist in control.
-
----
-
-## 3. Validation Standards, Anti-Leakage Protocol & Open-Data Governance
-
-### 3.1 Quantitative Model Evaluation Metrics
-- **Primary Sources**: Moriasi et al. (2007, *Transactions of the ASABE*) [13]; Chai & Draxler (2014, *Geoscientific Model Development*) [5].
-- **Conditional Forecast Evaluation** (*executed only if audited real longitudinal $\text{EC}_e$ data pass the GO gate*):
-  - Report **both MAE and RMSE** in $\text{dS/m}$ (Chai & Draxler, 2014 [5]: MAE captures average error magnitude; RMSE penalizes high-salinity tail misses).
-  - Benchmark every candidate model (Linear Regression, Random Forest) against a **naive persistence baseline** ($\hat{y}_{t+1} = y_t$). Any model that fails to beat persistence out-of-sample is rejected.
-  - Report **PBIAS** (systematic over/under-prediction bias), **NSE** (Nash–Sutcliffe Efficiency), and **RSR** ($\text{RMSE}/\text{SD}_{\text{obs}}$) where sample size permits [13].
-
-### 3.2 Preventing Temporal & Spatial Autocorrelation Leakage
-
-- **Primary Source**: Roberts et al. (2017, *Ecography*, DOI: `10.1111/ecog.02881`) [16].
-- **Core Problem**: Soil salinity time series are strongly autocorrelated in time and clustered by farm/plot. Random $k$-fold cross-validation leaks neighboring states into training folds and underestimates real-world error [16].
-- **Temporal Block Split**: Strictly chronological train $\to$ test (`max(train.timestamp) < min(test.timestamp)`), or rolling-origin forward chaining.
-- **Spatial / Hierarchical Block Split**: Group by `farm_id` / `plot_id` so held-out evaluation tests unseen farm blocks when multi-site records exist.
-- **Group-Scoped Lag Computation**: Compute lagged $\text{EC}_e$, lagged moisture, and cumulative irrigation strictly inside each farm/plot prior to splitting.
-
-### 3.3 Open-Data Provenance & Licensing Governance
-- **Open-Meteo (`et0_fao_evapotranspiration`)** [20]: Computes daily/hourly FAO-56 Penman–Monteith $\text{ET}_0$ from archived NWP model runs (ECMWF IFS, GFS, DWD ICON) under **CC BY 4.0** (attribution mandatory). Because NWP grid cells reflect regional desert forecasts rather than on-farm microclimate gauges, records must carry provenance `open_meteo_api` with an oasis-microclimate note.
-- **ICBA Open Data Portal (`data.biosaline.org`)** [21]: Publishes date palm salinity tolerance programs (e.g., 'Lulu' and regional varieties at 5, 10, and 15 dS/m) under **non-commercial attribution terms** (CC BY-NC equivalent). Per-dataset license and longitudinal schema alignment must be verified before training.
-
-### 3.4 Boundaries Between Software Verification & Agronomic Field Validation
-A one-week prototype rigorously validates **equation fidelity** (unit tests against analytical FAO benchmarks), **input/offline robustness**, **out-of-sample forecast error vs. persistence** (if `GO`), and **user comprehension** ($\ge 2$ real users, SUS [22]). Proving water conservation, soil desalination, or yield stability requires multi-season field trials with sap-flow/lysimeter instrumentation and laboratory $\text{EC}_e$ monitoring.
+*Figure 4: Live Phase D 365-day simulation on verified 2025 Liwa ERA5 reanalysis (`23.16°N, 53.81°E`, $50\text{ palms}$, $\text{EC}_w = 2.5\text{ dS/m}$, $500$ CRN samples/day): (a) Daily irrigation trajectories comparing Uncertainty-Aware Robust, Crop-Only `S1`, Excess Fixed (`12 kL/d`), and Flat Fixed (`8 kL/d`); (b) Seasonal volume reallocation (`m³`).*
 
 ---
 
-## 4. Canonical Equation & Parameter Traceability Matrix
+## 5. System Architecture, Virtual Field Station & Conditional ML Boundary
 
-| ID | Quantity / Rule | Verified Formula / Parameter | Source | Target Module & Test |
-| :--- | :--- | :--- | :--- | :--- |
-| `EQ-01` | Crop ET & liters | $\text{ET}_c = K_c \cdot \text{ET}_0;\ V_L = \text{mm} \cdot A_{\text{m}^2}$ | FAO-56 [1] | `agronomy/demand.py` · `test_agronomy.py` |
-| `EQ-02` | Arid $K_c$ adjustment | FAO-56 Eq. 62 ($u_2, \text{RH}_{\min}, h$) | FAO-56 [1] | `agronomy/demand.py` · `test_agronomy.py` |
-| `EQ-03` | Offline $\text{ET}_0$ fallback | Hargreaves–Samani w/ $0.408\,R_a$ guard | FAO-56 Eq. 52 [1, 9] | `agronomy/et0_fallback.py` · `test_agronomy.py` |
-| `EQ-04` | Gross irrigation | $I_g = I_n / (E_a(1 - \min(\text{LR}, \text{LR}_{\max})))$ | FAO-29 / 56 [1, 4] | `agronomy/demand.py` · `test_leaching.py` |
-| `EQ-05` | $\text{EC}_{25}$ temp correction | $f_T = 0.4470 + 1.4034\,e^{-T/26.815}$ | Sheets & Hendrickx [17] | `validation/processor.py` · `test_validation.py` |
-| `EQ-06` | Surface/sprinkler $\text{LR}$ | $\text{EC}_w / (5\,\text{EC}_{e,t} - \text{EC}_w)$ w/ domain guard | Rhoades / FAO-29 [4] | `agronomy/leaching.py` · `test_leaching.py` |
-| `EQ-07` | High-freq drip $\text{LR}$ | $\text{EC}_w / (2\,\text{EC}_{e,\max})$ | Rhoades / Keller [4, 23] | `agronomy/leaching.py` · `test_leaching.py` |
-| `EQ-08` | Screening $\text{EC}_{e,\text{ss}}$ | Exact 5-point 40–30–20–10 $X(\text{LF})\cdot\text{EC}_w$ | FAO-29 Table 3 [4] | `agronomy/leaching.py` · `test_leaching.py` |
-| `EQ-09` | Salinity context / $K_s$ | $\text{EC}_{e,t}=4.0\text{ dS/m},\ b=3.6\%/\text{dS/m}$ | Maas & Hoffman [12] | `agronomy/salinity_rules.py` · `test_scenarios.py` |
-| `EQ-10` | Bulk EC sensor bounds | Warn if $\theta < 10\%$ or $\sigma_p > 3\text{ dS/m}$; isolate `EC_bulk` | Hilhorst / Corwin [6, 10] | `validation/processor.py` · `test_guardrails.py` |
+### 5.1 Conditional Machine-Learning Gate Outcome (`NO-GO` Enforced Honestly)
+Consistent with Section 7 of the research proposal and **Roberts et al. (2017)** [16], **Chai & Draxler (2014)** [5], and **Moriasi et al. (2007)** [13], training a salinity predictor requires repeated, co-registered laboratory $\text{EC}_e$ time series, irrigation volumes, and $\text{EC}_w$ across multiple farm blocks. Because no openly licensed dataset meeting all longitudinal alignment criteria was verified during the hackathon data audit, `backend/app/domain/forecasting.py` explicitly enforces **`available = False`, `model_trained = False`, `predictions_served = False`**, serving zero synthetic ML forecasts while documenting exact prerequisites for future chronological and farm-grouped block cross-validation against naive persistence ($\hat{y}_{t+1} = y_t$).
+
+### 5.2 Virtual Farm Root-Zone Profile & Phase 9/9.1 ESP32 Virtual Field Station Prototype
+- **4-Layer Conceptual Root-Zone Visualizer (`src/oasisguard/virtual_farm.py`)**: Renders the analytical `40-30-20-10` depth-quarter concentration gradient (`0–30`, `30–60`, `60–90`, `90–120 cm`) in EN/AR HTML5 canvas without claiming transient solute-transport simulation.
+- **Simulated ESP32-S3 Telemetry Integration (`backend/app/domain/virtual_station.py`, `docs/iot_hardware_architecture.md`)**:
+  - Models a solar ESP32-S3 node (`15 min` cadence) across 4 deterministic scenarios (`normal`, `excess_irrigation`, `high_salinity`, `sensor_failure`), performing unit conversions (`µS/cm ↔ dS/m`, `L/min → m³/hr → L/day`) and USDA HB-60 $\text{EC}_{25}$ compensation.
+  - **Quarantine & Stale-Telemetry Guards (Phase 9.1)**: Rejects non-finite, out-of-range, faulted, future-dated, or stale (`> 3600 s`) frames; forwards **only** valid `irrigation_water_ec25_ds_m` (`kind="ecw"`) and `delivered_irrigation_volume_l` tagged `SIMULATED TELEMETRY`; quarantines `bulk_soil_ec` (`equivalent_to_lab_ece = false`); withholds Copilot irrigation prescriptions when retained telemetry goes stale; and keeps `/api/v1/iot/contract` at `connected: false` with zero valve actuation.
+
+### 5.3 Bilingual Dual-Workspace Platform, Grounded Copilot & Voice Accessibility
+- **Architecture**: FastAPI + SQLite backend (`HttpOnly; Secure` session isolation, CSRF protection, `Cache-Control: no-store` on `/api/*`) powering both a responsive **Mobile-First PWA** (`390×844` mobile to `5120×2880` 5K UHD, Service Worker caching static shell assets only) and a **Streamlit** dual-workspace dashboard (**Farm Dashboard** & **Advanced Analytics**) in English and Arabic RTL.
+- **Grounded Bilingual Copilot & Voice**: Explains deterministic engine outputs in `Practical Guidance` or `Scientific Analysis` modes (`gemini-2.5-flash` with `gemini-3.1-flash-lite` 503 failover and full deterministic offline fallback), blocks crop-only schedule prescriptions on routine water questions, and provides natural EN/AR spoken summaries (`SpeechSynthesis` + optional privacy-gated Gemini TTS).
 
 ---
 
-## 5. Complete Verified Bibliography
+## 6. Four-Tier Verification, 219-Test QA Gate & Genuine Usability Evidence
+
+### 6.1 Four-Tier Validation Hierarchy & Proposal Section 9 Fulfillment
+
+| Validation Tier / Proposal Metric | Status | Verified Evidence in Repository (`v0.8.0` / Phase 9.1 @ `992079a`) |
+| :--- | :---: | :--- |
+| **1. Equation & Benchmark Verification** | **Verified (Pass)** | Hand-calculated FAO-56/29 benchmarks (`12.8364 dS/m` drip S2 to `10^-12`; Table 3 `X(LF)` within `≤ 0.06`; `S2_target` bisection; Maas–Hoffman points; HB-60 `EC25`). |
+| **2. Automated Unit, API, E2E & Cloud QA** | **219 / 219 Passed** | **`182 / 182` Pytest** unit/scientific/API/VFS tests + **`37 / 37` Playwright** tests across Chromium, Firefox & WebKit (`0` WCAG 2.1 AA contrast violations, `0px` overflow across 8 desktop/5K + 17 Retina tablet viewports) + **`19 / 19` Live HTTPS Render Staging Checks** (`1.37s` cold / `0.29s` warm 365-day simulation). |
+| **3. Genuine External Usability Testing** | **2 Real Users** | Qualitative Milestone 3 sessions (`U01` Environmental engineer via Google Meet; `U02` Engineering student written review) in `docs/usability_results_template.md`; all 5 requested EN/AR UX improvements shipped; uncollected numerical SUS/timings honestly marked *Not collected* [22]. |
+| **4. Field Agronomic & Hardware Trials** | *Pending (Future)* | Multi-season Al Dhafra lysimeter/sap-flow $K_c$ calibration, catch-can uniformity, paired lab $\text{EC}_e$ curves, and Phases 10–12 physical ESP32 bench/shadow pilot remain future work. |
+
+### 6.2 Genuine External Usability Feedback & Implemented Resolutions (`U01`, `U02`)
+1. **Simplify UI & Bulletize Explanations (`U01`, `U02`)**: Refactored Farm Dashboard guidance and salinity trade-off text into concise bilingual bullet points (`en.json`, `ar.json`).
+2. **Clarify Why Daily Water Figures Differ (`U02`)**: Added bilingual *"Why do the daily water numbers differ?"* breakdown contrasting *Crop Water Need*, *Baseline Irrigation*, and *Salt-Safe Alternative*.
+3. **Explain Specialist Review Under Low Salinity Risk (`U02`)**: Added automatic EN/AR callout explaining missing field drainage / lab $\text{EC}_e$ confirmation whenever modeled risk is `low` yet `recommendation_status == "feasible_requires_review"`.
+4. **Plain-Language Glossary & Clean Weather Tables (`U02`)**: Added bilingual *Simple Terms Guide* (`ECw` vs. `ECe`, leaching, baseline) and localized weather-provenance tables (`ui_helpers.py`).
+
+### 6.3 Canonical Equation-to-Code Traceability Matrix (`EQ-01`–`EQ-12`)
+
+| ID | Quantity / Mechanism | Reference | Production Implementation | Automated Verification Suite |
+| :---: | :--- | :--- | :--- | :--- |
+| `EQ-01` | Crop demand $\text{ET}_c = K_c \cdot \text{ET}_0$ & volume | FAO-56 [1] | `backend/app/domain/irrigation.py` | `backend/tests/test_irrigation.py` |
+| `EQ-02` | Arid $K_c$ climate context (FAO-56 Eq. 62) | FAO-56 [1]; Al-Muaini [2, 3] | `config/thresholds.yaml`, user `kc` | `tests/test_v06_validation.py` |
+| `EQ-03` | Offline Hargreaves–Samani ($R_a / 2.45$) | Hargreaves [9]; FAO-56 [1] | `src/oasisguard/agronomy/et0_fallback.py` | `tests/test_v03_science.py` |
+| `EQ-04` | Gross depth $I_n / (E_a(1-\text{LF}))$ & efficiency sync | FAO-29 / 56 [1, 4] | `src/oasisguard/decision/scenarios.py` | `tests/test_v080_phase_a_scientific.py` |
+| `EQ-05` | $\text{EC}_{25}$ standardization (HB-60 & SH95 ref.) | USDA HB-60 [24]; SH95 [17] | `validation/processor.py`, `virtual_station.py` | `tests/test_v06_validation.py`, `test_v090_*.py` |
+| `EQ-06` | Conventional surface $\text{LR} = \text{EC}_w/(5\text{EC}_{e,t}-\text{EC}_w)$ | Rhoades [23]; FAO-29 [4] | `src/oasisguard/agronomy/leaching.py` | `tests/test_v03_science.py`, `test_v05_*.py` |
+| `EQ-07` | High-freq drip $\text{LR} = \text{EC}_w/(2\text{EC}_{e,\max})$ + limit | FAO-29 [4]; Keller [23] | `src/oasisguard/agronomy/leaching.py` | `tests/test_v080_phase_a_scientific.py` |
+| `EQ-08` | Exact 5-point `40-30-20-10` $X(\text{LF})\cdot\text{EC}_w$ | FAO-29 Table 3 [4] | `src/oasisguard/agronomy/leaching.py` | `tests/test_v06_validation.py` |
+| `EQ-09` | Maas–Hoffman $4.0 / 6.8 / 10.9\text{ dS/m}$ context | Maas & Hoffman [12] | `src/oasisguard/agronomy/leaching.py` | `tests/test_v080_phase_a_scientific.py` |
+| `EQ-10` | Strict `EC_bulk` isolation & Hilhorst bounds | Corwin [6]; Hilhorst [10] | `salinity_rules.py`, `iot.py`, `virtual_station.py` | `backend/tests/test_salinity.py`, `test_v090_*.py` |
+| `EQ-11` | Monotone bisection target inversion (`S2_target`) | Numerical inverse of `EQ-08` | `leaching.py::invert_steady_state_ece` | `tests/test_v061_frontier_gating.py` |
+| `EQ-12` | CRN Monte Carlo, counterfactual MI & ERA5 365d sim | ERA5 [25, 26]; FAO-29/56 | `uncertainty.py`, `measurement_intelligence.py`, `historical_simulation.py` | `tests/test_v080_phase_{b,c,d}_*.py`, `test_v080_review_corrections.py` |
+
+---
+
+## 7. Complete Verified Bibliography
 
 1. **Allen, R. G., Pereira, L. S., Raes, D., & Smith, M.** (1998). *Crop Evapotranspiration: Guidelines for Computing Crop Water Requirements*. FAO Irrigation and Drainage Paper No. 56. Rome: FAO. https://www.fao.org/4/X0490E/x0490e00.htm
 2. **Al-Muaini, A., Green, S., Dakheel, A., Abdullah, A.-H., Abou Dahr, W. A., Dixon, S., Kemp, P., & Clothier, B.** (2019a). Irrigation management with saline groundwater of a date palm cultivar in the hyper-arid United Arab Emirates. *Agricultural Water Management*, 211, 123–131. https://doi.org/10.1016/j.agwat.2018.09.042
@@ -208,7 +249,10 @@ A one-week prototype rigorously validates **equation fidelity** (unit tests agai
 17. **Sheets, K. R., & Hendrickx, J. M. H.** (1995). Noninvasive soil water content measurement using electromagnetic induction. *Water Resources Research*, 31(10), 2401–2409. https://doi.org/10.1029/95WR01951
 18. **Steduto, P., Hsiao, T. C., Raes, D., & Fereres, E.** (2009). AquaCrop—The FAO crop model to simulate yield response to water: I. Concepts and underlying principles. *Agronomy Journal*, 101(3), 426–437. https://doi.org/10.2134/agronj2008.0139s
 19. **Tanji, K. K., & Kielen, N. C.** (2002). *Agricultural Drainage Water Management in Arid and Semi-Arid Areas*. FAO Irrigation and Drainage Paper No. 61. Rome: FAO. https://www.fao.org/4/Y4263E/y4263e00.htm
-20. **Open-Meteo** (2026). *Historical Forecast API Documentation (`et0_fao_evapotranspiration`, CC BY 4.0)*. https://open-meteo.com/en/docs/historical-forecast-api
+20. **Open-Meteo** (2026). *Historical Weather & Forecast API Documentation (`et0_fao_evapotranspiration`, CC BY 4.0)*. https://open-meteo.com/en/docs/historical-weather-api
 21. **International Center for Biosaline Agriculture (ICBA)** (2026). *ICBA Open Data Portal*. https://data.biosaline.org/
 22. **Brooke, J.** (1996). SUS: A "quick and dirty" usability scale. In P. W. Jordan, B. Thomas, B. A. Weerdmeester, & I. L. McClelland (Eds.), *Usability Evaluation in Industry* (pp. 189–194). London: Taylor & Francis.
 23. **Rhoades, J. D.** (1974). Drainage for salinity control. In J. van Schilfgaarde (Ed.), *Drainage for Agriculture* (Agronomy Monograph No. 17, pp. 433–461). ASA; and **Keller, J., & Bliesner, R. D.** (1990). *Sprinkle and Trickle Irrigation*. New York: Van Nostrand Reinhold.
+24. **United States Salinity Laboratory Staff** (1954). *Diagnosis and Improvement of Saline and Alkali Soils* (L. A. Richards, Ed.; USDA Agriculture Handbook No. 60). Washington, D.C.: U.S. Department of Agriculture.
+25. **Hersbach, H., Bell, B., Berrisford, P., Hirahara, S., Horányi, A., Muñoz-Sabater, J., Nicolas, J., Peubey, C., Radu, R., Schepers, D., Simmons, A., et al.** (2020). The ERA5 global reanalysis. *Quarterly Journal of the Royal Meteorological Society*, 146(730), 1999–2049. https://doi.org/10.1002/qj.3803
+26. **Muñoz-Sabater, J., Dutra, E., Agustí-Panareda, A., Albergel, C., Arduini, G., Balsamo, G., Boussetta, S., Choulga, M., Harrigan, S., Hersbach, H., et al.** (2021). ERA5-Land: A state-of-the-art global reanalysis dataset for land applications. *Earth System Science Data*, 13(9), 4349–4383. https://doi.org/10.5194/essd-13-4349-2021

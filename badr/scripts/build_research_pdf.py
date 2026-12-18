@@ -20,6 +20,8 @@ PDF_PATH = ROOT / "docs" / "OasisGuard_AI_Scientific_Research_Dossier.pdf"
 
 GREEK_AND_SYMBOLS = {
     r"\leftrightarrow": "↔",
+    r"\mathcal{N}": "N",
+    r"\mathcal{U}": "U",
     r"\qquad": " &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ",
     r"\quad": " &nbsp;&nbsp;&nbsp; ",
     r"\left(": "(",
@@ -32,6 +34,7 @@ GREEK_AND_SYMBOLS = {
     r"\epsilon": "ε",
     r"\approx": "≈",
     r"\lambda": "λ",
+    r"\alpha": "α",
     r"\sigma": "σ",
     r"\theta": "θ",
     r"\Delta": "Δ",
@@ -41,6 +44,10 @@ GREEK_AND_SYMBOLS = {
     r"^\circ": "°",
     r"\cdot": "·",
     r"\neq": "≠",
+    r"\sim": "∼",
+    r"\sum": "∑",
+    r"\{": "{",
+    r"\}": "}",
     r"\max": "<span class='m-op'>max</span>",
     r"\min": "<span class='m-op'>min</span>",
     r"\le": "≤",
@@ -80,8 +87,9 @@ def _replace_frac(s: str) -> str:
 def latex_to_html(expr: str, display: bool = False) -> str:
     s = expr.strip()
 
-    # Replace \text{...}, \overline{...}, \sqrt{...}
+    # Replace \text{...}, \mathbf{...}, \overline{...}, \sqrt{...}
     s = _strip_braces_iter(s, r"\text", lambda inner: f"<span class='m-rm'>{inner}</span>")
+    s = _strip_braces_iter(s, r"\mathbf", lambda inner: f"<b>{inner}</b>")
     s = _strip_braces_iter(
         s, r"\overline", lambda inner: f"<span class='m-over'>{inner}</span>"
     )
@@ -299,11 +307,12 @@ blockquote p {
 
 code {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 8.4pt;
+    font-size: 8.1pt;
     background-color: #f3f4f6;
     padding: 1pt 3pt;
     border-radius: 2pt;
     color: #0f3d4c;
+    overflow-wrap: anywhere;
 }
 
 table {
@@ -311,7 +320,9 @@ table {
     border-collapse: collapse;
     margin: 8pt 0 11pt 0;
     font-family: "Noto Sans", sans-serif;
-    font-size: 8.3pt;
+    font-size: 8.1pt;
+    overflow-wrap: break-word;
+    word-break: normal;
     page-break-inside: avoid;
 }
 
@@ -413,9 +424,12 @@ def main() -> None:
     md_text = MD_PATH.read_text(encoding="utf-8")
     body_html = convert_markdown_with_math(md_text)
 
-    # Sanity guard: ensure zero unrendered '$' placeholders leaked
+    # Sanity guard: ensure zero unrendered '$' placeholders or LaTeX commands leaked
     if "MATHPLACEHOLDER" in body_html or "$$" in body_html:
         raise RuntimeError("Unrendered math placeholder detected in HTML output!")
+    leaked = re.findall(r"\\[A-Za-z]+", re.sub(r"<code>[\s\S]*?</code>", "", body_html))
+    if leaked:
+        raise RuntimeError(f"Unrendered LaTeX tokens leaked into HTML: {leaked[:10]}")
 
     full_html = f"""<!DOCTYPE html>
 <html lang="en">
