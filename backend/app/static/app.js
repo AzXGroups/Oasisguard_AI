@@ -4781,7 +4781,7 @@
 
     // PWA Service Worker & install prompt
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => { });
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => { });
     }
     window.addEventListener("beforeinstallprompt", (ev) => {
       ev.preventDefault();

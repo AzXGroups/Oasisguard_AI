@@ -114,11 +114,16 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def static_asset_cache_headers(request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith("/api/"):
+        path = request.url.path
+        if path.startswith("/api/"):
             # Never allow browsers, reverse proxies, or Service Workers to cache API or session responses
             response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
             response.headers["Pragma"] = "no-cache"
-        elif request.url.path.startswith("/static/assets/") and response.status_code == 200:
+        elif path in ("/", "/sw.js", "/static/app.js", "/static/styles.css") and response.status_code == 200:
+            # Always revalidate HTML shell, service worker, and frontend JS/CSS across CDN/browser caches
+            # (without no-store so offline PWA shell caching in sw.js remains intact).
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        elif path.startswith("/static/assets/") and response.status_code == 200:
             response.headers.setdefault("Cache-Control", "public, max-age=86400")
         return response
 
@@ -1046,10 +1051,14 @@ def create_app() -> FastAPI:
         return FileResponse(
             static_dir / "sw.js",
             media_type="application/javascript",
+            headers={"Cache-Control": "no-cache, must-revalidate"},
         )
 
     @app.get("/", include_in_schema=False)
     def dashboard():
-        return FileResponse(static_dir / "index.html")
+        return FileResponse(
+            static_dir / "index.html",
+            headers={"Cache-Control": "no-cache, must-revalidate"},
+        )
 
     return app
