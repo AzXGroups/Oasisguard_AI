@@ -14,7 +14,7 @@
 | **Live Production MVP** | **[https://oasisguard-ai-demo.onrender.com/](https://oasisguard-ai-demo.onrender.com/)** | Deployed FastAPI Responsive PWA (English LTR & Arabic RTL, Desktop & Mobile, Cloud Voice) |
 | **Final Demonstration Video (`1080p`)** | **[GitHub Release `v0.8.1` — `OasisGuard_Final_Demo_1080p.mp4`](https://github.com/AzXGroups/Oasisguard_AI/releases/tag/v0.8.1)** | `3m 46s` genuine live production footage (Desktop + Mobile AR RTL, Charon narration, synced subtitles) |
 | **Demo Transcript, Subtitles & Verification** | [`docs/demo/OasisGuard_Final_Narration_Transcript.md`](docs/demo/OasisGuard_Final_Narration_Transcript.md) · [`OasisGuard_Final_Subtitles.srt`](docs/demo/OasisGuard_Final_Subtitles.srt) · [`VERIFICATION_SUMMARY.md`](docs/demo/VERIFICATION_SUMMARY.md) | Timestamped narration, 36-cue SRT, and `ffprobe` / listening verification summary |
-| **Scientific Methodology & Validation** | [`SCIENTIFIC_VALIDATION.md`](SCIENTIFIC_VALIDATION.md) · [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) | FAO-56 / FAO-29 equations, Monte Carlo assumptions, 23 peer-reviewed references, and limitations |
+| **Scientific Methodology & Validation** | [`SCIENTIFIC_VALIDATION.md`](SCIENTIFIC_VALIDATION.md) · [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf) | FAO-56 / FAO-29 equations, Monte Carlo assumptions, 26 peer-reviewed references, and limitations |
 | **Automated QA & Test Evidence** | [`TEST_REPORT.md`](TEST_REPORT.md) | **222 / 222 automated tests passing** (`184` Pytest + `38` 3-browser Playwright E2E/WCAG/PWA/VFS) |
 | **Usability Testing Evidence & Template** | [`docs/usability_results_template.md`](docs/usability_results_template.md) · [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md) | 3 genuine qualitative external reviews (`U01`, `U02` engineering backgrounds; `U03` practical farming experience — recorded for future roadmap) + blank template |
 | **Virtual Hardware Integration Concept** | [`docs/iot_hardware_architecture.md`](docs/iot_hardware_architecture.md) | Deterministic ESP32 simulation prototype architecture (not physically constructed; no valve actuation) |
@@ -33,6 +33,35 @@ Date palm (*Phoenix dactylifera* L.) cultivation in Liwa and Al Dhafra relies on
 **OasisGuard AI** is a **software-first, human-in-the-loop decision-support platform** designed to help growers and agricultural specialists evaluate the **water–salinity trade-off** transparently:
 
 > **Core Research Question**: *Can a transparent, low-cost application combine water-demand estimates, salinity physics, and uncertainty analysis to give growers more useful irrigation decisions than a fixed daily schedule, without increasing modeled salt risk?*
+
+---
+
+## Live Multi-Device Responsive Showcase & Feature Walkthrough
+
+All screenshots below were captured directly from the live deployed **OasisGuard AI** application ([https://oasisguard-ai-demo.onrender.com/](https://oasisguard-ai-demo.onrender.com/)).
+
+### Mobile · Tablet · Laptop Responsive Viewports
+
+![OasisGuard AI Multi-Device Showcase — Mobile, Tablet, and Laptop](badr/docs/demo_screenshots/device_trio_showcase.png)
+
+| Form Factor | Tested Viewport | Adaptive Layout Behavior | Raw Capture |
+| :--- | :--- | :--- | :--- |
+| **Mobile Phone (Left)** | `390 × 844` | Compact top bar (`EN \| العربية`), single-column stacked KPI cards (`127 L/palm/day`, `8,000 L/day`), prominent safety banner, and thumb-friendly bottom navigation dock (`Home`, `My Farm`, `Sim`, `AI`, `Reports`, `Analytics`). | [`mobile_home_en.png`](badr/docs/demo_screenshots/mobile_home_en.png) |
+| **Tablet (Center)** | `768 × 1024` | Balanced 2-column touch metric grid, full advisory & next-measurement guidance cards (`Drip Application Efficiency & Uniformity`), oasis visual card, and bottom navigation bar. | [`tablet_home_en.png`](badr/docs/demo_screenshots/tablet_home_en.png) |
+| **Laptop / Desktop (Right)** | `1440 × 900` | Full left navigation rail (`FastAPI connected`) paired with a dual-pane workspace combining live farm KPIs on the left and interactive irrigation simulation + inline Copilot prompt on the right. | [`laptop_home_en.png`](badr/docs/demo_screenshots/laptop_home_en.png) |
+
+### Verified Live Feature Demo Walkthrough
+
+| Demo Test 1 — High-Salinity Safety Lockout | Demo Test 2 — FAO-29 Water–Salinity Frontier |
+| :---: | :---: |
+| [![High Salinity Demo Test](badr/docs/demo_screenshots/demo_high_salinity.png)](badr/docs/demo_screenshots/demo_high_salinity.png) | [![FAO-29 Frontier Analytics Demo Test](badr/docs/demo_screenshots/demo_analytics_frontier.png)](badr/docs/demo_screenshots/demo_analytics_frontier.png) |
+| Switching to **`Demo farm · High salinity`** elevates the status badge to **`High modeled risk`** and triggers the non-overridable safety lockout (*"High modeled salt risk — do not reduce irrigation"*), withholding water-reduction advice until lab soil `ECe` and specialist review are completed. | **`Advanced Analytics`** renders the FAO-29 `40-30-20-10` root-zone salinity frontier against `ECe_t = 4.0 dS/m` and `ECe_90 = 6.8 dS/m`, comparing `S0` (`8,000 L/day`, `ECe_ss = 3.27 dS/m`), `S1` (`6,352.9 L/day`, `0%` LF), `S2` (`6,611.2 L/day`, `9.67 dS/m`), and `S2_target` (`7,461.7 L/day`, `14.9%` LF, `4.0 dS/m`). |
+| **Demo Test 3 — Interactive Farm Simulation & Root-Zone Profile** | **Demo Test 4 — ESP32 Virtual Field Station (`SIMULATED TELEMETRY`)** |
+| [![Interactive Farm Simulation Demo](badr/docs/demo_screenshots/demo_farm_simulation.png)](badr/docs/demo_screenshots/demo_farm_simulation.png) | [![ESP32 Virtual Field Station Demo](badr/docs/demo_screenshots/demo_virtual_field_station.png)](badr/docs/demo_screenshots/demo_virtual_field_station.png) |
+| **`Simulation`** compares `Current Watering (Baseline S0)` against the `Robust Modeled Alternative (Frontier LF=28%, 8,842.9 L/day, 86.8% assumed satisfaction)` across 4 conceptual `40-30-20-10` root-zone depth quarters with explicit non-transient steady-state disclosure. | **`Virtual Field Station`** steps deterministic ESP32-S3 telemetry into FastAPI (`ECw → Engine: 2.45 dS/m`, `Applied → Engine: 7,845 L/day`, `Bulk EC as Lab ECe: No (Blocked)`, `Status: feasible_requires_review`) while preserving stale-telemetry snapshots across `EN ↔ AR` switches. |
+| **Demo Test 5 — Grounded AI Assistant (`Gemini 2.5 Flash`)** | **Demo Test 6 — Full Arabic RTL Localization (`العربية`)** |
+| [![AI Assistant Demo Test](badr/docs/demo_screenshots/demo_ai_assistant.png)](badr/docs/demo_screenshots/demo_ai_assistant.png) | [![Arabic RTL Demo Test](badr/docs/demo_screenshots/demo_arabic_rtl.png)](badr/docs/demo_screenshots/demo_arabic_rtl.png) |
+| Querying *"What is the current farm water demand and salinity risk?"* in **`Practical Guidance`** mode (`AI Online`) returns deterministic engine-grounded figures (`8,000 L/day` baseline, `6,352.9 L/day` / `127.1 L/palm` crop-only demand, `ECw = 2.5 dS/m`, `ECe_ss = 3.3 dS/m`) with laboratory verification caveats. | Toggling **`العربية`** switches the entire application into native `dir="rtl"` layout with a right-anchored navigation rail (`الرئيسية`, `مزرعتي`, `المحاكاة`, `المساعد الذكي`, `التقارير`, `التحليلات المتقدمة`), localized safety warnings (`7,462 لتر/يوم`), and `Charon` Arabic cloud voice support. |
 
 ---
 
@@ -91,7 +120,8 @@ All peer-reviewed scientific verification (23 academic & institutional sources w
 | :--- | :--- | :--- |
 | **Section Overview & Key Points** | [`badr/README.md`](badr/README.md) | Validated summary of scientific findings, model equations, safety guards, and build instructions |
 | **Multi-Agent Master Plan (v3.0.1)** | [`badr/spec/agent/plan.md`](badr/spec/agent/plan.md) | Architecture, guardrails (`G1`–`G7`), Pydantic contracts, `thresholds.yaml` seed table, and TDD golden cases |
-| **Scientific Research Dossier (PDF)** | [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) | Typeset 9-page academic reference dossier with embedded figures and traceability matrix |
+| **Scientific Research Dossier (Final PDF)** | [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf) | Finalized 15-page `v0.8.1` scientific & empirical verification dossier with embedded figures and scenario reconciliation |
+| **Multi-Device Live Demo Showcase** | [`badr/docs/demo_screenshots/`](badr/docs/demo_screenshots/) | Mobile · Tablet · Laptop hardware composite (`device_trio_showcase.png`) + live feature captures |
 | **Scientific Research Dossier (MD)** | [`badr/docs/scientific_research.md`](badr/docs/scientific_research.md) | Full Markdown source with 23 verified citations (FAO-29/56/57/61, IWMI, ICBA, *Agric. Water Manage.*, *WRR*, *SSSAJ*) |
 | **Figure 1 — Salinity Physics** | [`badr/docs/figures/fig1_salinity_physics.png`](badr/docs/figures/fig1_salinity_physics.png) | Exact FAO-29 5-point concentration factor, Maas–Hoffman date palm tolerance curve, and `EC25` temperature factor |
 | **Figure 2 — Trade-Off Frontier** | [`badr/docs/figures/fig2_tradeoff_frontier.png`](badr/docs/figures/fig2_tradeoff_frontier.png) | Water–salinity frontier (`6 dS/m` golden case) and steady-state feasibility curves across `2.7–15.0 dS/m` groundwater |
