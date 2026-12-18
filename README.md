@@ -15,10 +15,10 @@
 | **Final Demonstration Video (`1080p`)** | **[YouTube — Watch Live (`3m 46s`)](https://www.youtube.com/watch?v=G0EWEUMcWp0)** · **[GitHub Release `v0.8.1` MP4](https://github.com/AzXGroups/Oasisguard_AI/releases/tag/v0.8.1)** | Genuine `1080p` live production footage (Desktop + Mobile AR RTL, `Charon` cloud narration, synced subtitles) |
 | **Demo Transcript, Subtitles & Verification** | [`docs/demo/OasisGuard_Final_Narration_Transcript.md`](docs/demo/OasisGuard_Final_Narration_Transcript.md) · [`OasisGuard_Final_Subtitles.srt`](docs/demo/OasisGuard_Final_Subtitles.srt) · [`VERIFICATION_SUMMARY.md`](docs/demo/VERIFICATION_SUMMARY.md) | Timestamped 9-scene narration, 36-cue SRT, and `ffprobe` / listening verification summary |
 | **Scientific Methodology & Research PDF** | [`SCIENTIFIC_VALIDATION.md`](SCIENTIFIC_VALIDATION.md) · [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) | 15-page typeset `v0.8.1` scientific & verification dossier (`EQ-01`–`EQ-12`, 26 verified references, 4 300-DPI figures, `14.51%` vs. `21.42%` scenario reconciliation) |
-| **Automated QA & Test Evidence** | [`TEST_REPORT.md`](TEST_REPORT.md) | **222 / 222 automated tests passing** (`184` Pytest + `38` 3-browser Playwright E2E/WCAG/PWA/VFS) + `19 / 19` live HTTPS staging checks |
-| **Usability Testing Evidence & Template** | [`docs/usability_results_template.md`](docs/usability_results_template.md) · [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md) | 3 genuine qualitative external reviews (`U01`, `U02` engineering backgrounds; `U03` practical farming experience — recorded for future roadmap) + blank template |
+| **Automated QA & Test Evidence** | [`TEST_REPORT.md`](TEST_REPORT.md) | **Full `222 / 222` automated test gate passed on `9505f8c`** (`184` Pytest + `38` 3-browser Playwright), **followed by `7` targeted tests for production hotfix `2414738`**, + `19 / 19` live HTTPS staging checks |
+| **Usability Testing Evidence & Template** | [`docs/usability_results_template.md`](docs/usability_results_template.md) · [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md) | 3 genuine qualitative external reviews (`U01`, `U02` engineering backgrounds; `U03` practical user feedback from farming experience — **not** formal agronomic validation; roadmap items not claimed as implemented) + blank template |
 | **Virtual Hardware Integration Concept** | [`docs/iot_hardware_architecture.md`](docs/iot_hardware_architecture.md) | Deterministic ESP32-S3 simulation prototype architecture (not physically constructed; no valve actuation) |
-| **Release History** | [`CHANGELOG.md`](CHANGELOG.md) | Full changelog from `v0.1` through `v0.8.0` (`992079a`, preserved rollback tag) and `v0.8.1` (`2414738`) |
+| **Release History** | [`CHANGELOG.md`](CHANGELOG.md) | Full changelog from `v0.1` through `v0.8.0` (`992079a`), `v0.8.1` (`9505f8c` / `20840f9`), and production PWA hotfix `2414738` |
 
 ### Final Demonstration Video (`1080p` — Click to Watch on YouTube)
 
@@ -104,11 +104,11 @@ uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ### Cloud Deployment (Linux / Render / Docker)
 See [`DEPLOYMENT.md`](DEPLOYMENT.md) for deployment instructions using [`Dockerfile`](Dockerfile), [`render.yaml`](render.yaml), [`render.staging.yaml`](render.staging.yaml), or [`docker-compose.yml`](docker-compose.yml).
 
-### Automated Quality Assurance Gate (**`222 / 222` Passing**)
+### Automated Quality Assurance Gate (**`222 / 222` on `9505f8c` + `7` Targeted Hotfix Tests on `2414738`**)
 ```powershell
 python scripts/run_qa_audit.py
 ```
-Runs **`184` Pytest unit/scientific/API/security/voice/PWA/VFS tests** plus **`38` cross-browser Playwright E2E/WCAG/performance/PWA/VFS tests** across Chromium, Firefox, and WebKit (`0` failures). See [`TEST_REPORT.md`](TEST_REPORT.md) for the full checkpoint history (`102 → 214 → 216 → 219 → 222`) and measured matrices.
+The full **`222 / 222` automated release gate** passed on commit `9505f8c` (**`184` Pytest unit/scientific/API/security/voice/VFS tests** plus **`38` cross-browser Playwright E2E/WCAG/performance/PWA/VFS tests** across Chromium, Firefox, and WebKit with `0` failures), followed by **`7` targeted verification tests** for production PWA cache-versioning and revalidation hotfix `2414738`. See [`TEST_REPORT.md`](TEST_REPORT.md) for the full checkpoint history (`102 → 214 → 216 → 219 → 222`) and measured matrices.
 
 ---
 
@@ -119,7 +119,7 @@ All peer-reviewed scientific verification (26 academic & institutional sources w
 | Deliverable | Path | Description |
 | :--- | :--- | :--- |
 | **Section Overview & Key Points** | [`badr/README.md`](badr/README.md) | Validated summary of `v0.8.1` scientific findings, video & live-demo links, feature gallery, and build commands |
-| **Scientific Research Dossier (Final PDF)** | [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) | Typeset 15-page `v0.8.1` scientific & verification report (`14.51%` vs. `21.42%` scenario reconciliation, FAO-29 Table 3 verification, `U01`–`U03` usability, 222-test QA matrix) |
+| **Scientific Research Dossier (Final PDF)** | [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) | Typeset 15-page `v0.8.1` scientific & verification report (`14.51%` vs. `21.42%` scenario reconciliation, FAO-29 Table 3 verification, `U01`–`U03` practical user feedback, `9505f8c` 222-test gate + `2414738` hotfix verification) |
 | **Scientific Research Dossier (MD)** | [`badr/docs/scientific_research.md`](badr/docs/scientific_research.md) | Full Markdown source (`EQ-01`–`EQ-12`, 26 verified citations, Phases A–D, Virtual Field Station, Cloud TTS/PWA hardening) |
 | **Multi-Device Live Demo Showcase** | [`badr/docs/demo_screenshots/`](badr/docs/demo_screenshots/) | Phone · Tablet · Laptop hardware composite (`device_trio_showcase.png`) + 9 verified responsive & feature captures |
 | **Figure 1 — Salinity Physics** | [`badr/docs/figures/fig1_salinity_physics.png`](badr/docs/figures/fig1_salinity_physics.png) | Exact FAO-29 5-point concentration factor (`LF = 0.15 → 1.59 vs. 1.6`), Maas–Hoffman tolerance curve, and HB-60 vs. SH95 `EC25` |
@@ -156,5 +156,5 @@ Oasisguard_AI/
 ## Scientific Integrity & Attribution Notes
 
 - **Decision Aid, Not Prescription**: Example parameters and screening equations (`FAO-29` / `FAO-56`) are decision-support estimates, never autonomous agronomic prescriptions or claims of verified field water savings.
-- **Usability vs. Field Validation**: Qualitative feedback from three external reviewers ([`docs/usability_results_template.md`](docs/usability_results_template.md): `U01` and `U02` from engineering backgrounds whose UI clarity improvements were implemented, plus `U03` with practical farming experience whose suggestions are recorded for future development with no implementation claimed) informs usability and roadmap priorities; empirical field agronomic calibration and physical sensor deployment remain planned future work.
+- **Usability & Practical User Feedback vs. Formal Agronomic Validation**: Qualitative feedback from three external reviewers ([`docs/usability_results_template.md`](docs/usability_results_template.md): `U01` and `U02` from engineering backgrounds whose UI clarity improvements were implemented, plus `U03` providing **practical user feedback** from farming experience—explicitly **not** formal agronomic validation, with future suggestions recorded for the roadmap and no implementation claimed) informs usability and roadmap priorities; formal empirical agronomic field validation and physical sensor deployment remain planned future work.
 - **Data Licensing**: Weather integration uses Open-Meteo Forecast / ERA5 Reanalysis APIs (`et0_fao_evapotranspiration`, **CC BY 4.0** attribution).
