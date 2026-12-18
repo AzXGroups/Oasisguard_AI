@@ -1,13 +1,14 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.1` — Final Tatweer Submission Hardening (`221 / 221` Automated Release Gate)
+## Release Record: `v0.8.1` — Final Tatweer Submission Hardening (`222 / 222` Automated Release Gate)
 
 - **Date**: 2026-12-18
 - **Release Tag**: `v0.8.1` (preserving production rollback checkpoint `v0.8.0` @ `992079a` and Milestone 3 rollback tag `rollback/v0.7.1-e7db926` @ `e7db926`)
 - **Hardening Scope (`v0.8.0` → `v0.8.1`)**:
   1. Fixed the TTS abbreviation expansion defect (`src/oasisguard/voice_accessibility.py`, `backend/app/static/app.js`) so the ordinary English preposition `"In"` (`"In Al Dhafra"`, `"In this scenario"`, `"In 2025"`) is never expanded into `"net irrigation requirement"`, while preserving mathematical contexts (`In = ...`, `Ig = In / Ea`, `In (mm/day)`, `ETc − Pe = In`, `(In)`) in both English and Arabic; bumped `TTS_CACHE_SCHEMA_VERSION` to `"v3-clean-in-math"` and PWA shell cache to `oasisguard-shell-v092`.
   2. Added 2 targeted EN/AR regression tests (`test_in_preposition_not_expanded_while_math_context_preserved_en_and_ar` in `tests/test_v080_voice_natural.py` and `test_tts_synthesize_preserves_in_preposition_and_expands_math_in_en_ar` in `tests/test_v080_gemini_tts.py`).
-  3. Consolidated submission documentation (`README.md`, `CHANGELOG.md`, `TEST_REPORT.md`, `SCIENTIFIC_VALIDATION.md`), added a blank future-session usability template (`docs/USABILITY_TESTING_TEMPLATE.md`) alongside genuine Milestone 3 qualitative evidence (`docs/usability_results_template.md`), and published the verified 1080p demonstration assets (`docs/demo/` + GitHub Release `v0.8.1`).
+  3. Fixed the staging `d6cea70` stale-telemetry localization snapshot regression (`backend/app/static/app.js`, `sw.js`): added dedicated `refreshVirtualFarmLocalization()` using `getEffectiveAnalysisPayload()` and guarded `refreshAnalysis()` so EN → AR → EN language switches or Simulation navigation never overwrite a retained stale-telemetry snapshot (`8,256 L/day`, `ECw 2.48 dS/m`) with manual preset values (`12,000 L/day`, `ECw 1.20 dS/m`), verified by new E2E regression `test_phase91_language_switch_en_ar_en_preserves_retained_stale_snapshot_across_all_views`.
+  4. Consolidated submission documentation (`README.md`, `CHANGELOG.md`, `TEST_REPORT.md`, `SCIENTIFIC_VALIDATION.md`), added a blank future-session usability template (`docs/USABILITY_TESTING_TEMPLATE.md`) alongside genuine Milestone 3 qualitative evidence (`docs/usability_results_template.md`), and published the verified 1080p demonstration assets (`docs/demo/` + GitHub Release `v0.8.1`).
 - **Phase 9 Honesty Boundary**: The Virtual Field Station is a **deterministic simulated hardware integration prototype**, NOT a physically constructed or field-validated device. No physical ESP32 hardware is connected (`/api/v1/iot/contract` remains `connected: false`, `simulated_readings: false`), no pump/valve actuation exists, and bulk soil EC is never treated as laboratory `ECe`.
 - **Production URL**: `https://oasisguard-ai-demo.onrender.com`
 - **Isolated Staging URL**: `https://oasisguard-ai-staging.onrender.com`
@@ -29,7 +30,7 @@
 | **Phase 9 (Virtual Field Station)** | `7740d3a` | 2026-12-17 | `180` | `34` | **`214 / 214`** | ESP32 simulated telemetry prototype & 5 VFS screenshots |
 | **Phase 9 Stale-Analysis Fix** | `043f70c` | 2026-12-17 | `181` | `35` | **`216 / 216`** | TTS prompt-bleed fix (`a2f8535`) + explicit EN/AR stale-telemetry labels |
 | **`v0.8.0` Production Release (Phase 9.1)** | `v0.8.0` (`992079a`) | 2026-12-17 | `182` | `37` | **`219 / 219`** | P0 numeric input validation, authoritative active snapshot, stale-report/Copilot withholding, P1 Arabic Analytics polish |
-| **`v0.8.1` Final Submission Hardening** | **`v0.8.1`** *(latest)* | **2026-12-18** | **`184`** | **`37`** | **`221 / 221`** | Context-aware `"In"` TTS math expansion (EN/AR), cache bump `v3-clean-in-math`, consolidated submission docs & demo release assets |
+| **`v0.8.1` Final Submission Hardening** | **`v0.8.1`** *(latest)* | **2026-12-18** | **`184`** | **`38`** | **`222 / 222`** | Context-aware `"In"` TTS math expansion (EN/AR), cache bump `v3-clean-in-math`, EN→AR→EN stale-telemetry snapshot preservation (`app.js`), consolidated submission docs & demo release assets |
 
 ---
 
@@ -38,8 +39,8 @@
 | Category | Status | Count / Scope | Notes |
 | :--- | :---: | :---: | :--- |
 | **Pytest Unit, Scientific, API, Security, Voice & VFS Suite (Deterministic / Mocked)** | **PASSED** | **184 / 184** | `0` failed, `0` skipped guardrails (adds 2 `v0.8.1` EN/AR `"In"` TTS abbreviation & math-context regression tests on top of the `182` `v0.8.0` checkpoint tests) |
-| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice/TTS + Phase 9/9.1 Suite (Emulated)** | **PASSED** | **37 / 37** | All 37 Playwright tests verified across Chromium, Firefox, and WebKit (`18` 3-engine WCAG/perf with `0px` overflow + `3` interactive/503 + `2` Mobile PWA + `2` UI resilience + `4` 8-res/4K/5K + `1` 17-cell tablet + `2` voice/TTS + `5` Phase 9/9.1 VFS/numeric/snapshot tests) |
-| **Total Automated Release Gate (`v0.8.1`)** | **PASSED** | **221 / 221** | `184` Pytest + `37` Playwright; `0` failures (`physical_device_tested = false`, `physical_hardware_connected = false`) |
+| **Cross-Browser Playwright + Mobile PWA + High-Resolution + Voice/TTS + Phase 9/9.1 Suite (Emulated)** | **PASSED** | **38 / 38** | All 38 Playwright tests verified across Chromium, Firefox, and WebKit (`18` 3-engine WCAG/perf with `0px` overflow + `3` interactive/503 + `2` Mobile PWA + `2` UI resilience + `4` 8-res/4K/5K + `1` 17-cell tablet + `2` voice/TTS + `6` Phase 9/9.1 VFS/numeric/snapshot/EN→AR→EN localization tests) |
+| **Total Automated Release Gate (`v0.8.1`)** | **PASSED** | **222 / 222** | `184` Pytest + `38` Playwright; `0` failures (`physical_device_tested = false`, `physical_hardware_connected = false`) |
 | **Live Cloud TTS Listening Audit (Production `Charon` EN & AR)** | **PASSED** | **10 / 10 clips** | Verified via audio listening across all 9 demonstration narration segments (`en`) + live Arabic cloud preview (`ar`) — zero audible prompt instructions; `v0.8.1` additionally eliminates `"In"` preposition expansion natively on server & client |
 | **Live HTTPS Staging & Production Verification** | **PASSED** | **19 / 19 smoke + prod audit** | Live HTTPS API, security/CSRF/session isolation, 365-day simulation (`4,380` → `3,441.8 m³`, `-21.42%`), VFS scenarios, Arabic RTL, and deployed `git_commit` verification |
 | **Release-Blocking Defects (Critical / High)** | **NONE** | **0 unresolved** | Zero unresolved Critical or High defects |
@@ -124,7 +125,7 @@ python -m pytest -v tests backend/tests
 
 ---
 
-## 3. Passed Tests — Cross-Browser Playwright, Accessibility, Performance, Mobile PWA, High-Res, Voice/TTS & Phase 9/9.1 Matrix (`37 passed`, `0 failed`)
+## 3. Passed Tests — Cross-Browser Playwright, Accessibility, Performance, Mobile PWA, High-Res, Voice/TTS & Phase 9/9.1 Matrix (`38 passed`, `0 failed`)
 
 Command:
 ```powershell
@@ -183,7 +184,7 @@ Budgets enforced strictly: `DCL <= 2500ms`, `Load <= 4000ms`, `Time to Live KPI 
 
 ## 4. Failed Tests
 
-- **Current Automated Failures**: **`0`** (`221 / 221` automated tests passing: `184` Pytest + `37` Playwright across Chromium, Firefox, and WebKit).
+- **Current Automated Failures**: **`0`** (`222 / 222` automated tests passing: `184` Pytest + `38` Playwright across Chromium, Firefox, and WebKit).
 - **Documented Version-Sync Expectation Update**: `backend/tests/test_v071_cloud_security.py:85` updated from `version == "0.7.1"` to `version == "0.8.0"` per P2 #10 version synchronization across all health/meta/report/UI surfaces.
 
 ---

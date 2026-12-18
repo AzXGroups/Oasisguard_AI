@@ -15,7 +15,7 @@
 | **Final Demonstration Video (`1080p`)** | **[GitHub Release `v0.8.1` — `OasisGuard_Final_Demo_1080p.mp4`](https://github.com/AzXGroups/Oasisguard_AI/releases/tag/v0.8.1)** | `3m 46s` genuine live production footage (Desktop + Mobile AR RTL, Charon narration, synced subtitles) |
 | **Demo Transcript, Subtitles & Verification** | [`docs/demo/OasisGuard_Final_Narration_Transcript.md`](docs/demo/OasisGuard_Final_Narration_Transcript.md) · [`OasisGuard_Final_Subtitles.srt`](docs/demo/OasisGuard_Final_Subtitles.srt) · [`VERIFICATION_SUMMARY.md`](docs/demo/VERIFICATION_SUMMARY.md) | Timestamped narration, 36-cue SRT, and `ffprobe` / listening verification summary |
 | **Scientific Methodology & Validation** | [`SCIENTIFIC_VALIDATION.md`](SCIENTIFIC_VALIDATION.md) · [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) | FAO-56 / FAO-29 equations, Monte Carlo assumptions, 23 peer-reviewed references, and limitations |
-| **Automated QA & Test Evidence** | [`TEST_REPORT.md`](TEST_REPORT.md) | **221 / 221 automated tests passing** (`184` Pytest + `37` 3-browser Playwright E2E/WCAG/PWA/VFS) |
+| **Automated QA & Test Evidence** | [`TEST_REPORT.md`](TEST_REPORT.md) | **222 / 222 automated tests passing** (`184` Pytest + `38` 3-browser Playwright E2E/WCAG/PWA/VFS) |
 | **Usability Testing Evidence & Template** | [`docs/usability_results_template.md`](docs/usability_results_template.md) · [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md) | 2 genuine qualitative external reviews (`U01`, `U02`, environmental engineering backgrounds) + blank future-session template |
 | **Virtual Hardware Integration Concept** | [`docs/iot_hardware_architecture.md`](docs/iot_hardware_architecture.md) | Deterministic ESP32 simulation prototype architecture (not physically constructed; no valve actuation) |
 | **Release History** | [`CHANGELOG.md`](CHANGELOG.md) | Full changelog from `v0.1` through `v0.8.0` (`992079a`, preserved rollback tag) and `v0.8.1` |
@@ -75,11 +75,11 @@ uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ### Cloud Deployment (Linux / Render / Docker)
 See [`DEPLOYMENT.md`](DEPLOYMENT.md) for deployment instructions using [`Dockerfile`](Dockerfile), [`render.yaml`](render.yaml), [`render.staging.yaml`](render.staging.yaml), or [`docker-compose.yml`](docker-compose.yml).
 
-### Automated Quality Assurance Gate (**`221 / 221` Passing**)
+### Automated Quality Assurance Gate (**`222 / 222` Passing**)
 ```powershell
 python scripts/run_qa_audit.py
 ```
-Runs **`184` Pytest unit/scientific/API/security/voice/VFS tests** plus **`37` cross-browser Playwright E2E/WCAG/performance/PWA/VFS tests** across Chromium, Firefox, and WebKit (`0` failures). See [`TEST_REPORT.md`](TEST_REPORT.md) for the full checkpoint history and measured matrices.
+Runs **`184` Pytest unit/scientific/API/security/voice/VFS tests** plus **`38` cross-browser Playwright E2E/WCAG/performance/PWA/VFS tests** across Chromium, Firefox, and WebKit (`0` failures). See [`TEST_REPORT.md`](TEST_REPORT.md) for the full checkpoint history and measured matrices.
 
 ---
 
