@@ -7,6 +7,7 @@ and captures verification screenshots.
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -408,6 +409,164 @@ def test_phase91_authoritative_snapshot_excess_to_vfs_sensor_failure_assistant_r
         page.wait_for_timeout(700)
         assert page.locator("#vfs-stale-analysis-banner").count() == 0
         assert "SIMULATED TELEMETRY" in page.locator("#status-strip").inner_text()
+
+        assert not console_errors, f"Uncaught page errors: {console_errors}"
+        browser.close()
+
+
+@pytest.mark.e2e
+def test_phase91_language_switch_en_ar_en_preserves_retained_stale_snapshot_across_all_views(
+    phase9_server: str,
+) -> None:
+    """Regression for staging d6cea70 defect:
+    Excess Irrigation (12,000 L/day, ECw 1.20) -> VFS Normal Conditions (8,256 L/day, ECw 2.48)
+    -> Sensor Failure -> Assistant -> Reports -> EN -> AR -> EN -> Simulation -> Home -> Assistant
+    must NEVER overwrite the retained authoritative snapshot (8,256 / 2.48) with manual preset
+    values (12,000 / 1.20) while stale telemetry remains active.
+    """
+    live_server_url = phase9_server
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        ctx = browser.new_context(
+            viewport={"width": 1440, "height": 900},
+            locale="en-US",
+            accept_downloads=True,
+        )
+        page = ctx.new_page()
+        console_errors: list[str] = []
+        page.on("pageerror", lambda e: console_errors.append(str(e)))
+        copilot_requests: list[dict] = []
+
+        def _capture_copilot(route):
+            try:
+                copilot_requests.append(json.loads(route.request.post_data or "{}"))
+            except Exception:
+                pass
+            route.continue_()
+
+        page.route("**/api/v1/copilot/chat", _capture_copilot)
+
+        page.goto(f"{live_server_url}/?page=home", wait_until="networkidle")
+        page.wait_for_selector(".kpi-pair", timeout=15000)
+
+        # 1. Select Demo farm — Excess irrigation (12,000 L/day, ECw 1.20)
+        page.select_option("#global-source-select", "demo:excess")
+        page.wait_for_function(
+            "() => document.body.innerText.includes('12,000')",
+            timeout=15000,
+        )
+
+        # 2-3. Open Simulation and analyze Normal Conditions virtual telemetry (8,256 L/day, ECw 2.48)
+        page.click('#desktop-nav [data-page="simulation"]')
+        page.wait_for_selector("#vfs-heading", timeout=15000)
+        page.click('[data-vfs-scenario="normal"]')
+        page.wait_for_timeout(350)
+        page.click("#btn-vfs-analyze")
+        page.wait_for_function(
+            "() => document.body.innerText.includes('8,256') && document.getElementById('status-strip').innerText.includes('SIMULATED TELEMETRY')",
+            timeout=15000,
+        )
+
+        # 4. Activate Sensor Failure
+        page.click('[data-vfs-scenario="sensor_failure"]')
+        page.wait_for_selector("#vfs-stale-analysis-banner", timeout=15000)
+
+        # 5. Open AI Assistant and verify retained snapshot (8,256 L/day, 2.48 dS/m)
+        page.click('#desktop-nav [data-page="assistant"]')
+        page.wait_for_selector("#chat-input", timeout=15000)
+        page.fill("#chat-input", "Can we reduce irrigation today?")
+        page.click('#chat-form button[type="submit"]')
+        page.wait_for_function(
+            "() => document.getElementById('chat-thread').innerText.includes('8,256')",
+            timeout=15000,
+        )
+        chat_before = page.locator("#chat-thread").inner_text()
+        assert "8,256" in chat_before
+        assert "2.48" in chat_before
+        assert "12,000" not in chat_before
+        assert "withheld" in chat_before.lower()
+
+        # 6. Open Reports, switch EN -> AR -> EN (verifying stale banners + downloaded JSON stays 8,256)
+        page.click('#desktop-nav [data-page="reports"]')
+        page.wait_for_selector("#vfs-stale-analysis-banner", timeout=15000)
+        page.click('.topbar [data-lang-btn="ar"]')
+        page.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=10000)
+        assert "آخر تحليل صالح — بيانات استشعار قديمة" in page.locator("#view-root").inner_text()
+
+        page.click('.topbar [data-lang-btn="en"]')
+        page.wait_for_function("() => document.documentElement.dir === 'ltr'", timeout=10000)
+        assert "Last valid analysis — outdated telemetry" in page.locator("#view-root").inner_text()
+
+        with page.expect_download() as dl_json:
+            page.click('[data-dl="expert:json"]')
+        exported_json = Path(dl_json.value.path()).read_text(encoding="utf-8")
+        assert "8256" in exported_json or "8,256" in exported_json
+        assert "Last valid analysis — outdated telemetry" in exported_json
+        assert '"reported_irrigation_l_per_day": 12000' not in exported_json
+
+        # 7. Return to Simulation (previously triggered refreshAnalysis -> overwrote snapshot with 12,000 / 1.20!)
+        page.click('#desktop-nav [data-page="simulation"]')
+        page.wait_for_selector("#vfs-stale-analysis-banner", timeout=15000)
+        page.wait_for_function(
+            "() => !document.getElementById('loading-bar') || document.getElementById('loading-bar').hidden",
+            timeout=15000,
+        )
+        page.wait_for_timeout(500)
+        sim_text = page.locator("#view-root").inner_text()
+        assert "8,256" in sim_text
+        assert "Last valid analysis — outdated telemetry" in sim_text
+        assert "12,000 L/d" not in sim_text
+
+        # Also test direct EN -> AR -> EN while ON Simulation
+        page.click('.topbar [data-lang-btn="ar"]')
+        page.wait_for_function(
+            "() => document.documentElement.dir === 'rtl' && (!document.getElementById('loading-bar') || document.getElementById('loading-bar').hidden)",
+            timeout=15000,
+        )
+        page.wait_for_timeout(400)
+        assert "8,256" in page.locator("#view-root").inner_text()
+        assert "12,000 L/d" not in page.locator("#view-root").inner_text()
+
+        page.click('.topbar [data-lang-btn="en"]')
+        page.wait_for_function(
+            "() => document.documentElement.dir === 'ltr' && (!document.getElementById('loading-bar') || document.getElementById('loading-bar').hidden)",
+            timeout=15000,
+        )
+        page.wait_for_timeout(400)
+        assert "8,256" in page.locator("#view-root").inner_text()
+        assert "12,000 L/d" not in page.locator("#view-root").inner_text()
+
+        # 8. Return to Home and verify retained baseline & stale banner remain 8,256 (NOT 12,000)
+        page.click('#desktop-nav [data-page="home"]')
+        page.wait_for_selector(".kpi-pair", timeout=15000)
+        home_text = page.locator("#view-root").inner_text()
+        assert "8,256" in home_text
+        assert "12,000 L/day" not in home_text
+        assert "Last valid analysis — outdated telemetry" in home_text
+
+        # 9. Query AI Assistant again after EN -> AR -> EN + Simulation + Home round-trip
+        page.click('#desktop-nav [data-page="assistant"]')
+        page.wait_for_selector("#chat-input", timeout=15000)
+        page.fill("#chat-input", "Can we reduce irrigation today?")
+        page.click('#chat-form button[type="submit"]')
+        page.wait_for_function(
+            "() => document.getElementById('chat-thread').innerText.includes('8,256')",
+            timeout=15000,
+        )
+        chat_after = page.locator("#chat-thread").inner_text()
+        assert "8,256" in chat_after
+        assert "2.48" in chat_after
+        assert "12,000" not in chat_after
+        assert "1.20 dS/m" not in chat_after
+        assert "withheld" in chat_after.lower()
+
+        # Verify actual POST payload sent to /api/v1/copilot/chat carried 8,256 & 2.48 & telemetry_stale=True
+        assert len(copilot_requests) >= 2
+        last_req = copilot_requests[-1]
+        assert last_req["dashboard_context"].get("telemetry_stale") is True
+        assert last_req["dashboard_context"].get("source_mode") == "simulated_telemetry"
+        assert abs(float(last_req["analysis"]["reported_irrigation_l_per_day"]) - 8256.0) < 1.0
+        assert abs(float(last_req["analysis"]["salinity"]["value_ds_m"]) - 2.48) < 0.05
 
         assert not console_errors, f"Uncaught page errors: {console_errors}"
         browser.close()

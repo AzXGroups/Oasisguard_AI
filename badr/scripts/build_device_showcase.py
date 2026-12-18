@@ -435,7 +435,7 @@ def draw_header_and_labels(
     hy = 48
 
     # Kicker pill
-    kicker_text = "LIVE DEPLOYMENT  ·  OASISGUARD AI v0.8.0"
+    kicker_text = "LIVE DEPLOYMENT  ·  OASISGUARD AI v0.8.1"
     kb = draw.textbbox((0, 0), kicker_text, font=f_kicker)
     kw = (kb[2] - kb[0]) + 32
     kh = 36

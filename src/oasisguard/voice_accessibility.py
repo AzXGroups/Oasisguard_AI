@@ -109,6 +109,18 @@ def expand_scientific_text_for_speech(text: str, lang: Literal["en", "ar"] = "en
     s = re.sub(r"\n{2,}", ". ", s)
     s = re.sub(r"\n+", ". ", s)
 
+    # Context-aware expansion of mathematical symbol "In" (net irrigation requirement) BEFORE unit expansion
+    # so "In (mm/day)" matches while ordinary English prose ("In Al Dhafra", "In 2025", "In this scenario")
+    # is NEVER falsely expanded into "net irrigation requirement" / "صافي احتياج الري".
+    in_label = "صافي احتياج الري" if lang == "ar" else "net irrigation requirement"
+    s = re.sub(
+        r"\bIn\b(?=\s*(?:[=≈≤≥<>/×*+−-]|:\s*\d|\((?:mm|L|m³|مم|لتر)))",
+        in_label,
+        s,
+    )
+    s = re.sub(r"([=≈≤≥<>/×*+−-]\s*)\bIn\b", rf"\1{in_label}", s)
+    s = re.sub(r"\(\s*In\s*\)", f"({in_label})", s)
+
     if lang == "ar":
         replacements = [
             (r"\bECe_ss\b", "ملوحة التربة النموذجية"),
@@ -130,7 +142,6 @@ def expand_scientific_text_for_speech(text: str, lang: Literal["en", "ar"] = "en
             (r"\bKc\b", "معامل المحصول"),
             (r"\bEa\b", "كفاءة تطبيق الري"),
             (r"\bIg\b", "إجمالي عمق الري"),
-            (r"\bIn\b", "صافي احتياج الري"),
             (r"\bFAO-56\b", "منظمة الأغذية والزراعة ستة وخمسون"),
             (r"\bFAO-29\b", "منظمة الأغذية والزراعة تسعة وعشرون"),
             (r"\bS2_target\b", "بديل الغسيل المستهدف"),
@@ -160,7 +171,6 @@ def expand_scientific_text_for_speech(text: str, lang: Literal["en", "ar"] = "en
             (r"\bKc\b", "crop coefficient"),
             (r"\bEa\b", "application efficiency"),
             (r"\bIg\b", "gross irrigation depth"),
-            (r"\bIn\b", "net irrigation requirement"),
             (r"\bFAO-56\b", "F A O 56"),
             (r"\bFAO-29\b", "F A O 29"),
             (r"\bp05[–-]p95\b", "5th to 95th percentile range"),

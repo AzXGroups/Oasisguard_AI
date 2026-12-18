@@ -416,6 +416,8 @@
     histSimError: null,
     analysisSeq: 0,
     analysisAbort: null,
+    vfStateSeq: 0,
+    vfStateAbort: null,
     histSimSeq: 0,
     histSimAbort: null,
     demoCsrfToken: null,
@@ -714,6 +716,14 @@
       .replace(/\n{2,}/g, ". ")
       .replace(/\n+/g, ". ");
 
+    // Context-aware expansion of mathematical symbol "In" (net irrigation requirement) BEFORE unit expansion
+    // so ordinary English prepositions ("In Al Dhafra", "In 2025", "In this scenario") are never expanded.
+    const inLabel = isAr ? "صافي احتياج الري" : "net irrigation requirement";
+    s = s
+      .replace(/\bIn\b(?=\s*(?:[=≈≤≥<>\/×*+−-]|:\s*\d|\((?:mm|L|m³|مم|لتر)))/g, inLabel)
+      .replace(/([=≈≤≥<>\/×*+−-]\s*)\bIn\b/g, `$1${inLabel}`)
+      .replace(/\(\s*In\s*\)/g, `(${inLabel})`);
+
     const rules = isAr
       ? [
         [/\bECe_ss\b/g, "ملوحة التربة النموذجية"],
@@ -735,7 +745,6 @@
         [/\bKc\b/g, "معامل المحصول"],
         [/\bEa\b/g, "كفاءة تطبيق الري"],
         [/\bIg\b/g, "إجمالي عمق الري"],
-        [/\bIn\b/g, "صافي احتياج الري"],
         [/\bFAO-56\b/g, "منظمة الأغذية والزراعة ستة وخمسون"],
         [/\bFAO-29\b/g, "منظمة الأغذية والزراعة تسعة وعشرون"],
         [/\bS2_target\b/g, "بديل الغسيل المستهدف"],
@@ -764,7 +773,6 @@
         [/\bKc\b/g, "crop coefficient"],
         [/\bEa\b/g, "application efficiency"],
         [/\bIg\b/g, "gross irrigation depth"],
-        [/\bIn\b/g, "net irrigation requirement"],
         [/\bFAO-56\b/g, "F A O 56"],
         [/\bFAO-29\b/g, "F A O 29"],
         [/\bp05[–-]p95\b/gi, "5th to 95th percentile range"],
@@ -1110,7 +1118,7 @@
 
     const voiceName = state.selectedVoice || "Charon";
     const voiceLabel = voiceDisplayName(voiceName);
-    const ttsCacheVer = (state.ttsStatus && state.ttsStatus.cache_schema_version) || "v2-clean-transcript";
+    const ttsCacheVer = (state.ttsStatus && state.ttsStatus.cache_schema_version) || "v3-clean-in-math";
 
     // 1. Dynamic AI Assistant answers NEVER read from the demo cache; only exact per-message replays reuse their own clip
     if (resolvedContentKind === "dynamic_answer" && replayKey) {
@@ -1264,7 +1272,7 @@
       return speakNaturally(fallbackText, targetLang, statusEl);
     }
 
-    const ttsCacheVer = (state.ttsStatus && state.ttsStatus.cache_schema_version) || "v2-clean-transcript";
+    const ttsCacheVer = (state.ttsStatus && state.ttsStatus.cache_schema_version) || "v3-clean-in-math";
     const previewCacheKey = `${ttsCacheVer}|preview|${targetLang}|${voiceName}`;
     if (state.ttsDemoCache.has(previewCacheKey)) {
       const cached = state.ttsDemoCache.get(previewCacheKey);
@@ -1755,7 +1763,61 @@
     return `${c.name || "My Farm"} · Al Dhafra, UAE`;
   }
 
+  async function refreshVirtualFarmLocalization() {
+    if (state.vfStateAbort) {
+      try {
+        state.vfStateAbort.abort();
+      } catch (_) { }
+    }
+    const vfReqId = ++state.vfStateSeq;
+    const abortCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    state.vfStateAbort = abortCtrl;
+    const reqLang = state.lang;
+    setLoading(true);
+    setError(null);
+    try {
+      // Always post the authoritative effective analysis payload (preserving retained stale/simulated
+      // snapshots during language switches or view transitions — NEVER overwriting state.analysis).
+      const payload = getEffectiveAnalysisPayload();
+      const vfRes = await apiJson(
+        `/virtual-farm/state?alternative_mode=${encodeURIComponent(state.simAltMode)}&lang=${reqLang}&farm_name=${encodeURIComponent(activeFarmName())}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: abortCtrl ? abortCtrl.signal : undefined,
+        }
+      );
+      if (vfReqId !== state.vfStateSeq || reqLang !== state.lang) return;
+      state.vfState = vfRes;
+      updateStatusStrip();
+      renderActiveView();
+    } catch (err) {
+      if (err && err.isSuperseded) return;
+      if (vfReqId !== state.vfStateSeq) return;
+      setError(`${tr("api_offline")}: ${err.message}`);
+    } finally {
+      if (vfReqId === state.vfStateSeq) {
+        state.vfStateAbort = null;
+        setLoading(false);
+      }
+    }
+  }
+
   async function refreshAnalysis() {
+    // Defense-in-depth: never overwrite a retained stale-telemetry snapshot from manual activeConfig
+    // during localization refreshes, view navigation, reconnects, or retry clicks.
+    // Explicit exits (selectSource, My Farm submit, Simulation sliders, Exit Simulated Telemetry)
+    // clear state.vfsStaleAnalysis before calling refreshAnalysis().
+    if (state.vfsStaleAnalysis && state.activeSnapshot && state.analysis) {
+      if (state.page === "simulation") {
+        await refreshVirtualFarmLocalization();
+      } else {
+        updateStatusStrip();
+        renderActiveView();
+      }
+      return;
+    }
     if (state.analysisAbort) {
       try {
         state.analysisAbort.abort();
@@ -1984,9 +2046,16 @@
     if (page === "simulation" && !state.vfsState) {
       loadVirtualStationState();
     }
-    if (leavingPlayback || (page === "simulation" && !state.vfState)) {
+    if (leavingPlayback) {
       renderActiveView();
       refreshAnalysis();
+    } else if (page === "simulation" && !state.vfState) {
+      renderActiveView();
+      if (state.analysis) {
+        refreshVirtualFarmLocalization();
+      } else {
+        refreshAnalysis();
+      }
     } else {
       renderActiveView();
     }
@@ -4690,9 +4759,12 @@
         applyLanguage();
         updateNetworkBanner();
         renderActiveView(); // Immediately translate active view on the same frame
-        // Only refetch backend payloads when Simulation needs localized vfState or analysis is absent
-        if (state.page === "simulation" || !state.analysis) {
+        // Only refetch localized vfState on Simulation (preserving authoritative activeSnapshot);
+        // only call refreshAnalysis() if no analysis exists yet.
+        if (!state.analysis) {
           refreshAnalysis();
+        } else if (state.page === "simulation") {
+          refreshVirtualFarmLocalization();
         }
       });
     });
@@ -4709,7 +4781,7 @@
 
     // PWA Service Worker & install prompt
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => { });
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => { });
     }
     window.addEventListener("beforeinstallprompt", (ev) => {
       ev.preventDefault();

@@ -52,6 +52,33 @@ def test_responsive_pwa_assets_and_api_report_and_virtual_farm_endpoints():
                 assert r.status_code == 200, f"Failed GET {path}: {r.status_code}"
                 assert expected_sub in r.text
 
+            # Verify versioned frontend asset URLs match between index.html and sw.js, and
+            # HTML/SW/JS/CSS responses enforce revalidation without breaking offline SW shell caching.
+            import re
+
+            html_resp = client.get("/")
+            sw_resp = client.get("/sw.js")
+            js_resp = client.get("/static/app.js")
+            css_resp = client.get("/static/styles.css")
+            for resp_obj, label in (
+                (html_resp, "/"),
+                (sw_resp, "/sw.js"),
+                (js_resp, "/static/app.js"),
+                (css_resp, "/static/styles.css"),
+            ):
+                cc = resp_obj.headers.get("Cache-Control", "").lower()
+                assert "no-cache" in cc and "must-revalidate" in cc, f"Missing revalidation header on {label}: {cc!r}"
+                assert "no-store" not in cc, f"Unexpected no-store on offline shell asset {label}: {cc!r}"
+
+            js_match = re.search(r'src="(/static/app\.js\?v=[^"]+)"', html_resp.text)
+            css_match = re.search(r'href="(/static/styles\.css\?v=[^"]+)"', html_resp.text)
+            assert js_match is not None, "index.html must reference a versioned /static/app.js?v=... URL"
+            assert css_match is not None, "index.html must reference a versioned /static/styles.css?v=... URL"
+            assert f'"{js_match.group(1)}"' in sw_resp.text, f"sw.js SHELL_ASSETS must include {js_match.group(1)}"
+            assert f'"{css_match.group(1)}"' in sw_resp.text, f"sw.js SHELL_ASSETS must include {css_match.group(1)}"
+            assert client.get(js_match.group(1)).status_code == 200
+            assert client.get(css_match.group(1)).status_code == 200
+
             for img_path in ("/static/assets/liwa_palms_hero.jpg", "/static/assets/palm_drip_cutaway.jpg"):
                 img_r = client.get(img_path)
                 assert img_r.status_code == 200

@@ -1,0 +1,172 @@
+1
+00:00:00,450 --> 00:00:04,550
+In Al Dhafra, agriculture faces a difficult
+environmental challenge.
+
+2
+00:00:04,550 --> 00:00:11,850
+Farmers must conserve scarce water resources while
+preventing salt from accumulating around crop roots.
+
+3
+00:00:11,850 --> 00:00:15,250
+Simply reducing irrigation is not always the answer.
+
+4
+00:00:15,250 --> 00:00:20,950
+Insufficient water can increase salinity
+and threaten long-term crop health.
+
+5
+00:00:20,950 --> 00:00:28,920
+Introducing OasisGuard AI, a scientific agricultural
+decision-support platform designed for date palm farms.
+
+6
+00:00:29,370 --> 00:00:34,470
+OasisGuard translates complex agricultural science
+into accessible daily guidance.
+
+7
+00:00:34,470 --> 00:00:40,470
+Farmers can immediately understand their estimated
+water requirements, current irrigation practices,
+
+8
+00:00:40,470 --> 00:00:45,740
+and modeled salinity risk, without needing
+to interpret complex scientific equations.
+
+9
+00:00:46,140 --> 00:00:52,840
+Behind the interface is a deterministic scientific engine
+based on FAO crop water demand and salinity methods.
+
+10
+00:00:52,840 --> 00:00:59,740
+Monte Carlo analysis examines how uncertain field
+conditions may influence irrigation decisions.
+
+11
+00:00:59,740 --> 00:01:09,190
+Rather than promising a single perfect answer, OasisGuard
+identifies modeled alternatives and when specialist review is needed.
+
+12
+00:01:09,590 --> 00:01:18,790
+To evaluate environmental potential, OasisGuard compares
+irrigation policies across 365 days of Al Dhafra weather.
+
+13
+00:01:18,790 --> 00:01:25,990
+In this synthetic excess-irrigation scenario, the
+uncertainty-aware approach reduces modeled annual irrigation
+
+14
+00:01:25,990 --> 00:01:32,390
+from 4,380 to approximately 3,442 cubic meters.
+
+15
+00:01:32,390 --> 00:01:40,690
+That represents a modeled reduction of 21.42%, while avoiding
+nominal water and salinity constraint failures in this simulation.
+
+16
+00:01:40,690 --> 00:01:45,430
+These results demonstrate potential,
+not verified field savings.
+
+17
+00:01:45,880 --> 00:01:50,080
+OasisGuard is also designed for
+future hardware integration.
+
+18
+00:01:50,080 --> 00:01:59,080
+Our virtual field station simulates an ESP32-based monitoring
+system with soil moisture, temperature, EC, and water flow.
+
+19
+00:01:59,080 --> 00:02:05,480
+Valid simulated measurements feed directly
+into the existing scientific engine.
+
+20
+00:02:05,480 --> 00:02:12,760
+This prototype demonstrates how future field sensors
+could support more informed irrigation decisions.
+
+21
+00:02:13,160 --> 00:02:18,360
+The bilingual AI assistant explains scientific
+results using the active farm analysis.
+
+22
+00:02:18,360 --> 00:02:21,760
+Crucially, it does not replace the scientific engine.
+
+23
+00:02:21,760 --> 00:02:28,760
+When sensor measurements become invalid or outdated,
+OasisGuard preserves the last valid analysis for reference
+
+24
+00:02:28,760 --> 00:02:33,660
+and withholds current irrigation recommendations
+until reliable measurements are restored.
+
+25
+00:02:33,660 --> 00:02:37,020
+This helps prevent decisions based on unreliable data.
+
+26
+00:02:37,420 --> 00:02:40,220
+Accessibility is central to our design.
+
+27
+00:02:40,220 --> 00:02:47,120
+OasisGuard supports English and Arabic, responsive desktop
+and mobile layouts, and voice-assisted guidance.
+
+28
+00:02:47,120 --> 00:02:54,500
+Its progressive web application opens in any browser
+without requiring a complex installation process.
+
+29
+00:02:55,050 --> 00:03:02,650
+[Arabic Voice — Charon] Welcome to OasisGuard. Daily palm water
+requirement in the demo is 6,353 L/day for 50 palms,
+
+30
+00:03:02,650 --> 00:03:10,930
+[Arabic Voice — Charon] modeled advisory estimates requiring
+specialist review before adjusting irrigation.
+
+31
+00:03:11,380 --> 00:03:16,580
+The working prototype was reviewed by two external users
+from environmental engineering backgrounds.
+
+32
+00:03:16,580 --> 00:03:23,080
+Their feedback helped us simplify terminology, clarify irrigation
+figures, and improve accessibility of scientific information.
+
+33
+00:03:23,080 --> 00:03:27,380
+Our software release also passed 219 automated tests.
+
+34
+00:03:27,380 --> 00:03:34,620
+Future development will focus on physical sensor deployment,
+agricultural field calibration, and validated environmental outcomes.
+
+35
+00:03:35,120 --> 00:03:37,320
+OasisGuard AI.
+
+36
+00:03:37,320 --> 00:03:44,290
+Bringing scientific clarity, accessible intelligence,
+and responsible water management to agriculture in Al Dhafra.

@@ -1,7 +1,7 @@
 # OasisGuard AI — Scientific Validation Report
 
-**Date**: 2026-12-15  
-**Branch / Target**: `dev/v0.8-phase-a` (v0.8 Phases A, B, C, Virtual Farm Simulator & Mobile-First Farmer MVP; Milestone 3 `v0.7.1` preserved untouched on `main`)  
+**Date**: 2026-12-18  
+**Release / Target**: `v0.8.1` (Production FastAPI PWA — Phases A, B, C, D Historical 2025 Simulation, Virtual Field Station Prototype & Submission Hardening; rollback tags `v0.8.0` @ `992079a` and `rollback/v0.7.1-e7db926` @ `e7db926` preserved)  
 **Scope Distinction**: This report explicitly separates **(1) Equation Verification**, **(2) Model / Screening Validation**, **(3) Genuine Usability Testing**, and **(4) Pending Field Validation**.
 
 ---
@@ -11,8 +11,8 @@
 | Validation Layer | Status | What Is Verified vs. What Is Not |
 | :--- | :---: | :--- |
 | **1. Equation Verification** | ✅ Verified | Algebraic and numerical alignment against published FAO-56, FAO-29 Rev. 1 (Tables 3 & 4), Maas & Hoffman (1977), Rhoades (1974), Keller & Bliesner (1990), Hargreaves & Samani (1985), and USDA Handbook No. 60. |
-| **2. Model & Screening Validation** | ✅ Verified | Deterministic monotonicity, target numerical inversion accuracy & infeasibility, efficiency consistency, actual measurement timestamps, rainfall provenance, real-farm vs. synthetic evidence gating, vectorized Monte Carlo reproducibility/monotonicity, calculated Phase C decision-sensitivity measurement intelligence (non-EVPI), conceptual Virtual Farm layer profiles, and recommendation/Copilot guardrails (123 automated tests + desktop/mobile EN/AR Playwright verification). |
-| **3. Genuine Usability Testing** | ✅ Documented (Qualitative) | 2 genuine external Milestone 3 participants recorded (`U01` Environmental engineer via Google Meet; `U02` Engineering student written feedback) in `docs/usability_results_template.md`, with all UI/UX items implemented in English and Arabic. Numerical ratings/timings were not collected and are not fabricated. |
+| **2. Model & Screening Validation** | ✅ Verified | Deterministic monotonicity, target numerical inversion accuracy & infeasibility, efficiency consistency, actual measurement timestamps, rainfall provenance, real-farm vs. synthetic evidence gating, vectorized Monte Carlo reproducibility/monotonicity, calculated Phase C decision-sensitivity measurement intelligence (non-EVPI), 365-day 2025 Liwa ERA5 historical simulation, simulated Virtual Field Station guardrails (bulk EC ≠ lab `ECe`), and recommendation/Copilot/TTS guardrails (**`222 / 222`** automated tests across Pytest + 3-browser Playwright). |
+| **3. Genuine Usability Testing** | ✅ Documented (Qualitative) | 3 genuine external qualitative reviews recorded in [`docs/usability_results_template.md`](docs/usability_results_template.md): Milestone 3 engineering reviewers (`U01` Environmental engineer; `U02` Engineering student — UI clarity improvements implemented in EN/AR) and `U03` (18 Dec 2026, external reviewer with practical farming experience — qualitative strengths, summer/saline calibration reality check, and future feature suggestions recorded with no implementation claimed). Numerical ratings/timings were not collected and are not fabricated; blank template in [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md). |
 | **4. Field Agronomic & Hardware Validation** | ⏳ Pending | **Not yet performed.** Site-specific Al Dhafra calibration of `Kc`, application efficiency / distribution uniformity, subsurface drainage, transient root-zone salt dynamics, assumed uncertainty distributions, ESP32 sensor calibration (`docs/iot_hardware_architecture.md`), and date palm yield outcomes remain pending. |
 
 ---

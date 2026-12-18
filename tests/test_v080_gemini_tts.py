@@ -785,3 +785,57 @@ def test_tts_no_prompt_bleed_across_all_surfaces_and_cache_invalidation(tmp_path
     assert fresh["audio_base64"] != "STALE_LEGACY_PROMPT_BLEED_AUDIO"
     assert tts_status_payload(settings)["cache_schema_version"] == TTS_CACHE_SCHEMA_VERSION
 
+
+def test_tts_synthesize_preserves_in_preposition_and_expands_math_in_en_ar():
+    """Verify full synthesize_tts_audio pipeline never expands ordinary 'In' while
+    preserving mathematical 'In' expansion in both English and Arabic.
+    """
+    settings = Settings(
+        tts_enabled=True,
+        gemini_api_key="test-key-in-fix",
+        gemini_tts_model="gemini-3.8-flash-lite-tts",
+        gemini_tts_fallback_model="gemini-3.1-flash-tts-preview",
+        tts_rate_limit_rpm=30,
+    )
+    pcm_b64 = base64.b64encode(_fake_pcm_bytes()).decode("ascii")
+    ok_payload = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;rate=24000", "data": pcm_b64}}]}}]}
+    captured_texts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        captured_texts.append(body["contents"][0]["parts"][0]["text"])
+        return httpx.Response(200, json=ok_payload)
+
+    get_demo_audio_cache().clear()
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        res_en = synthesize_tts_audio(
+            "In Al Dhafra, modeled irrigation uses Ig = In / Ea. In this scenario, verify with a specialist.",
+            lang="en",
+            settings=settings,
+            voice_name="Charon",
+            source_kind="synthetic_demo",
+            content_kind="dynamic_answer",
+            http_client=client,
+        )
+        res_ar = synthesize_tts_audio(
+            "في عرض In Al Dhafra التجريبي تُحسب المعادلة Ig = In / Ea مع مراجعة المختص.",
+            lang="ar",
+            settings=settings,
+            voice_name="Charon",
+            source_kind="synthetic_demo",
+            content_kind="dynamic_answer",
+            http_client=client,
+        )
+
+    assert res_en["mode_used"] == "gemini_tts"
+    assert res_en["spoken_text"].startswith("In Al Dhafra,")
+    assert "In this scenario" in res_en["spoken_text"]
+    assert "gross irrigation depth = net irrigation requirement / application efficiency" in res_en["spoken_text"]
+    assert captured_texts[0] == res_en["spoken_text"]
+
+    assert res_ar["mode_used"] == "gemini_tts"
+    assert "In Al Dhafra" in res_ar["spoken_text"]
+    assert "إجمالي عمق الري = صافي احتياج الري / كفاءة تطبيق الري" in res_ar["spoken_text"]
+    assert captured_texts[1] == res_ar["spoken_text"]
+
+

@@ -24,7 +24,7 @@ from oasisguard.voice_accessibility import expand_scientific_text_for_speech
 LOGGER = logging.getLogger("oasisguard.tts")
 
 # Bump whenever synthesis request format changes so stale/prompt-bleed audio is never served.
-TTS_CACHE_SCHEMA_VERSION = "v2-clean-transcript"
+TTS_CACHE_SCHEMA_VERSION = "v3-clean-in-math"
 
 SUPPORTED_TTS_VOICES: tuple[dict[str, str], ...] = (
     {

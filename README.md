@@ -1,27 +1,44 @@
-# OasisGuard AI (`v0.8.0` / Phase 9.1)
+# OasisGuard AI (`v0.8.1`)
 
 **Salinity-Aware Irrigation Decision Support for Date Palm Farms in Al Dhafra**  
 *Tatweer Hackathon 2026 (Edition 2) — Environment Track*
 
-- **Live Deployed Demo**: [https://oasisguard-ai-demo.onrender.com/](https://oasisguard-ai-demo.onrender.com/)
+> **Advisory Decision-Support Only**: OasisGuard AI does not perform autonomous pump or valve actuation, does not deploy trained ML forecasts (`predictions_served = false`), does not connect to physical farm hardware (`iot_connected = false`), and does not claim empirically verified field water savings. All irrigation and salinity outputs are modeled screening estimates requiring specialist confirmation before field changes.
 
-> **Advisory Decision-Support Only**: OasisGuard AI does not perform autonomous valve actuation, does not deploy trained ML forecasts (`predictions_served = false`), and does not claim verified field water savings.
+---
+
+## Quick Submission Links
+
+| Resource | Link | Details |
+| :--- | :--- | :--- |
+| **Live Production MVP** | **[https://oasisguard-ai-demo.onrender.com/](https://oasisguard-ai-demo.onrender.com/)** | Deployed FastAPI Responsive PWA (English LTR & Arabic RTL, Desktop, Tablet & Mobile, Cloud Voice; Staging: [oasisguard-ai-staging.onrender.com](https://oasisguard-ai-staging.onrender.com/)) |
+| **Final Demonstration Video (`1080p`)** | **[YouTube — Watch Live (`3m 46s`)](https://www.youtube.com/watch?v=G0EWEUMcWp0)** · **[GitHub Release `v0.8.1` MP4](https://github.com/AzXGroups/Oasisguard_AI/releases/tag/v0.8.1)** | Genuine `1080p` live production footage (Desktop + Mobile AR RTL, `Charon` cloud narration, synced subtitles) |
+| **Demo Transcript, Subtitles & Verification** | [`docs/demo/OasisGuard_Final_Narration_Transcript.md`](docs/demo/OasisGuard_Final_Narration_Transcript.md) · [`OasisGuard_Final_Subtitles.srt`](docs/demo/OasisGuard_Final_Subtitles.srt) · [`VERIFICATION_SUMMARY.md`](docs/demo/VERIFICATION_SUMMARY.md) | Timestamped 9-scene narration, 36-cue SRT, and `ffprobe` / listening verification summary |
+| **Scientific Methodology & Research PDF** | [`SCIENTIFIC_VALIDATION.md`](SCIENTIFIC_VALIDATION.md) · [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) | 15-page typeset `v0.8.1` scientific & verification dossier (`EQ-01`–`EQ-12`, 26 verified references, 4 300-DPI figures, `14.51%` vs. `21.42%` scenario reconciliation) |
+| **Automated QA & Test Evidence** | [`TEST_REPORT.md`](TEST_REPORT.md) | **222 / 222 automated tests passing** (`184` Pytest + `38` 3-browser Playwright E2E/WCAG/PWA/VFS) + `19 / 19` live HTTPS staging checks |
+| **Usability Testing Evidence & Template** | [`docs/usability_results_template.md`](docs/usability_results_template.md) · [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md) | 3 genuine qualitative external reviews (`U01`, `U02` engineering backgrounds; `U03` practical farming experience — recorded for future roadmap) + blank template |
+| **Virtual Hardware Integration Concept** | [`docs/iot_hardware_architecture.md`](docs/iot_hardware_architecture.md) | Deterministic ESP32-S3 simulation prototype architecture (not physically constructed; no valve actuation) |
+| **Release History** | [`CHANGELOG.md`](CHANGELOG.md) | Full changelog from `v0.1` through `v0.8.0` (`992079a`, preserved rollback tag) and `v0.8.1` (`2414738`) |
+
+### Final Demonstration Video (`1080p` — Click to Watch on YouTube)
+
+[![OasisGuard AI Final Demonstration Video — Watch on YouTube](docs/demo/OasisGuard_Final_Demo_Thumbnail.png)](https://www.youtube.com/watch?v=G0EWEUMcWp0)
 
 ---
 
 ## Project Overview
 
-Date palm (*Phoenix dactylifera* L.) cultivation in Liwa and Al Dhafra relies on brackish-to-saline groundwater under hyper-arid evaporative demand. Cutting irrigation strictly to match weather-driven crop demand (`ETc`) without accounting for root-zone salt accumulation risks osmotic crop stress and secondary soil salinization, whereas fixed daily schedules often over-extract non-renewable groundwater.
+Date palm (*Phoenix dactylifera* L.) cultivation in Liwa and Al Dhafra relies on brackish-to-saline groundwater under hyper-arid evaporative demand. Cutting irrigation strictly to match weather-driven crop demand (`ETc`) without accounting for root-zone salt accumulation risks osmotic crop stress and secondary soil salinization, whereas fixed daily schedules can over-extract scarce groundwater.
 
-**OasisGuard AI** is a **software-first, human-in-the-loop decision-support system** (not an autonomous irrigation controller) designed to help growers and agricultural specialists evaluate the **water–salinity trade-off** transparently:
+**OasisGuard AI** is a **software-first, human-in-the-loop decision-support platform** designed to help growers and agricultural specialists evaluate the **water–salinity trade-off** transparently:
 
-> **Core Research Question**: *Can a transparent, low-cost application combine water-demand estimates and salinity observations to give growers more useful irrigation decisions than a fixed daily schedule, without increasing modeled salt risk?*
+> **Core Research Question**: *Can a transparent, low-cost application combine water-demand estimates, salinity physics, and uncertainty analysis to give growers more useful irrigation decisions than a fixed daily schedule, without increasing modeled salt risk?*
 
 ---
 
-## Live Deployed Demo & Multi-Device Responsive Showcase
+## Live Multi-Device Responsive Showcase & Feature Walkthrough
 
-All screenshots below were captured directly from the live deployed application at **[https://oasisguard-ai-demo.onrender.com/](https://oasisguard-ai-demo.onrender.com/)**.
+All screenshots below were captured directly from the live deployed **OasisGuard AI** application ([production](https://oasisguard-ai-demo.onrender.com/) & [staging](https://oasisguard-ai-staging.onrender.com/)).
 
 ### Mobile · Tablet · Laptop Responsive Viewports
 
@@ -31,7 +48,7 @@ All screenshots below were captured directly from the live deployed application 
 | :--- | :--- | :--- | :--- |
 | **Mobile Phone (Left)** | `390 × 844` | Compact top bar (`EN \| العربية`), single-column stacked KPI cards (`127 L/palm/day`, `8,000 L/day`), prominent safety banner, and thumb-friendly bottom navigation dock (`Home`, `My Farm`, `Sim`, `AI`, `Reports`, `Analytics`). | [`mobile_home_en.png`](badr/docs/demo_screenshots/mobile_home_en.png) |
 | **Tablet (Center)** | `768 × 1024` | Balanced 2-column touch metric grid, full advisory & next-measurement guidance cards (`Drip Application Efficiency & Uniformity`), oasis visual card, and bottom navigation bar. | [`tablet_home_en.png`](badr/docs/demo_screenshots/tablet_home_en.png) |
-| **Laptop / Desktop (Right)** | `1440 × 900` | Full left navigation rail (`FastAPI connected v0.8.0`) paired with a dual-pane workspace combining live farm KPIs on the left and interactive irrigation simulation + inline Copilot prompt on the right. | [`laptop_home_en.png`](badr/docs/demo_screenshots/laptop_home_en.png) |
+| **Laptop / Desktop (Right)** | `1440 × 900` | Full left navigation rail (`FastAPI connected`) paired with a dual-pane workspace combining live farm KPIs on the left and interactive irrigation simulation + inline Copilot prompt on the right. | [`laptop_home_en.png`](badr/docs/demo_screenshots/laptop_home_en.png) |
 
 ### Verified Live Feature Demo Walkthrough
 
@@ -39,81 +56,78 @@ All screenshots below were captured directly from the live deployed application 
 | :---: | :---: |
 | [![High Salinity Demo Test](badr/docs/demo_screenshots/demo_high_salinity.png)](badr/docs/demo_screenshots/demo_high_salinity.png) | [![FAO-29 Frontier Analytics Demo Test](badr/docs/demo_screenshots/demo_analytics_frontier.png)](badr/docs/demo_screenshots/demo_analytics_frontier.png) |
 | Switching to **`Demo farm · High salinity`** elevates the status badge to **`High modeled risk`** and triggers the non-overridable safety lockout (*"High modeled salt risk — do not reduce irrigation"*), withholding water-reduction advice until lab soil `ECe` and specialist review are completed. | **`Advanced Analytics`** renders the FAO-29 `40-30-20-10` root-zone salinity frontier against `ECe_t = 4.0 dS/m` and `ECe_90 = 6.8 dS/m`, comparing `S0` (`8,000 L/day`, `ECe_ss = 3.27 dS/m`), `S1` (`6,352.9 L/day`, `0%` LF), `S2` (`6,611.2 L/day`, `9.67 dS/m`), and `S2_target` (`7,461.7 L/day`, `14.9%` LF, `4.0 dS/m`). |
-| **Demo Test 3 — Grounded AI Assistant (`OasisGuard Copilot`)** | **Demo Test 4 — Full Arabic RTL Localization (`العربية`)** |
+| **Demo Test 3 — Interactive Farm Simulation & Root-Zone Profile** | **Demo Test 4 — ESP32 Virtual Field Station (`SIMULATED TELEMETRY`)** |
+| [![Interactive Farm Simulation Demo](badr/docs/demo_screenshots/demo_farm_simulation.png)](badr/docs/demo_screenshots/demo_farm_simulation.png) | [![ESP32 Virtual Field Station Demo](badr/docs/demo_screenshots/demo_virtual_field_station.png)](badr/docs/demo_screenshots/demo_virtual_field_station.png) |
+| **`Simulation`** compares `Current Watering (Baseline S0)` against the `Robust Modeled Alternative (Frontier LF=28%, 8,842.9 L/day, 86.8% assumed satisfaction)` across 4 conceptual `40-30-20-10` root-zone depth quarters with explicit non-transient steady-state disclosure. | **`Virtual Field Station`** steps deterministic ESP32-S3 telemetry into FastAPI (`ECw → Engine: 2.45 dS/m`, `Applied → Engine: 7,845 L/day`, `Bulk EC as Lab ECe: No (Blocked)`, `Status: feasible_requires_review`) while preserving stale-telemetry snapshots across `EN ↔ AR` switches. |
+| **Demo Test 5 — Grounded AI Assistant (`Gemini 2.5 Flash`)** | **Demo Test 6 — Full Arabic RTL Localization (`العربية`)** |
 | [![AI Assistant Demo Test](badr/docs/demo_screenshots/demo_ai_assistant.png)](badr/docs/demo_screenshots/demo_ai_assistant.png) | [![Arabic RTL Demo Test](badr/docs/demo_screenshots/demo_arabic_rtl.png)](badr/docs/demo_screenshots/demo_arabic_rtl.png) |
-| Querying *"What is the current farm water demand and salinity risk?"* in **`Practical Guidance`** mode (`AI Online`) returns deterministic engine-grounded figures (`8,000 L/day` baseline, `6,352.9 L/day` / `127.1 L/palm` crop-only demand, `ECw = 2.5 dS/m`, `ECe_ss = 3.3 dS/m`) while preserving laboratory verification caveats. | Toggling **`العربية`** switches the entire application into native `dir="rtl"` layout with a right-anchored navigation rail (`الرئيسية`, `مزرعتي`, `المحاكاة`, `المساعد الذكي`, `التقارير`, `التحليلات المتقدمة`), localized safety warnings (`7,462 لتر/يوم`), and Arabic audio briefing support. |
+| Querying *"What is the current farm water demand and salinity risk?"* in **`Practical Guidance`** mode (`AI Online`) returns deterministic engine-grounded figures (`8,000 L/day` baseline, `6,352.9 L/day` / `127.1 L/palm` crop-only demand, `ECw = 2.5 dS/m`, `ECe_ss = 3.3 dS/m`) with laboratory verification caveats. | Toggling **`العربية`** switches the entire application into native `dir="rtl"` layout with a right-anchored navigation rail (`الرئيسية`, `مزرعتي`, `المحاكاة`, `المساعد الذكي`, `التقارير`, `التحليلات المتقدمة`), localized safety warnings (`7,462 لتر/يوم`), and `Charon` Arabic cloud voice support. |
 
 ---
 
-## Implemented Platform — OasisGuard AI (`v0.8.0` / Phase 9.1)
+## Implemented Platform (`v0.8.0` / `v0.8.1`)
 
-Built on a **FastAPI + SQLite** unified responsive PWA (`v0.8.0`) and bilingual (**English / Arabic RTL**) decision-support architecture sharing one deterministic scientific engine and safety guardrail layer:
+Built on a **FastAPI + SQLite** backend serving a responsive **Progressive Web App (PWA)** in **English (LTR)** and **Arabic (RTL)** across mobile (`390×844`), tablet (`768×1024`), desktop (`1440×900`), 4K, and 5K displays (legacy Streamlit interface retained in `app.py`):
 
-1. **Responsive Multi-Device PWA & Dual Workspaces**:
-   - **Farm Dashboard** (`لوحة المزرعة`, default): Streamlined, mobile-first pages (**Home**, **My Farm**, **Simulation**, **AI Assistant**, **Reports**) with guided demo scenarios (**Normal conditions**, **High salinity**, **Excess irrigation**) and voice-summary playback.
-   - **Advanced Analytics** (`التحليلات المتقدمة`): Full FAO-29 `40-30-20-10` trade-off frontier, localized drip-limitation comparison, Maas–Hoffman relative yield-potential screening, Monte Carlo uncertainty bands, and 365-day Liwa historical policy simulation.
-2. **Verified FAO-56 / FAO-29 Screening & Target-Inversion Engine**:
-   - Computes `ETc = Kc × ET0` (per farm & per palm) using Open-Meteo `ET0` (CC BY 4.0) with bundled disk cache and offline Hargreaves–Samani fallback.
-   - Enforces strict separation of `ECw`, saturated-paste `ECe`, and raw `EC_bulk`, with 25°C temperature correction (`EC25`).
-   - Evaluates the full `LF = 0.05..0.45` water–salinity trade-off frontier alongside `S0` (baseline modeled salinity), `S1`, `S2`, and `S2_target` (monotone bisection target inversion), strictly withholding unsafe reductions and respecting `expert_review_required`.
-3. **OasisGuard Copilot (Bilingual EN/AR)**:
-   - Grounded Google Gemini assistant (`gemini-2.5-flash`) with deterministic offline fallback when no API key is configured or the network is unavailable.
-   - Enforces rate limiting, hallucination guardrails, and audience-tailored explanations (`Practical Guidance` / `Technical Detail`).
-4. **Traceable Reports & Cloud Demo Readiness**:
-   - Exports SHA-256 hash-stamped and version-stamped HTML, Markdown, JSON, and CSV reports.
-   - Includes Linux Docker / Docker Compose / Render Blueprint (`render.yaml`) deployment configs with per-session farm isolation (`OASISGUARD_PUBLIC_DEMO_MODE=true`).
-5. **Phase 9 / 9.1 — Virtual Field Station (Simulated Integration Prototype)**:
-   - Interactive deterministic ESP32-style telemetry simulator integrated inside the **Simulation** page (`backend/app/domain/virtual_station.py`, `/api/v1/iot/virtual-station/*`), supporting **Normal Conditions**, **Excess Irrigation**, **High Salinity**, and **Sensor Failure** scenarios with Start, Pause, Step, and Reset controls.
-   - Connects ONLY valid, non-stale simulated irrigation-water `ECw` (`EC25`) and delivered irrigation volume (`L/day`) to the FastAPI analysis pipeline (`SIMULATED TELEMETRY`), while strictly preventing raw bulk soil EC from being treated as laboratory `ECe` and blocking invalid/stale/faulted telemetry.
-   - **Honesty Disclosure**: The Virtual Field Station is a **simulated hardware integration prototype**, NOT a physically constructed or field-validated device, and implements **no pump or valve actuation**. See [`docs/iot_hardware_architecture.md`](docs/iot_hardware_architecture.md).
+1. **Farmer-Friendly & Scientific Views (6 Synchronized Pages)**:
+   - **Home**, **My Farm**, **Simulation**, **AI Assistant**, **Reports**, and **Advanced Analytics**, backed by one authoritative active analysis snapshot (`state.activeSnapshot`) so every screen, assistant reply, spoken summary, and exported report stays strictly consistent—including across `EN ↔ AR` localization toggles when retained stale telemetry is active.
+2. **Deterministic FAO-56 / FAO-29 Engine & Monte Carlo Uncertainty (`src/oasisguard/decision/`)**:
+   - Computes `ETc = Kc × ET₀` (per farm & per palm) using live Open-Meteo `ET₀` (CC BY 4.0) with bundled disk cache and offline Hargreaves–Samani fallback.
+   - Enforces strict physicochemical separation of `ECw`, laboratory saturated-paste `ECe`, and raw `EC_bulk`, with 25°C USDA HB-60 temperature compensation (`EC25`).
+   - Evaluates the full `LF = 0.05..0.45` water–salinity trade-off frontier, exact monotone bisection target inversion (`S2_target`), vectorized Common-Random-Numbers Monte Carlo screening (`p05–p95` `ECe_ss`), and counterfactual decision-sensitivity Measurement Intelligence (`formal_evpi_claimed = false`).
+3. **365-Day Historical Al Dhafra Multi-Policy Simulation (`2025 Liwa ERA5`)**:
+   - Compares Fixed Baseline (`S0`), Crop-Only (`S1`), and Uncertainty-Aware (`Phase B`) policies across 365 consecutive days (`2025-01-01` to `2025-12-31`) of Liwa Oasis ERA5 weather (`2,540.6 mm` annual `ET₀`, `CC BY 4.0`).
+   - Against an over-irrigated **`4,380.0 m³/yr` (`12,000 L/day`)** fixed baseline, modeled annual application moves to **`3,441.8 m³/yr` (`-21.42%`)** in the `Demo farm · Excess irrigation` preset (`ECw = 1.2 dS/m`, shown in the Final Demo Video) and **`3,744.4 m³/yr` (`-14.51%`)** under moderately brackish groundwater (`ECw = 2.5 dS/m`) with `0` nominal water or salinity constraint failures *(modeled steady-state screening outcomes, not verified field savings)*.
+4. **Virtual Field Station — Simulated ESP32 Integration Prototype**:
+   - Interactive deterministic ESP32-style telemetry simulator inside **Simulation** (`backend/app/domain/virtual_station.py`, `/api/v1/iot/virtual-station/*`) covering **Normal Conditions**, **Excess Irrigation**, **High Salinity**, and **Sensor Failure** with Start, Pause, Step, and Reset controls.
+   - Feeds ONLY valid, non-stale simulated irrigation-water `ECw` (`EC25`) and delivered volume (`L/day`) into the FastAPI analysis pipeline tagged **`SIMULATED TELEMETRY`**, never treats bulk soil EC as laboratory `ECe`, preserves the last valid analysis labeled **`Last valid analysis — outdated telemetry`** on sensor failure across language and view changes, and withholds current irrigation recommendations until valid measurements are restored.
+   - **Honesty Disclosure**: Simulated hardware integration prototype only — not a physically constructed or field-validated device, with zero pump/valve actuation.
+5. **Bilingual AI Assistant & Cloud Voice Accessibility (`Charon`)**:
+   - Grounded Google Gemini assistant (`gemini-2.5-flash` with bounded failover to `gemini-3.1-flash-lite` and deterministic offline fallback) supporting **Practical Guidance** and **Scientific Analysis** modes in English and Arabic.
+   - Verified Gemini Cloud TTS (`Charon`, `Aoede`, `Sulafat` via `gemini-3.8-flash-lite-tts` with `gemini-3.1-flash-tts-preview` failover) sending minimal text-only transcripts with zero prompt bleed and context-aware mathematical symbol expansion (preventing ordinary `"In"` prepositions from expanding while preserving formulas such as `Ig = In / Ea`).
+6. **Traceable Reports, Versioned PWA Shell & Cloud Security**:
+   - Exports SHA-256 hash-stamped HTML, Markdown, JSON, and CSV reports embedding provenance and stale-telemetry warnings when applicable.
+   - Hardened Linux Docker / Render deployment (`render.yaml`, `render.staging.yaml`) with `HttpOnly; Secure` session cookies, CSRF tokens, cross-session farm isolation, per-client rate limiting, `Cache-Control: no-store` on `/api/*`, and versioned `/static/app.js?v=...` / `/static/styles.css?v=...` shell revalidation (`no-cache, must-revalidate`).
 
-### Quick Start (Local Windows PowerShell)
-1. Optional: copy [.env.example](.env.example) to `.env` or `backend/.env` (both gitignored) and add `OASISGUARD_GEMINI_API_KEY` for live Gemini Copilot. Without a key, Copilot runs cleanly in deterministic offline mode.
-2. Launch services:
+---
+
+## Quick Start (Local Development)
+
+1. Optional: copy [`.env.example`](.env.example) to `.env` or `backend/.env` (gitignored) and add `OASISGUARD_GEMINI_API_KEY` for live Gemini Copilot/TTS. Without a key, the platform runs cleanly in deterministic offline mode.
+2. Run the FastAPI PWA locally:
 ```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\launch.ps1 -StopExisting
+uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
-- **Unified FastAPI Web App & API Docs**: `http://127.0.0.1:8000` (`/docs`)
+- **Responsive PWA**: `http://127.0.0.1:8000/`
+- **FastAPI OpenAPI Docs**: `http://127.0.0.1:8000/docs`
 
-### Cloud Demonstration Deployment (Linux / Render / Docker)
-See [DEPLOYMENT.md](DEPLOYMENT.md) for exact free/low-cost cloud deployment steps using [Dockerfile](Dockerfile), [render.yaml](render.yaml), or [docker-compose.yml](docker-compose.yml).
+### Cloud Deployment (Linux / Render / Docker)
+See [`DEPLOYMENT.md`](DEPLOYMENT.md) for deployment instructions using [`Dockerfile`](Dockerfile), [`render.yaml`](render.yaml), [`render.staging.yaml`](render.staging.yaml), or [`docker-compose.yml`](docker-compose.yml).
 
-### Automated Tests (**219 / 219 passing on `v0.8.0` / Phase 9.1**)
+### Automated Quality Assurance Gate (**`222 / 222` Passing**)
 ```powershell
 python scripts/run_qa_audit.py
 ```
-All **219 automated tests** (`185` Pytest unit/scientific/API/Virtual Field Station tests + `34` cross-browser Playwright E2E/WCAG/performance tests across Chromium, Firefox, and WebKit) pass with `0` failures, alongside `19 / 19` live HTTPS staging checks. See [TEST_REPORT.md](TEST_REPORT.md).
-
-### Software Documentation & Verification Evidence
-- [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md) — FAO-56 / FAO-29 verification, hand-calculated benchmarks, assumptions, and limitations
-- [TEST_REPORT.md](TEST_REPORT.md) — Automated QA gate (219 tests), cross-browser Playwright verification, and live staging audit
-- [DEPLOYMENT.md](DEPLOYMENT.md) — Secure Linux cloud demonstration deployment guide (Render, Docker, Docker Compose)
-- [DEMO_GUIDE.md](DEMO_GUIDE.md) — Reproducible Farm Dashboard & Advanced Analytics demonstration workflow
-- [CHANGELOG.md](CHANGELOG.md) — Full version history through `v0.8.0`
-- [docs/milestone_readiness_report.md](docs/milestone_readiness_report.md) — Milestone readiness checklist
-- [docs/usability_test_script.md](docs/usability_test_script.md), [docs/usability_feedback_form.md](docs/usability_feedback_form.md), [docs/usability_results_template.md](docs/usability_results_template.md) — External usability testing protocol and recorded `U01`/`U02` evaluation results
+Runs **`184` Pytest unit/scientific/API/security/voice/PWA/VFS tests** plus **`38` cross-browser Playwright E2E/WCAG/performance/PWA/VFS tests** across Chromium, Firefox, and WebKit (`0` failures). See [`TEST_REPORT.md`](TEST_REPORT.md) for the full checkpoint history (`102 → 214 → 216 → 219 → 222`) and measured matrices.
 
 ---
 
-## Badr — Scientific Research, Agricultural Models & Empirical Verification (`v0.8.0`)
+## Badr — Scientific Research, System Modeling & Empirical Verification (`v0.8.1`)
 
-All peer-reviewed scientific verification (26 academic & institutional sources with verified DOIs/ISBNs), equation specifications (`EQ-01`–`EQ-12`), reproducible 300-DPI figures, typeset 14-page final research PDF, live multi-device demo showcase, and the multi-agent execution plan are organized under [`badr/`](badr/):
+All peer-reviewed scientific verification (26 academic & institutional sources with verified DOIs/ISBNs), equation specifications (`EQ-01`–`EQ-12`), reproducible 300-DPI figures, typeset 15-page final `v0.8.1` research PDF, live multi-device demo showcase, and the multi-agent execution plan are organized under [`badr/`](badr/):
 
 | Deliverable | Path | Description |
 | :--- | :--- | :--- |
-| **Section Overview & Key Points** | [`badr/README.md`](badr/README.md) | Validated summary of scientific findings, model equations, live demo gallery, and reproduction commands |
-| **Scientific Research Dossier (Final PDF)** | [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) | Typeset 14-page final scientific & verification report with 4 embedded 300-DPI figures and 26 citations |
-| **Scientific Research Dossier (MD)** | [`badr/docs/scientific_research.md`](badr/docs/scientific_research.md) | Full Markdown source (`EQ-01`–`EQ-12`, Phases A–D, Virtual Field Station, ML `NO-GO` gate, 219-test matrix, `U01`/`U02` usability) |
-| **Multi-Device Live Demo Showcase** | [`badr/docs/demo_screenshots/`](badr/docs/demo_screenshots/) | Live `v0.8.0` Mobile · Tablet · Laptop hardware composite (`device_trio_showcase.png`) + 7 verified viewport & feature captures |
-| **Figure 1 — Salinity Physics** | [`badr/docs/figures/fig1_salinity_physics.png`](badr/docs/figures/fig1_salinity_physics.png) | Exact FAO-29 5-point concentration factor, Maas–Hoffman date palm tolerance curve, and USDA HB-60 vs. Sheets–Hendrickx `EC25` |
+| **Section Overview & Key Points** | [`badr/README.md`](badr/README.md) | Validated summary of `v0.8.1` scientific findings, video & live-demo links, feature gallery, and build commands |
+| **Scientific Research Dossier (Final PDF)** | [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) | Typeset 15-page `v0.8.1` scientific & verification report (`14.51%` vs. `21.42%` scenario reconciliation, FAO-29 Table 3 verification, `U01`–`U03` usability, 222-test QA matrix) |
+| **Scientific Research Dossier (MD)** | [`badr/docs/scientific_research.md`](badr/docs/scientific_research.md) | Full Markdown source (`EQ-01`–`EQ-12`, 26 verified citations, Phases A–D, Virtual Field Station, Cloud TTS/PWA hardening) |
+| **Multi-Device Live Demo Showcase** | [`badr/docs/demo_screenshots/`](badr/docs/demo_screenshots/) | Phone · Tablet · Laptop hardware composite (`device_trio_showcase.png`) + 9 verified responsive & feature captures |
+| **Figure 1 — Salinity Physics** | [`badr/docs/figures/fig1_salinity_physics.png`](badr/docs/figures/fig1_salinity_physics.png) | Exact FAO-29 5-point concentration factor (`LF = 0.15 → 1.59 vs. 1.6`), Maas–Hoffman tolerance curve, and HB-60 vs. SH95 `EC25` |
 | **Figure 2 — Trade-Off Frontier** | [`badr/docs/figures/fig2_tradeoff_frontier.png`](badr/docs/figures/fig2_tradeoff_frontier.png) | Phase A monotone bisection target inversion (`S2_target`) and steady-state feasibility curves across `2.5–15.0 dS/m` groundwater |
 | **Figure 3 — Uncertainty & Sensitivity** | [`badr/docs/figures/fig3_mc_uncertainty_and_sensitivity.png`](badr/docs/figures/fig3_mc_uncertainty_and_sensitivity.png) | Live Phase B Common-Random-Numbers Monte Carlo `p05–p95` `ECe_ss` envelope and Phase C counterfactual sensitivity ranking |
-| **Figure 4 — 2025 Liwa Simulation** | [`badr/docs/figures/fig4_liwa_2025_historical_simulation.png`](badr/docs/figures/fig4_liwa_2025_historical_simulation.png) | Live Phase D 365-day historical simulation on 2025 Liwa ERA5 reanalysis (`2,540.6 mm` annual `ET0`) across 4 policies |
+| **Figure 4 — 2025 Liwa Simulation** | [`badr/docs/figures/fig4_liwa_2025_historical_simulation.png`](badr/docs/figures/fig4_liwa_2025_historical_simulation.png) | Live Phase D 365-day simulation on 2025 Liwa ERA5 weather comparing both `ECw = 2.5 dS/m` (`-14.51%`) and `ECw = 1.2 dS/m` (`-21.42%`) |
 | **Multi-Agent Master Plan (v3.0.1)** | [`badr/spec/agent/plan.md`](badr/spec/agent/plan.md) | Foundational architecture, guardrails (`G1`–`G7`), Pydantic contracts, and TDD golden benchmarks |
 | **Reproducible Build Scripts** | [`badr/scripts/generate_research_figures.py`](badr/scripts/generate_research_figures.py) · [`badr/scripts/build_research_pdf.py`](badr/scripts/build_research_pdf.py) · [`badr/scripts/build_device_showcase.py`](badr/scripts/build_device_showcase.py) | Deterministic Matplotlib figure generator, offline WeasyPrint PDF compiler, and Pillow multi-device mockup builder |
-
-### Scientific & Simulation Preview
 
 ![2025 Liwa ERA5 Multi-Policy Historical Simulation](badr/docs/figures/fig4_liwa_2025_historical_simulation.png)
 
@@ -123,45 +137,24 @@ All peer-reviewed scientific verification (26 academic & institutional sources w
 
 ```text
 Oasisguard_AI/
-├── README.md                                               # Unified project overview, live demo showcase & team index
-├── app.py                                                  # Legacy Streamlit frontend compatibility entrypoint
-├── backend/                                                # FastAPI + SQLite responsive PWA, Copilot, Virtual Station & API tests
-├── src/oasisguard/                                         # Core deterministic FAO-56/29 science, frontier, MC, simulation & reports
+├── README.md                                               # Unified submission overview, video/live links, device showcase & architecture
+├── backend/                                                # FastAPI + SQLite backend, Responsive PWA, Copilot, TTS, Virtual Field Station & API tests
+├── src/oasisguard/                                         # Deterministic FAO-56/29 engine, Monte Carlo, historical sim, voice expansion, i18n & reports
 ├── config/thresholds.yaml                                  # Cited agronomic parameter & threshold registry
-├── data/cache/al_dhafra_snapshot.json                      # Bundled offline weather fallback cache (no private data)
-├── tests/                                                  # Core scientific, frontier, uncertainty, simulation & Playwright E2E tests
-├── scripts/                                                # QA audit & Linux cloud startup scripts
-├── Dockerfile · Dockerfile.backend · Dockerfile.frontend   # Linux container definitions
-├── docker-compose.yml · render.yaml · .env.example         # Cloud deployment blueprints & credential-free env template
-├── DEPLOYMENT.md · DEMO_GUIDE.md · TEST_REPORT.md          # Deployment, demo & verification documentation
-├── SCIENTIFIC_VALIDATION.md · CHANGELOG.md                 # Scientific validation report & release history
-├── docs/                                                   # Milestone readiness, IoT architecture & usability evaluation records
-└── badr/                                                   # Badr: Final scientific report, figures, live demo gallery & plan
-    ├── README.md                                           # Validated key-points summary, demo showcase & reproduction guide
-    ├── docs/
-    │   ├── OasisGuard_AI_Scientific_Research_Dossier.pdf   # 14-page typeset final scientific & verification PDF
-    │   ├── scientific_research.md                          # 26-source peer-reviewed literature & system verification dossier
-    │   ├── demo_screenshots/                               # Live Render deployment Mobile/Tablet/Laptop & feature captures
-    │   │   ├── device_trio_showcase.png
-    │   │   ├── mobile_home_en.png · tablet_home_en.png · laptop_home_en.png
-    │   │   └── demo_high_salinity.png · demo_analytics_frontier.png · demo_ai_assistant.png · demo_arabic_rtl.png
-    │   └── figures/
-    │       ├── fig1_salinity_physics.png
-    │       ├── fig2_tradeoff_frontier.png
-    │       ├── fig3_mc_uncertainty_and_sensitivity.png
-    │       └── fig4_liwa_2025_historical_simulation.png
-    ├── scripts/
-    │   ├── generate_research_figures.py
-    │   ├── build_research_pdf.py
-    │   └── build_device_showcase.py
-    └── spec/
-        └── agent/
-            └── plan.md                                     # Multi-Agent Master Execution Plan (v3.0.1)
+├── data/                                                   # Bundled offline weather cache & 2025 Liwa ERA5 historical weather archive
+├── tests/                                                  # Core scientific, frontier, voice/TTS, Virtual Field Station & 3-browser Playwright E2E suites
+├── scripts/                                                # QA audit runner, staging smoke suite, cloud startup & TTS verification scripts
+├── Dockerfile · docker-compose.yml · render.yaml           # Production & isolated staging container/Render blueprints
+├── SCIENTIFIC_VALIDATION.md · TEST_REPORT.md               # Scientific validation report & versioned QA checkpoint report (222/222)
+├── DEPLOYMENT.md · DEMO_GUIDE.md · CHANGELOG.md            # Deployment, demo workflow & full release history through v0.8.1
+├── docs/                                                   # Demo transcript/SRT/thumbnail/verification, usability evidence (U01–U03) & hardware architecture
+└── badr/                                                   # Scientific research dossier (15-page PDF/MD), 4 figures, live demo gallery & multi-agent plan
 ```
 
 ---
 
 ## Scientific Integrity & Attribution Notes
 
-- **Decision Aid, Not Prescription**: Example parameters and screening equations (`FAO-29` / `FAO-56`) are decision-support estimates, never autonomous agronomic prescriptions or claims of achieved field water savings.
-- **Data Licensing**: Weather integration specifications follow Open-Meteo Historical Forecast / Forecast API (`et0_fao_evapotranspiration`, **CC BY 4.0** attribution required); ICBA Open Data Portal resources are subject to per-dataset non-commercial attribution audits prior to any ML training.
+- **Decision Aid, Not Prescription**: Example parameters and screening equations (`FAO-29` / `FAO-56`) are decision-support estimates, never autonomous agronomic prescriptions or claims of verified field water savings.
+- **Usability vs. Field Validation**: Qualitative feedback from three external reviewers ([`docs/usability_results_template.md`](docs/usability_results_template.md): `U01` and `U02` from engineering backgrounds whose UI clarity improvements were implemented, plus `U03` with practical farming experience whose suggestions are recorded for future development with no implementation claimed) informs usability and roadmap priorities; empirical field agronomic calibration and physical sensor deployment remain planned future work.
+- **Data Licensing**: Weather integration uses Open-Meteo Forecast / ERA5 Reanalysis APIs (`et0_fao_evapotranspiration`, **CC BY 4.0** attribution).
