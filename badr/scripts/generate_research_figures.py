@@ -85,7 +85,7 @@ def make_figure_1() -> Path:
     ax.plot(lf, fao29_concentration_factor(lf), color="#0f5c6e", lw=2.2, label="FAO-29 40-30-20-10 exact")
     ax.plot(lf, rough_two_point_factor(lf), color="#b45309", lw=1.5, ls="--", label="2-point approx. (1+1/LF)/4")
     fao_pts_lf = np.array([0.05, 0.10, 0.15, 0.20, 0.30, 0.40])
-    fao_pts_x = np.array([3.2, 2.1, 1.5, 1.3, 1.0, 0.9])
+    fao_pts_x = np.array([3.2, 2.1, 1.6, 1.3, 1.0, 0.9])
     ax.scatter(fao_pts_lf, fao_pts_x, color="#0f5c6e", zorder=5, s=26, label="FAO-29 Table 3 published")
     ax.set_title("(a) Root-Zone Concentration Factor")
     ax.set_xlabel("Leaching Fraction (LF)")
@@ -345,60 +345,70 @@ def make_figure_4() -> Path:
     _apply_style()
     res_8k = run_historical_simulation(
         config=HistoricalSimulationConfig(
-            baseline_daily_liters=8000.0, ecw_ds_m=2.5, mc_samples=500, seed=42, include_daily_timeline=True
+            baseline_daily_liters=8000.0, ecw_ds_m=2.5, mc_samples=400, seed=42, include_daily_timeline=True
         )
     )
-    res_12k = run_historical_simulation(
+    res_12k_25 = run_historical_simulation(
         config=HistoricalSimulationConfig(
-            baseline_daily_liters=12000.0, ecw_ds_m=2.5, mc_samples=500, seed=42, include_daily_timeline=False
+            baseline_daily_liters=12000.0, ecw_ds_m=2.5, mc_samples=400, seed=42, include_daily_timeline=False
+        )
+    )
+    res_12k_12 = run_historical_simulation(
+        config=HistoricalSimulationConfig(
+            baseline_daily_liters=12000.0, ecw_ds_m=1.2, mc_samples=400, seed=42, include_daily_timeline=True
         )
     )
 
-    tl = res_8k["daily_timeline"]
-    dates = [datetime.strptime(d["date"], "%Y-%m-%d") for d in tl]
-    s1_kl = [d["policies"]["crop_only"]["daily_liters"] / 1000.0 for d in tl]
-    rob_kl = [d["policies"]["uncertainty_aware"]["daily_liters"] / 1000.0 for d in tl]
+    tl_25 = res_8k["daily_timeline"]
+    tl_12 = res_12k_12["daily_timeline"]
+    dates = [datetime.strptime(d["date"], "%Y-%m-%d") for d in tl_25]
+    s1_kl = [d["policies"]["crop_only"]["daily_liters"] / 1000.0 for d in tl_25]
+    rob_25_kl = [d["policies"]["uncertainty_aware"]["daily_liters"] / 1000.0 for d in tl_25]
+    rob_12_kl = [d["policies"]["uncertainty_aware"]["daily_liters"] / 1000.0 for d in tl_12]
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.2, 3.75), dpi=300, gridspec_kw={"width_ratios": [1.35, 1.0]})
+    fig, axes = plt.subplots(1, 2, figsize=(11.2, 3.85), dpi=300, gridspec_kw={"width_ratios": [1.35, 1.0]})
     fig.patch.set_facecolor("white")
 
     # Panel A: 365-day daily irrigation policy trajectories
     ax = axes[0]
-    ax.plot(dates, rob_kl, color="#0f5c6e", lw=1.45, label="Uncertainty-Aware Robust (3,744 m³/yr, 0 failures)")
-    ax.plot(dates, s1_kl, color="#d97706", lw=1.15, alpha=0.9, label="Crop-Only S1 (2,690 m³/yr, 365 salt failures)")
-    ax.axhline(12.0, color="#6b7280", lw=1.3, ls="--", label="Excess Fixed S0 (12 kL/d = 4,380 m³/yr)")
-    ax.axhline(8.0, color="#b91c1c", lw=1.3, ls=":", label="Flat Fixed S0 (8 kL/d = 2,920 m³/yr, 163 water / 204 salt fail)")
+    ax.plot(dates, rob_25_kl, color="#0f5c6e", lw=1.45, label="Robust @ ECw=2.5 (3,744.4 m³/yr, -14.51% vs 12 kL/d)")
+    ax.plot(dates, rob_12_kl, color="#047857", lw=1.25, ls="-.", label="Robust @ ECw=1.2 (3,441.8 m³/yr, -21.42% vs 12 kL/d)")
+    ax.plot(dates, s1_kl, color="#d97706", lw=1.1, alpha=0.9, label="Crop-Only S1 (2,690.0 m³/yr, 365 salt failures)")
+    ax.axhline(12.0, color="#6b7280", lw=1.25, ls="--", label="Excess Fixed S0 (12 kL/d = 4,380.0 m³/yr)")
+    ax.axhline(8.0, color="#b91c1c", lw=1.25, ls=":", label="Flat Fixed S0 (8 kL/d = 2,920.0 m³/yr, 163 wf / 204 sf)")
 
     ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
     ax.set_title("(a) 2025 Liwa ERA5 Daily Multi-Policy Trajectory (50 Palms)")
     ax.set_xlabel("2025 Calendar Month (Liwa Oasis, 23.16°N 53.81°E, 365 Days)")
     ax.set_ylabel("Daily Applied Volume (kL / day)")
-    ax.set_ylim(1.5, 25.0)
+    ax.set_ylim(1.5, 27.8)
     ax.grid(True, alpha=0.25, linestyle=":")
-    ax.legend(frameon=True, fontsize=7.0, loc="upper left")
+    ax.legend(frameon=True, fontsize=6.7, loc="upper left")
 
-    # Panel B: Seasonal Volume Comparison (Excess Fixed 12 kL/d vs Robust vs Flat 8 kL/d)
+    # Panel B: Seasonal Volume Comparison (Excess Fixed 12 kL/d vs Robust ECw=2.5 vs Robust ECw=1.2 vs Flat 8 kL/d)
     ax = axes[1]
     seasons = ["winter", "spring", "summer", "autumn"]
     s_labels = ["Winter\n(Dec–Feb)", "Spring\n(Mar–May)", "Summer\n(Jun–Aug)", "Autumn\n(Sep–Nov)"]
-    v_12k = [res_12k["policies"]["fixed_baseline"]["seasonal"][s]["volume_l"] / 1000.0 for s in seasons]
+    v_12k = [res_12k_25["policies"]["fixed_baseline"]["seasonal"][s]["volume_l"] / 1000.0 for s in seasons]
     v_8k = [res_8k["policies"]["fixed_baseline"]["seasonal"][s]["volume_l"] / 1000.0 for s in seasons]
-    v_rob = [res_8k["policies"]["uncertainty_aware"]["seasonal"][s]["volume_l"] / 1000.0 for s in seasons]
+    v_rob_25 = [res_8k["policies"]["uncertainty_aware"]["seasonal"][s]["volume_l"] / 1000.0 for s in seasons]
+    v_rob_12 = [res_12k_12["policies"]["uncertainty_aware"]["seasonal"][s]["volume_l"] / 1000.0 for s in seasons]
 
     x = np.arange(len(seasons))
-    w = 0.26
-    ax.bar(x - w, v_12k, width=w, color="#94a3b8", label="Excess Fixed (4,380 m³)")
-    ax.bar(x, v_8k, width=w, color="#fca5a5", label="Flat Fixed (2,920 m³, fails)")
-    ax.bar(x + w, v_rob, width=w, color="#0f5c6e", label="Robust Policy (3,744 m³, 0 fail)")
+    w = 0.20
+    ax.bar(x - 1.5 * w, v_12k, width=w, color="#94a3b8", label="Excess Fixed (4,380.0 m³)")
+    ax.bar(x - 0.5 * w, v_rob_25, width=w, color="#0f5c6e", label="Robust ECw=2.5 (3,744.4 m³)")
+    ax.bar(x + 0.5 * w, v_rob_12, width=w, color="#10b981", label="Robust ECw=1.2 (3,441.8 m³)")
+    ax.bar(x + 1.5 * w, v_8k, width=w, color="#fca5a5", label="Flat Fixed (2,920.0 m³, fails)")
 
     ax.set_xticks(x)
     ax.set_xticklabels(s_labels, fontsize=8.0)
-    ax.set_title("(b) Seasonal Volume Allocation (m³ / season)")
+    ax.set_title("(b) Seasonal Modeled Volume Allocation (m³ / season)")
     ax.set_ylabel("Seasonal Irrigation Volume (m³)")
     ax.set_ylim(0, 1780)
     ax.grid(True, axis="y", alpha=0.25, linestyle=":")
-    ax.legend(frameon=True, fontsize=7.1, loc="upper right")
+    ax.legend(frameon=True, fontsize=6.8, loc="upper right")
 
     for a in axes:
         a.spines["top"].set_visible(False)

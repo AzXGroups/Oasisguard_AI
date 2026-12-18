@@ -98,12 +98,12 @@ All **219 automated tests** (`185` Pytest unit/scientific/API/Virtual Field Stat
 
 ## Badr — Scientific Research, Agricultural Models & Empirical Verification (`v0.8.0`)
 
-All peer-reviewed scientific verification (26 academic & institutional sources with verified DOIs/ISBNs), equation specifications (`EQ-01`–`EQ-12`), reproducible 300-DPI figures, typeset 13-page final research PDF, live multi-device demo showcase, and the multi-agent execution plan are organized under [`badr/`](badr/):
+All peer-reviewed scientific verification (26 academic & institutional sources with verified DOIs/ISBNs), equation specifications (`EQ-01`–`EQ-12`), reproducible 300-DPI figures, typeset 14-page final research PDF, live multi-device demo showcase, and the multi-agent execution plan are organized under [`badr/`](badr/):
 
 | Deliverable | Path | Description |
 | :--- | :--- | :--- |
 | **Section Overview & Key Points** | [`badr/README.md`](badr/README.md) | Validated summary of scientific findings, model equations, live demo gallery, and reproduction commands |
-| **Scientific Research Dossier (Final PDF)** | [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) | Typeset 13-page final scientific & verification report with 4 embedded 300-DPI figures and 26 citations |
+| **Scientific Research Dossier (Final PDF)** | [`badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](badr/docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) | Typeset 14-page final scientific & verification report with 4 embedded 300-DPI figures and 26 citations |
 | **Scientific Research Dossier (MD)** | [`badr/docs/scientific_research.md`](badr/docs/scientific_research.md) | Full Markdown source (`EQ-01`–`EQ-12`, Phases A–D, Virtual Field Station, ML `NO-GO` gate, 219-test matrix, `U01`/`U02` usability) |
 | **Multi-Device Live Demo Showcase** | [`badr/docs/demo_screenshots/`](badr/docs/demo_screenshots/) | Live `v0.8.0` Mobile · Tablet · Laptop hardware composite (`device_trio_showcase.png`) + 7 verified viewport & feature captures |
 | **Figure 1 — Salinity Physics** | [`badr/docs/figures/fig1_salinity_physics.png`](badr/docs/figures/fig1_salinity_physics.png) | Exact FAO-29 5-point concentration factor, Maas–Hoffman date palm tolerance curve, and USDA HB-60 vs. Sheets–Hendrickx `EC25` |
@@ -139,7 +139,7 @@ Oasisguard_AI/
 └── badr/                                                   # Badr: Final scientific report, figures, live demo gallery & plan
     ├── README.md                                           # Validated key-points summary, demo showcase & reproduction guide
     ├── docs/
-    │   ├── OasisGuard_AI_Scientific_Research_Dossier.pdf   # 13-page typeset final scientific & verification PDF
+    │   ├── OasisGuard_AI_Scientific_Research_Dossier.pdf   # 14-page typeset final scientific & verification PDF
     │   ├── scientific_research.md                          # 26-source peer-reviewed literature & system verification dossier
     │   ├── demo_screenshots/                               # Live Render deployment Mobile/Tablet/Laptop & feature captures
     │   │   ├── device_trio_showcase.png

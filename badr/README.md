@@ -1,6 +1,6 @@
 # Badr — Final Scientific Research, System Modeling & Live Demo Verification (`v0.8.0` / Phase 9.1)
 
-This directory contains the finalized scientific report, live empirical/simulation figures, 26-source verified bibliography, typeset 13-page PDF dossier, and live multi-device responsive demo showcase aligned with the completed **OasisGuard AI `v0.8.0` / Phase 9.1** platform (`219 / 219` automated tests + `19 / 19` live HTTPS staging checks + `2` genuine external usability evaluations).
+This directory contains the finalized scientific report, live empirical/simulation figures, 26-source verified bibliography, typeset 14-page PDF dossier, and live multi-device responsive demo showcase aligned with the completed **OasisGuard AI `v0.8.0` / Phase 9.1** platform (`219 / 219` automated tests + `19 / 19` live HTTPS staging checks + `2` genuine external usability evaluations).
 
 - **Live Deployed App Tested**: [https://oasisguard-ai-demo.onrender.com/](https://oasisguard-ai-demo.onrender.com/)
 
@@ -22,7 +22,7 @@ This directory contains the finalized scientific report, live empirical/simulati
 
 ## Deliverables
 
-- **[`docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](docs/OasisGuard_AI_Scientific_Research_Dossier.pdf)** — **Final Typeset 13-Page Scientific Report & Verification PDF** (compiled offline via WeasyPrint with 4 embedded 300-DPI figures and typographic equations).
+- **[`docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](docs/OasisGuard_AI_Scientific_Research_Dossier.pdf)** — **Final Typeset 14-Page Scientific Report & Verification PDF** (compiled offline via WeasyPrint with 4 embedded 300-DPI figures, full `14.51%` vs. `21.42%` scenario reconciliation table, and typographic equations).
 - **[`docs/scientific_research.md`](docs/scientific_research.md)** — **Full Markdown Source (`EQ-01`–`EQ-12`, 26 Verified Citations w/ DOIs/ISBNs)** covering Phases A–D, Virtual Field Station (Phase 9/9.1), conditional ML `NO-GO` boundary, 219-test verification matrix, and `U01`/`U02` usability outcomes.
 - **[`docs/demo_screenshots/`](docs/demo_screenshots/)** — Verified live screenshots from `https://oasisguard-ai-demo.onrender.com/` across Mobile (`390×844`), Tablet (`768×1024`), and Laptop (`1440×900`), hardware mockup composite [`device_trio_showcase.png`](docs/demo_screenshots/device_trio_showcase.png), and 4 interactive feature walkthrough captures.
 - **[`docs/figures/`](docs/figures/)** — Four 300-DPI figures computed directly from verified equations and the live `oasisguard` Python package:
@@ -52,6 +52,6 @@ MPLCONFIGDIR=/tmp/mplcache python3 badr/scripts/generate_research_figures.py
 # 2. Rebuild the Phone · Tablet · Laptop hardware mockup showcase
 uv run --offline --no-project --with pillow python badr/scripts/build_device_showcase.py
 
-# 3. Compile the final 13-page PDF offline via WeasyPrint
+# 3. Compile the final 14-page PDF offline via WeasyPrint
 uv run --offline --no-project --with weasyprint --with markdown python badr/scripts/build_research_pdf.py
 ```
