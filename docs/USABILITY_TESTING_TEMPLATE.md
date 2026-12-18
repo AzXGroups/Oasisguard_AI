@@ -4,7 +4,7 @@
 >
 > **Scope Boundary**: Usability sessions measure **interface clarity, comprehension, navigation, and accessibility** — they are **not** scientific field validation of agronomic water savings, soil salinity dynamics, or hardware sensor calibration.
 >
-> **Previously Recorded Genuine Qualitative Sessions**: See [`docs/usability_results_template.md`](usability_results_template.md) for the two genuine qualitative external reviews (`U01`, `U02`) collected during Tatweer Milestone 3 and the resulting English/Arabic UI improvements.
+> **Previously Recorded Genuine Qualitative Sessions**: See [`docs/usability_results_template.md`](usability_results_template.md) for the three genuine qualitative external reviews (`U01`, `U02`, `U03`) collected to date, the UI improvements implemented from `U01`/`U02`, and the future-development roadmap notes recorded from `U03`.
 
 ---
 
