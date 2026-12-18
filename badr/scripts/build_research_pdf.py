@@ -15,7 +15,7 @@ import weasyprint
 
 ROOT = Path(__file__).resolve().parent.parent
 MD_PATH = ROOT / "docs" / "scientific_research.md"
-PDF_PATH = ROOT / "docs" / "OasisGuard_AI_Scientific_Research_Dossier.pdf"
+PDF_PATH = ROOT / "docs" / "OasisGuard_AI_Scientific_Research_Dossier_Final.pdf"
 
 
 GREEK_AND_SYMBOLS = {
