@@ -1,4 +1,4 @@
-# OasisGuard AI (`v0.8.1`)
+# OasisGuard AI (`v0.8.3`)
 
 **Salinity-Aware Irrigation Decision Support for Date Palm Farms in Al Dhafra**  
 *Tatweer Hackathon 2026 (Edition 2) — Environment Track*
@@ -16,10 +16,10 @@
 | **Demo Transcript, Subtitles & Verification** | [`docs/demo/OasisGuard_Final_Narration_Transcript.md`](docs/demo/OasisGuard_Final_Narration_Transcript.md) · [`OasisGuard_Final_Subtitles.srt`](docs/demo/OasisGuard_Final_Subtitles.srt) · [`VERIFICATION_SUMMARY.md`](docs/demo/VERIFICATION_SUMMARY.md) | Timestamped narration, 36-cue SRT, and `ffprobe` / listening verification summary |
 | **Scientific Methodology & Final Dossier (PDF)** | [`SCIENTIFIC_VALIDATION.md`](SCIENTIFIC_VALIDATION.md) · [`OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](researches/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf) | 15-page typeset report: FAO-56 / FAO-29 equations, scenario reconciliation, 26 verified references, and limitations |
 | **Numerical Verification Report (PDF)** | [`OasisGuard_AI_Numerical_Verification_Report.pdf`](researches/docs/OasisGuard_AI_Numerical_Verification_Report.pdf) | Independent 11-page equation-by-equation numerical verification against `FAO-56`, `FAO-29`, and golden cases |
-| **Automated QA, CI & Test Evidence** | [`TEST_REPORT.md`](TEST_REPORT.md) · [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | **`222 / 222` release gate on `9505f8c`** + **`7` hotfix tests on `2414738`** + **`25+` `v0.8.1` numerical/agronomy/DB tests** |
-| **Usability Testing Evidence & Template** | [`docs/usability_results_template.md`](docs/usability_results_template.md) · [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md) | 4 genuine qualitative external reviews (`U01`, `U02`, `U04` usability sessions; `U03` practical farming feedback) + blank template |
+| **Automated QA, CI & Test Evidence** | [`TEST_REPORT.md`](TEST_REPORT.md) · [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | **`233 / 233` automated QA gate passing** (`191` Pytest + `42` 3-browser Playwright E2E/WCAG/PWA/VFS/Usability) |
+| **Usability Testing Evidence & Template** | [`docs/usability_results_template.md`](docs/usability_results_template.md) · [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md) | 5 genuine qualitative external reviews (`U01`, `U02`, `U04`, `U05` usability sessions; `U03` practical farming feedback) + blank template |
 | **Virtual Hardware Integration Concept** | [`docs/iot_hardware_architecture.md`](docs/iot_hardware_architecture.md) | Deterministic ESP32-S3 simulation prototype architecture (not physically constructed; no valve actuation) |
-| **Release History & Archived Planning Docs** | [`CHANGELOG.md`](CHANGELOG.md) · [`docs/archive/README.md`](docs/archive/README.md) | Full changelog from `v0.1` through `v0.8.1` + preserved initial December 12 milestone planning artifacts |
+| **Release History & Archived Planning Docs** | [`CHANGELOG.md`](CHANGELOG.md) · [`docs/archive/README.md`](docs/archive/README.md) | Full changelog from `v0.1` through **`v0.8.3`** (preserving `v0.8.0`, `v0.8.1`, `v0.8.2`, and `rollback/v0.7.1-e7db926`) |
 
 ### Final Demonstration Video (`1080p` — Click to Watch on YouTube)
 
@@ -38,16 +38,16 @@
 
 ## Changes Since Milestone 3 (`15 December` → `19 December 2026`)
 
-Milestone 3 (`v0.7.1`, preserved at rollback tag `rollback/v0.7.1-e7db926`) delivered the initial Streamlit prototype. Between 15 December and 19 December, the platform underwent major scientific, architectural, and usability upgrades into **`v0.8.1`**:
+Milestone 3 (`v0.7.1`, preserved at rollback tag `rollback/v0.7.1-e7db926`) delivered the initial Streamlit prototype. Between 15 December and 19 December, the platform underwent major scientific, architectural, and usability upgrades into **`v0.8.3`**:
 
-| Capability Area | Milestone 3 State (`v0.7.1`, 15 Dec) | Final Submission State (`v0.8.1`, 19 Dec) |
+| Capability Area | Milestone 3 State (`v0.7.1`, 15 Dec) | Final Submission State (`v0.8.3`, 19 Dec) |
 | :--- | :--- | :--- |
 | **1. Frontend & Mobile Accessibility** | Desktop-oriented Streamlit prototype (`app.py`) | Unified **mobile-first bilingual (EN LTR / AR RTL) FastAPI Progressive Web App** (`390×844` phone, `768×1024` tablet, `1440×900` laptop to `5K` UHD) with one authoritative `state.activeSnapshot`, standalone mobile scroll fix, and versioned PWA shell revalidation (`2414738`). |
 | **2. Agronomic, Crop-$K_c$ & Uncertainty Engine** | Coarse 20-point leaching grid screening | Added **Phase A exact 80-iteration monotone-bisection target inversion (`S2_target`)**, **FAO-56 Table 12 / Eq. 62 hyper-arid date palm $K_c$ & Al-Muaini (2019b) canopy light-interception helpers**, **Phase B vectorized Common-Random-Numbers Monte Carlo** (`p05–p95` `ECe_ss`, explicit deterministic `Nominal ECe_ss` vs. `MC p50 ECe` columns), and **Phase C counterfactual Measurement Intelligence**. |
 | **3. 365-Day Liwa Simulation & Transient Preview** | Single-day weather snapshot evaluation | Added **Phase D 365-day multi-policy simulation** on verified **2025 Liwa Oasis (Mezaira'a) ERA5 reanalysis** (`2,540.6 mm` annual `ET₀`), reconciling `14.51%` (`ECw = 2.5 dS/m`) and `21.42%` (`ECw = 1.2 dS/m`) modeled reductions vs. a `4,380 m³/yr` baseline, plus an **opt-in 4-layer (`40-30-20-10`) daily transient salt-mass balance preview** (`field_calibrated = False`). |
 | **4. Virtual Hardware & Longitudinal SQLite WAL** | Static `/api/v1/iot/contract` JSON placeholder & single-table farm config | Added **interactive ESP32-S3 Virtual Field Station** (`SIMULATED TELEMETRY`, USDA HB-60 `EC25`, exact `27.52 L/min` flow display, strict `EC_bulk ≠ lab ECe` quarantine, `EN ↔ AR` stale-telemetry retention) + **thread-safe WAL-mode SQLite `farm_measurements` longitudinal salinity tracking & 3-point `ECe` rising-trend alerts**. |
-| **5. Grounded Copilot, Voice & Field Utilities** | Text-only assistant without cloud speech | Hardened **`gemini-2.5-flash` grounded Copilot** (`Practical Guidance` & `Scientific Analysis` + deterministic offline fallback), **`Charon` Gemini Cloud TTS** with math-context-only `"In"` symbol expansion, and practical grower utilities (1-click seasonal `ET₀` presets, pumping energy/cost screening estimator, 1-tap WhatsApp/SMS field briefing). |
-| **6. Verification, CI & Real-User Evidence** | `89`–`102` tests + `2` usability reviews (`U01`, `U02`) | **Full `222 / 222` release gate on `9505f8c`** + **`7` hotfix tests on `2414738`** + **`25+` `v0.8.1` regression tests** + GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), `U01`–`U03` user feedback traceability, 15-page Final Research Dossier PDF, and 11-page Independent Numerical Verification Report PDF. |
+| **5. Grounded Copilot, Voice & Field Utilities** | Text-only assistant without cloud speech | Hardened **`gemini-2.5-flash` grounded Copilot** (`Practical Guidance` & `Scientific Analysis` + deterministic offline fallback), **`Charon` Gemini Cloud TTS** with math-context-only `"In"` symbol expansion and single state-aware playback controls (`U05`), sequential real-stage loading (`U04`), two-tier field validation with `EN ↔ AR` draft retention, and practical grower utilities (1-click seasonal `ET₀` presets, pumping energy/cost screening estimator, 1-tap WhatsApp/SMS field briefing). |
+| **6. Verification, CI & Real-User Evidence** | `89`–`102` tests + `2` usability reviews (`U01`, `U02`) | **Full `233 / 233` automated release gate (`191` Pytest + `42` 3-browser Playwright)** + GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), `U01`–`U05` user feedback traceability, 15-page Final Research Dossier PDF, and 11-page Independent Numerical Verification Report PDF. |
 
 ---
 
@@ -101,7 +101,7 @@ All screenshots below were captured directly from the live deployed **OasisGuard
 
 ---
 
-## Evidence from Real Users: What We Learned & What We Changed (`U01`–`U03`)
+## Evidence from Real Users: What We Learned & What We Changed (`U01`–`U05`)
 
 Full qualitative session records and our blank protocol live in [`docs/usability_results_template.md`](docs/usability_results_template.md) and [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md) *(uncollected numerical SUS/task-timing scores are honestly marked **Not collected** rather than fabricated)*:
 
@@ -110,7 +110,8 @@ Full qualitative session records and our blank protocol live in [`docs/usability
 | **`U01`** | **Environmental Engineer** *(Live Google Meet walkthrough, 15 Dec)* | Long prose explanations of the water–salinity trade-off slowed down comprehension on first view. | **✅ Shipped (`EN` & `AR`)**: Refactored Home & salinity trade-off guidance into scannable, concise bilingual bullet points (`en.json`, `ar.json`, `app.js`). |
 | **`U02`** | **Engineering Student** *(Independent written review, 15 Dec)* | 1) Unclear why *Crop Water Need*, *Current Irrigation*, and *Salt-Safe Alternative* show three different daily numbers.<br>2) Unclear why specialist review is still requested when modeled salt risk is `Low`.<br>3) Terms like *"baseline irrigation"*, *"leaching"*, and `ECw` vs. `ECe` needed plain definitions; raw weather table keys felt technical. | **✅ All 4 Shipped (`EN` & `AR`)**:<br>1) Added **"Why do the daily water numbers differ?"** collapsible breakdown on Home.<br>2) Added automatic **"Why check with a specialist when salt risk looks low?"** callout explaining unconfirmed lab `ECe` & drainage.<br>3) Added bilingual **Simple Terms Guide** and clean localized weather-provenance labels. |
 | **`U03`** | **External User with Practical Farming Experience** *(Qualitative app review, 18 Dec 2026 — **practical user feedback, not formal agronomic validation**)* | Confirmed the bilingual UI is visually clear, the per-palm vs. whole-farm breakdown resolved initial confusion, soil/drip checks before cutting water make practical sense, and **voice guidance + AI Assistant are especially helpful for older farmers**. Crucially questioned whether synthetic demo volumes reflect peak-summer/saline-well conditions—reinforcing site-specific field calibration—and suggested seasonal shortcuts, water/electricity cost screening, SMS/supervisor sharing, multi-plot support, and affordable physical sensors. | **✅ Lightweight Decision-Support Helpers Added on `badr` Branch + Future Hardware Roadmap Preserved**:<br>• Added **1-click Al Dhafra seasonal `ET₀` presets** (`Winter 4.05` → `Summer 9.35 mm/d`), a clearly badged **user-entered Pumping Energy & Cost Estimator** (`kWh/m³`, `AED/kWh` — *not verified field savings*), and a **1-tap WhatsApp / SMS Field Summary** copy tool.<br>• Multi-plot GIS management, automated carrier SMS push alerts, and physical ESP32 sensor construction remain transparently logged for future field pilots. |
-| **`U04`** | **External Tester (Anonymous)** *(Qualitative usability review, 19 Dec 2026)* | 1) Generic loading text made it unclear whether the app was connecting, validating inputs, calculating water demand, or preparing guidance.<br>2) Farm input validation needed inline highlighting beside affected inputs, distinction between impossible values vs. unusual-but-valid values, and retention of entered values on error. | **✅ Shipped (`EN` & `AR` RTL, Desktop & Mobile)**:<br>1) Added **sequential actual-stage loading indicators** (`Connecting…` → `Validating…` → `Calculating…` → `Preparing…`, zero fake delays).<br>2) Added **two-tier inline field validation** (`.field-invalid` blocking errors vs. `.field-warning` amber advisories, `aria-invalid` / `aria-describedby`, entered values retained). |
+| **`U04`** | **External Tester (Anonymous)** *(Qualitative usability review, 19 Dec 2026)* | 1) Generic loading text made it unclear whether the app was connecting, validating inputs, calculating water demand, or preparing guidance.<br>2) Farm input validation needed inline highlighting beside affected inputs, distinction between impossible values vs. unusual-but-valid values, and retention of entered values on error. | **✅ Shipped (`EN` & `AR` RTL, Desktop & Mobile)**:<br>1) Added **sequential actual-stage loading indicators** (`Connecting…` → `Validating…` → `Calculating…` → `Preparing…`, zero fake delays).<br>2) Added **two-tier inline field validation** (`.field-invalid` blocking errors vs. `.field-warning` amber advisories, `aria-invalid` / `aria-describedby`, entered values & validation state preserved across `EN ↔ AR`). |
+| **`U05`** | **External Tester (Anonymous)** *(Qualitative usability review, 19 Dec 2026)* | Separate Listen, Pause, and Stop audio buttons felt redundant and made playback state unclear. | **✅ Shipped (`EN` & `AR` RTL, Home · AI Assistant · Previews)**:<br>Consolidated into **one state-aware playback button** (`Listen to today's summary` / `Preview voice` → `Preparing audio…` → `Stop audio` → Idle) while preserving `Charon`, caching, and rapid language-switch safety. |
 
 ---
 
@@ -138,7 +139,7 @@ Rather than claiming uniqueness over established agronomic models or commercial 
 
 ---
 
-## Implemented Platform Architecture (`v0.8.1`)
+## Implemented Platform Architecture (`v0.8.3`)
 
 1. **6 Synchronized Bilingual Views (`backend/app/static/`)**:
    - **Home**, **My Farm**, **Simulation**, **AI Assistant**, **Reports**, and **Advanced Analytics**, backed by one authoritative `state.activeSnapshot` across `EN ↔ AR` toggles and versioned service-worker shell revalidation.
@@ -196,7 +197,7 @@ PYTHONPATH=src:backend pytest -v tests backend/tests --ignore=tests/e2e
 # Full release audit runner (including 3-browser Playwright E2E/WCAG/PWA checks)
 python scripts/run_qa_audit.py
 ```
-The full **`222 / 222` automated release gate** passed on commit `9505f8c` (`184` Pytest + `38` Chromium/Firefox/WebKit Playwright E2E tests), followed by **`7` targeted verification tests** for production PWA cache hotfix `2414738` and **`25+` `v0.8.1` regression tests** covering deterministic vs. MC salinity separation, hyper-arid $K_c$, transient 4-layer salt-mass conservation, SQLite WAL `farm_measurements`, and `U03` grower utilities. See [`TEST_REPORT.md`](TEST_REPORT.md) and [`DEPLOYMENT.md`](DEPLOYMENT.md) for full details.
+The full **`233 / 233` automated release gate** passed on **`v0.8.3`** (`191` Pytest unit/scientific/numerical/SQLite WAL/API/voice/VFS tests + `42` Chromium/Firefox/WebKit Playwright E2E/WCAG/PWA/landing/usability tests; `0` failures under headless emulation, `physical_device_tested = false`). See [`TEST_REPORT.md`](TEST_REPORT.md) and [`DEPLOYMENT.md`](DEPLOYMENT.md) for full details.
 
 ---
 
@@ -224,5 +225,5 @@ Oasisguard_AI/
 ## Scientific Integrity & Attribution Notes
 
 - **Decision Aid, Not Prescription**: Screening equations (`FAO-29` / `FAO-56`), transient previews, and user-entered pumping cost estimates are decision-support aids—never autonomous agronomic prescriptions or claims of empirically measured field water savings.
-- **Usability & Practical User Feedback vs. Formal Agronomic Validation**: Qualitative feedback from three external reviewers ([`docs/usability_results_template.md`](docs/usability_results_template.md): `U01` and `U02` from engineering backgrounds, plus `U03` providing **practical user feedback** from farming experience—explicitly **not** formal agronomic validation) informs usability and workflow clarity; formal empirical field trials and physical sensor calibration remain planned future work.
+- **Usability & Practical User Feedback vs. Formal Agronomic Validation**: Qualitative feedback from five external reviewers ([`docs/usability_results_template.md`](docs/usability_results_template.md): `U01`, `U02`, `U04`, and `U05` usability sessions, plus `U03` providing **practical user feedback** from farming experience—explicitly **not** formal agronomic validation) informs usability and workflow clarity; formal empirical field trials and physical sensor calibration remain planned future work.
 - **Data Licensing**: Weather integration uses Open-Meteo Forecast / ERA5 Reanalysis APIs (`et0_fao_evapotranspiration`, **CC BY 4.0** attribution).

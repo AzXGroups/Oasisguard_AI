@@ -94,7 +94,7 @@
 
   const I18N = {
     en: {
-      brand_sub: "Al Dhafra · v0.8.1",
+      brand_sub: "Al Dhafra · v0.8.3",
       nav_home: "Home",
       nav_my_farm: "My Farm",
       nav_simulation: "Simulation",
@@ -241,7 +241,7 @@
       analytics_iot: "ML & Future ESP32 IoT Hardware Boundary (Honesty Guardrails)",
     },
     ar: {
-      brand_sub: "الظفرة · الإصدار v0.8.1",
+      brand_sub: "الظفرة · الإصدار v0.8.3",
       nav_home: "الرئيسية",
       nav_my_farm: "مزرعتي",
       nav_simulation: "المحاكاة",
@@ -3571,7 +3571,7 @@
           <!-- Inner PCB chip -->
           <rect x="16" y="38" width="76" height="44" rx="5" fill="#1b4d3a"/>
           <text x="54" y="57" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">ESP32-S3</text>
-          <text x="54" y="72" text-anchor="middle" font-size="9" fill="#d3e4cc">v0.8.1-sim</text>
+          <text x="54" y="72" text-anchor="middle" font-size="9" fill="#d3e4cc">v0.8.3-sim</text>
           <!-- Telemetry Status Pill inside enclosure -->
           <rect x="102" y="38" width="102" height="44" rx="6" fill="${statusFill}" stroke="${nodeColor}" stroke-width="1"/>
           <text x="153" y="56" text-anchor="middle" font-size="9.5" font-weight="700" fill="${nodeColor}">${esc(String(overall).toUpperCase())}</text>

@@ -1,9 +1,9 @@
 # Versioned Test Report — OasisGuard AI
 
-## Release Record: `v0.8.1` — Final Tatweer Submission Hardening (`222 / 222` Automated Release Gate)
+## Release Record: `v0.8.3` — Final Production Release (`233 / 233` Automated Release Gate)
 
-- **Date**: 2026-12-18
-- **Release Tag**: `v0.8.1` (preserving production rollback checkpoint `v0.8.0` @ `992079a` and Milestone 3 rollback tag `rollback/v0.7.1-e7db926` @ `e7db926`)
+- **Date**: 2026-12-19
+- **Release Tag**: `v0.8.3` (preserving rollback checkpoints `rollback/v0.8.2-4f0b5c2`, `rollback/v0.8.1-ae5c826`, `v0.8.0` @ `992079a`, and `rollback/v0.7.1-e7db926` @ `e7db926`)
 - **Hardening Scope (`v0.8.0` → `v0.8.1`)**:
   1. Fixed the TTS abbreviation expansion defect (`src/oasisguard/voice_accessibility.py`, `backend/app/static/app.js`) so the ordinary English preposition `"In"` (`"In Al Dhafra"`, `"In this scenario"`, `"In 2025"`) is never expanded into `"net irrigation requirement"`, while preserving mathematical contexts (`In = ...`, `Ig = In / Ea`, `In (mm/day)`, `ETc − Pe = In`, `(In)`) in both English and Arabic; bumped `TTS_CACHE_SCHEMA_VERSION` to `"v3-clean-in-math"` and PWA shell cache to `oasisguard-shell-v092`.
   2. Added 2 targeted EN/AR regression tests (`test_in_preposition_not_expanded_while_math_context_preserved_en_and_ar` in `tests/test_v080_voice_natural.py` and `test_tts_synthesize_preserves_in_preposition_and_expands_math_in_en_ar` in `tests/test_v080_gemini_tts.py`).
@@ -32,7 +32,7 @@
 | **`v0.8.0` Production Release (Phase 9.1)** | `v0.8.0` (`992079a`) | 2026-12-17 | `182` | `37` | **`219 / 219`** | P0 numeric input validation, authoritative active snapshot, stale-report/Copilot withholding, P1 Arabic Analytics polish |
 | **`v0.8.1` Final Submission Hardening** | `v0.8.1` (`ae5c826`) | 2026-12-18 | `184` | `38` | **`222 / 222`** | Context-aware `"In"` TTS math expansion (EN/AR), cache bump `v3-clean-in-math`, EN→AR→EN stale-telemetry snapshot preservation (`app.js`), consolidated submission docs & demo release assets |
 | **`v0.8.2` Landing Page & Android PWA Scroll Fix** | `v0.8.2` (`4f0b5c2`) | 2026-12-19 | `185` | `40` | **`225 / 225`** | Animated landing page at `/`, dashboard at `/app`, SW shell isolation, and Android standalone vertical touch-scroll fix (`overflow-x: clip`) |
-| **`v0.8.3-rc1` Combined Usability & Research Integration** | **`dev/v0.8.3-usability-refinement`** *(staging candidate)* | **2026-12-19** | **`191`** | **`42`** | **`233 / 233`** | Integrated `badr/scientific-report-v2` (`350d690`) + `U04` sequential stage loading, two-tier validation & EN/AR draft preservation (`7bdaff2`) + `U05` single state-aware audio button (`fbfd77a`) |
+| **`v0.8.3` Final Production Release** | **`v0.8.3`** *(latest)* | **2026-12-19** | **`191`** | **`42`** | **`233 / 233`** | Integrated `badr/scientific-report-v2` (`350d690`) + `U04` sequential stage loading, two-tier validation & EN/AR draft preservation (`7bdaff2`) + `U05` single state-aware audio button (`fbfd77a`) + unified `v0.8.3` version alignment |
 
 ---
 

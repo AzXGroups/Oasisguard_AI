@@ -1,6 +1,6 @@
 # Changelog - OasisGuard AI
 
-## [v0.8.3-rc1 (dev/staging)] - 2026-12-19 — Combined Usability Refinements (`U04`, `U05`) & Research Integration (`350d690`)
+## [v0.8.3] - 2026-12-19 — Final Production Release: Usability Refinements (`U04`, `U05`), Animated Landing Page & Research Consolidation (`233 / 233` QA)
 ### Integrated & Improved
 - **Integrated `origin/badr/scientific-report-v2` (`350d690`)**: Merged numerical clarity, transient root-zone salt module, `crop_coefficients.py`, SQLite WAL measurement storage, updated 300-DPI research figures (`fig1`–`fig4`), CI workflow, and archived legacy planning docs alongside the `v0.8.2` animated landing page and Android PWA scroll fix.
 - **Sequential Actual-Stage Loading Indicators (`U04` — `backend/app/static/app.js`, `index.html`, `styles.css`)**: Replaced static loading text with real-time stage labels (`Connecting to OasisGuard…` → `Validating farm inputs…` → `Calculating water requirements…` → `Preparing irrigation guidance…`, plus Arabic equivalents) reflecting only the active processing stage with zero artificial delays or fake progress.

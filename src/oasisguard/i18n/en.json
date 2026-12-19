@@ -1,8 +1,8 @@
 {
   "app_title": "OasisGuard AI",
   "app_subtitle": "DATE PALM IRRIGATION • AL DHAFRA • RESEARCH PROTOTYPE",
-  "version_badge": "TATWEER • v0.8.1",
-  "footer_text": "OasisGuard AI • Tatweer 2026 • v0.8.1 • Research decision-support prototype",
+  "version_badge": "TATWEER • v0.8.3",
+  "footer_text": "OasisGuard AI • Tatweer 2026 • v0.8.3 • Research decision-support prototype",
   "mode_label": "Workspace",
   "modes": {
     "farmer": "Farm Dashboard",

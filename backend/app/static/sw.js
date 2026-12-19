@@ -3,15 +3,15 @@
  * NEVER caches /api/* endpoints, non-GET requests, authenticated responses, Set-Cookie,
  * or responses carrying Cache-Control: no-store / private.
  */
-const CACHE_NAME = "oasisguard-shell-v098";
+const CACHE_NAME = "oasisguard-shell-v099";
 const SHELL_ASSETS = [
   "/app",
   "/app?source=pwa",
   "/",
   "/manifest.json",
   "/icon.svg",
-  "/static/styles.css?v=0.8.3-u2",
-  "/static/app.js?v=0.8.3-u2",
+  "/static/styles.css?v=0.8.3-r1",
+  "/static/app.js?v=0.8.3-r1",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
   "/static/icons/apple-touch-icon-180.png",

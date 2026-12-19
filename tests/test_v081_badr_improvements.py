@@ -65,7 +65,7 @@ def _teardown_client(client: TestClient, tmp: tempfile.TemporaryDirectory, env_b
 
 
 def test_version_single_source_of_truth_and_pwa_shell_sync():
-    assert __version__ == "0.8.1"
+    assert __version__ == "0.8.3"
     assert APP_VERSION == __version__
     assert REPORT_APP_VERSION == __version__
 
@@ -78,9 +78,9 @@ def test_version_single_source_of_truth_and_pwa_shell_sync():
     assert css_match is not None and js_match is not None
     assert css_match.group(0) in sw_js
     assert js_match.group(0) in sw_js
-    assert "Al Dhafra · v0.8.1" in index_html
-    assert "Al Dhafra · v0.8.1" in app_js
-    assert "v0.8.1-sim" in app_js
+    assert "Al Dhafra · v0.8.3" in index_html
+    assert "Al Dhafra · v0.8.3" in app_js
+    assert "v0.8.3-sim" in app_js
 
 
 def test_virtual_farm_separates_nominal_fao29_ece_from_mc_p50_ece():

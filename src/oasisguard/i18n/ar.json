@@ -1,8 +1,8 @@
 {
   "app_title": "OasisGuard AI • حارس الواحة",
   "app_subtitle": "ري النخيل • الظفرة • نموذج بحثي لدعم القرار",
-  "version_badge": "تطوير • v0.8.1",
-  "footer_text": "OasisGuard AI • تطوير 2026 • v0.8.1 • نموذج بحثي إرشادي",
+  "version_badge": "تطوير • v0.8.3",
+  "footer_text": "OasisGuard AI • تطوير 2026 • v0.8.3 • نموذج بحثي إرشادي",
   "mode_label": "مساحة العمل",
   "modes": {
     "farmer": "لوحة المزرعة",
