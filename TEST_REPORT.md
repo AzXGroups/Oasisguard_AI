@@ -30,7 +30,9 @@
 | **Phase 9 (Virtual Field Station)** | `7740d3a` | 2026-12-17 | `180` | `34` | **`214 / 214`** | ESP32 simulated telemetry prototype & 5 VFS screenshots |
 | **Phase 9 Stale-Analysis Fix** | `043f70c` | 2026-12-17 | `181` | `35` | **`216 / 216`** | TTS prompt-bleed fix (`a2f8535`) + explicit EN/AR stale-telemetry labels |
 | **`v0.8.0` Production Release (Phase 9.1)** | `v0.8.0` (`992079a`) | 2026-12-17 | `182` | `37` | **`219 / 219`** | P0 numeric input validation, authoritative active snapshot, stale-report/Copilot withholding, P1 Arabic Analytics polish |
-| **`v0.8.1` Final Submission Hardening** | **`v0.8.1`** *(latest)* | **2026-12-18** | **`184`** | **`38`** | **`222 / 222`** | Context-aware `"In"` TTS math expansion (EN/AR), cache bump `v3-clean-in-math`, EN→AR→EN stale-telemetry snapshot preservation (`app.js`), consolidated submission docs & demo release assets |
+| **`v0.8.1` Final Submission Hardening** | `v0.8.1` (`ae5c826`) | 2026-12-18 | `184` | `38` | **`222 / 222`** | Context-aware `"In"` TTS math expansion (EN/AR), cache bump `v3-clean-in-math`, EN→AR→EN stale-telemetry snapshot preservation (`app.js`), consolidated submission docs & demo release assets |
+| **`v0.8.2` Landing Page & Android PWA Scroll Fix** | `v0.8.2` (`4f0b5c2`) | 2026-12-19 | `185` | `40` | **`225 / 225`** | Animated landing page at `/`, dashboard at `/app`, SW shell isolation, and Android standalone vertical touch-scroll fix (`overflow-x: clip`) |
+| **`v0.8.3-rc1` Combined Usability & Research Integration** | **`dev/v0.8.3-usability-refinement`** *(staging candidate)* | **2026-12-19** | **`191`** | **`42`** | **`233 / 233`** | Integrated `badr/scientific-report-v2` (`350d690`) + `U04` sequential stage loading, two-tier validation & EN/AR draft preservation (`7bdaff2`) + `U05` single state-aware audio button (`fbfd77a`) |
 
 ---
 
