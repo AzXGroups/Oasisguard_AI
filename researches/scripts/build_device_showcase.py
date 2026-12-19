@@ -8,7 +8,7 @@ into a side-by-side hardware mockup trio:
   Right:  Laptop     (1440x900)
 
 Usage:
-  uv run --offline --no-project --with pillow python badr/scripts/build_device_showcase.py
+  uv run --offline --no-project --with pillow python researches/scripts/build_device_showcase.py
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
-SHOTS_DIR = ROOT / "badr" / "docs" / "demo_screenshots"
+SHOTS_DIR = ROOT / "researches" / "docs" / "demo_screenshots"
 OUT_PATH = SHOTS_DIR / "device_trio_showcase.png"
 
 FONT_BOLD = "/usr/share/fonts/TTF/FiraSans-Bold.ttf"

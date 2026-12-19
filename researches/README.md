@@ -1,4 +1,4 @@
-# Badr — Verified Scientific Research, Agricultural Models & Master Agent Plan
+# OasisGuard Researches — Verified Scientific Research, Agricultural Models & Master Agent Plan
 
 This directory contains the audited scientific literature foundation, verified mathematical model specifications (`EQ-01`–`EQ-10`), generated analytical figures, 9-page typeset PDF dossier, and the **v3.0.1 Multi-Agent Master Execution Plan** for **OasisGuard AI**.
 
@@ -7,7 +7,8 @@ This directory contains the audited scientific literature foundation, verified m
 ## Contents
 
 - [`spec/agent/plan.md`](spec/agent/plan.md) — **Multi-Agent Master Execution Plan (v3.0.1)**: 4-role parallel agent architecture (Coordinator + Agents A, B, C), guardrails `G1`–`G7`, canonical Pydantic v2 schemas, reconciled Python module signatures, pre-verified `thresholds.yaml` seed constants, TDD golden cases (`6 dS/m` and `15 dS/m`), and 12–19 December execution gates.
-- [`docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) — **9-Page Typeset PDF Dossier**: Ready-to-read academic reference compiled from verified equations and 300-DPI figures.
+- [`docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf) — **Finalized 15-Page Scientific Research Dossier (PDF)**: Ready-to-read academic reference compiled from verified equations, scenario reconciliation, and 300-DPI figures (base draft also retained at [`docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](docs/OasisGuard_AI_Scientific_Research_Dossier.pdf)).
+- [`docs/OasisGuard_AI_Numerical_Verification_Report.pdf`](docs/OasisGuard_AI_Numerical_Verification_Report.pdf) — **Numerical Verification Report (PDF)**: Equation-by-equation numerical verification against `FAO-56`, `FAO-29`, and benchmark cases.
 - [`docs/scientific_research.md`](docs/scientific_research.md) — **Markdown Research Dossier**: Complete derivations, operational bounds, traceability matrix, and 23 verified citations with DOIs/ISBNs.
 - [`docs/figures/`](docs/figures/) — Reproducible 300-DPI plots generated directly from the verified equations.
 - [`scripts/generate_research_figures.py`](scripts/generate_research_figures.py) & [`scripts/build_research_pdf.py`](scripts/build_research_pdf.py) — Deterministic figure and PDF build scripts.
@@ -49,8 +50,8 @@ This directory contains the audited scientific literature foundation, verified m
 
 ```bash
 # 1. Regenerate 300-DPI figures from verified equations
-python3 badr/scripts/generate_research_figures.py
+python3 researches/scripts/generate_research_figures.py
 
-# 2. Rebuild the 9-page PDF dossier via WeasyPrint
-uv run --with weasyprint --with markdown python badr/scripts/build_research_pdf.py
+# 2. Rebuild the PDF dossier via WeasyPrint
+uv run --with weasyprint --with markdown python researches/scripts/build_research_pdf.py
 ```
