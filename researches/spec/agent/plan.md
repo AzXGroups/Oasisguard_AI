@@ -6,7 +6,7 @@
 > 1. Research Proposal & Technical Concept (11 December 2026)
 > 2. Verified Scientific Research Dossier: [`docs/scientific_research.md`](../../docs/scientific_research.md) & [`docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](../../docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf) (23 verified sources, `EQ-01`–`EQ-10`)
 > **Status**: Research & Plan Audited/Verified ✅ (Last Validated: 2026-12-13, UTC+4) · Ready for Team Phase 0/1 Merge  
-> **Staging Note**: Currently staged under `badr/` for team repository contribution; when merged into the unified root application tree, `badr/docs/`, `badr/scripts/`, and `badr/spec/` map 1-to-1 to root `docs/`, `scripts/`, and `spec/`.
+> **Staging Note**: Organized under `researches/` alongside the unified root application tree (`researches/docs/`, `researches/scripts/`, and `researches/spec/`).
 > **Last Updated**: 2026-12-13 — v3.0.1 (see [Change Log](#14-change-log))
 
 > **How to use this document**: Section 0 summarizes v2→v3 improvements. Every agent **must** read Sections 2 (guardrails), 3 (verified science & domain guards), 5 (contracts + signatures), and their assigned track in Sections 6–7 before writing code. Tick checkboxes in Section 7 and update Section 12 at every checkpoint.
@@ -566,7 +566,7 @@ Legend: ⬜ Pending · 🟨 Next / In Progress · ✅ Done · 🟥 Blocked
 ---
 
 ## 14. Change Log
-- **v3.0.1 — 2026-12-13**: Completed full scientific & mathematical audit across all files under `badr/`. Synced §13 reference indices `[1]`–`[23]` 1-to-1 with `docs/scientific_research.md` §5, added exact Rhoades (1974) / Keller & Bliesner (1990) attribution for high-frequency drip `EQ-07`, added FAO-57 official PDF URL/ISBN, and added `badr/` staging mapping note.
+- **v3.0.1 — 2026-12-13**: Completed full scientific & mathematical audit across all files under `researches/` (formerly `badr/`). Synced §13 reference indices `[1]`–`[23]` 1-to-1 with `docs/scientific_research.md` §5, added exact Rhoades (1974) / Keller & Bliesner (1990) attribution for high-frequency drip `EQ-07`, added FAO-57 official PDF URL/ISBN, and added directory mapping note.
 - **v3.0 — 2026-12-12 (18:00 UTC+4)**: Linked typeset Research Dossier PDF (`docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`) and generated figures (`docs/figures/`). Fixed hyper-saline `LR ≥ 1` negative-liters/division-by-zero vulnerability via `lr_max_cap = 0.50`, `LeachingResult`, and **Golden Case 02 (`15 dS/m`)**. Added FAO-61 poor-drainage leaching cap, Hargreaves `0.408 × Ra` unit guard, Hilhorst `EC_bulk` sensor validity guard, pre-verified `config/thresholds.yaml` seed table (§3.6), `EQ-01`–`EQ-10` traceability matrix (§3.7), reconciled §5.2 Python signatures, added copy-paste Agent Kickoff Briefs (§6.3), added `make pdf` & `git init` to Phase 0, and synced status board to real workspace state.
 - **v2.1 — 2026-12-12 (17:18 UTC+4)**: Synced initial `docs/scientific_research.md` findings and exact FAO-29 40–30–20–10 `X(LF)` formula.
 - **v2.0 — 2026-12-12**: Added walking-skeleton schedule, Threshold Registry architecture, module interfaces, rebalanced Agent C validation ownership, guardrail enforcement mechanisms, MoSCoW cut list, and risk log expansion.

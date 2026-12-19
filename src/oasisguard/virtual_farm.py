@@ -13,6 +13,8 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
+from .agronomy.leaching import steady_state_ece
+
 DEFAULT_HISTORICAL_WEATHER_PATH = (
     Path(__file__).resolve().parents[2] / "data" / "historical" / "al_dhafra_liwa_2025.json"
 )
@@ -137,6 +139,23 @@ def _build_panel_state(
     drainage_l = max(0.0, infiltrated_l - net_demand_l) if net_demand_l > 0 else 0.0
     deficit_l = max(0.0, net_demand_l - infiltrated_l) if net_demand_l > 0 else 0.0
 
+    # Strictly separate deterministic FAO-29 40-30-20-10 nominal ECe_ss from Monte Carlo p50 ECe_ss
+    nominal_ece: Optional[float] = None
+    if ecw is not None and ecw >= 0 and lf is not None and lf > 1e-9:
+        try:
+            nominal_ece = float(steady_state_ece(float(ecw), float(lf)))
+        except ValueError:
+            nominal_ece = None
+
+    mc_p50_raw = mc_row.get("ece_ss_p50_ds_m") if mc_row else None
+    mc_p50 = round(float(mc_p50_raw), 2) if mc_p50_raw is not None else None
+    nominal_ece_rounded = round(nominal_ece, 2) if nominal_ece is not None else None
+    resolved_modeled_ece = (
+        nominal_ece_rounded
+        if nominal_ece_rounded is not None
+        else (round(float(modeled_ece), 2) if modeled_ece is not None else None)
+    )
+
     return {
         "panel_id": panel_id,
         "title": title,
@@ -148,7 +167,10 @@ def _build_panel_state(
         "drainage_liters": round(float(drainage_l), 1),
         "deficit_liters": round(float(deficit_l), 1),
         "lf": round(float(lf), 4) if lf is not None else None,
-        "modeled_ece_ss_ds_m": round(float(modeled_ece), 2) if modeled_ece is not None else None,
+        "nominal_ece_ss_ds_m": nominal_ece_rounded,
+        "mc_ece_p50_ds_m": mc_p50,
+        "ece_display_basis": "nominal_fao29_40_30_20_10" if nominal_ece_rounded is not None else "reported_screening",
+        "modeled_ece_ss_ds_m": resolved_modeled_ece,
         "risk_level": risk_level,
         "expert_review_required": bool(expert_review_required),
         "layers": compute_root_zone_layer_profile(ecw, lf),
@@ -163,7 +185,7 @@ def _build_panel_state(
             else None
         ),
         "mc_ece_p05": mc_row.get("ece_ss_p05_ds_m") if mc_row else None,
-        "mc_ece_p50": mc_row.get("ece_ss_p50_ds_m") if mc_row else None,
+        "mc_ece_p50": mc_p50,
         "mc_ece_p95": mc_row.get("ece_ss_p95_ds_m") if mc_row else None,
     }
 

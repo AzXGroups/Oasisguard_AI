@@ -1,0 +1,11 @@
+# Lean production runtime dependencies for OasisGuard AI Responsive FastAPI PWA (OASISGUARD_UI_MODE=pwa)
+# Excludes legacy Streamlit/Plotly/scikit-learn overhead (~450 MB) when running the primary PWA container.
+fastapi>=0.115
+uvicorn>=0.34
+pydantic>=2.10
+pydantic-settings>=2.7
+httpx>=0.28
+numpy>=2.1
+pandas>=2.2
+PyYAML>=6
+requests>=2.32

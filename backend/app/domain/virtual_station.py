@@ -360,7 +360,7 @@ def generate_telemetry_frame(
 
     frame: dict[str, Any] = {
         "station_id": "esp32-s3-sim-aldhafra-01",
-        "firmware_version": "v0.8.0-sim",
+        "firmware_version": "v0.8.1-sim",
         "scenario": scen.value,
         "step": idx,
         "seed": int(seed),
