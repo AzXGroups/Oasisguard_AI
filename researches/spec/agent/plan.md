@@ -4,7 +4,7 @@
 > **Event**: Tatweer Hackathon 2026 (Edition 2) — Environment Track  
 > **Primary Sources of Truth**:
 > 1. Research Proposal & Technical Concept (11 December 2026)
-> 2. Verified Scientific Research Dossier: [`docs/scientific_research.md`](../../docs/scientific_research.md) & [`docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](../../docs/OasisGuard_AI_Scientific_Research_Dossier.pdf) (23 verified sources, `EQ-01`–`EQ-10`)
+> 2. Verified Scientific Research Dossier: [`docs/scientific_research.md`](../../docs/scientific_research.md) & [`docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](../../docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf) (23 verified sources, `EQ-01`–`EQ-10`)
 > **Status**: Research & Plan Audited/Verified ✅ (Last Validated: 2026-12-13, UTC+4) · Ready for Team Phase 0/1 Merge  
 > **Staging Note**: Organized under `researches/` alongside the unified root application tree (`researches/docs/`, `researches/scripts/`, and `researches/spec/`).
 > **Last Updated**: 2026-12-13 — v3.0.1 (see [Change Log](#14-change-log))
@@ -73,7 +73,7 @@ Every guardrail is enforced automatically by types, validators, and CI tests (`t
 
 ## 3. Verified Science Specification (Executable Model Reference)
 
-> Full derivations, literature context, and figures live in [`docs/scientific_research.md`](../../docs/scientific_research.md) and [`docs/OasisGuard_AI_Scientific_Research_Dossier.pdf`](../../docs/OasisGuard_AI_Scientific_Research_Dossier.pdf). All outputs from §3.1–§3.2 are **screening-level decision-support estimates** tagged `modeled_rule`.
+> Full derivations, literature context, and figures live in [`docs/scientific_research.md`](../../docs/scientific_research.md) and [`docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](../../docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf). All outputs from §3.1–§3.2 are **screening-level decision-support estimates** tagged `modeled_rule`.
 
 ### 3.1 Water Demand (`EQ-01`–`EQ-04`)
 

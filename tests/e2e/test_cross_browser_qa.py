@@ -237,6 +237,7 @@ def live_api_server(tmp_path_factory):
     env["OASISGUARD_INTERNAL_API_TOKEN"] = "qa-prod-config-internal-s2s-token"
     env["OASISGUARD_SESSION_SECRET"] = "qa-prod-config-session-hmac-secret"
     env["OASISGUARD_PUBLIC_DEMO_WRITE_RATE_LIMIT_RPM"] = "60"
+    env["OASISGUARD_PUBLIC_DEMO_SESSION_MINT_RPM"] = "120"
     env["OASISGUARD_DATABASE_PATH"] = str(tmp_path_factory.mktemp("qa_db") / "qa_demo.db")
 
     proc = subprocess.Popen(

@@ -1,17 +1,17 @@
-/* OasisGuard AI v0.8.0 — Hardened Offline-Shell Service Worker (PWA)
+/* OasisGuard AI v0.8.1 — Hardened Offline-Shell Service Worker (PWA)
  * Caches static UI shell and icons ONLY.
  * NEVER caches /api/* endpoints, non-GET requests, authenticated responses, Set-Cookie,
  * or responses carrying Cache-Control: no-store / private.
  */
-const CACHE_NAME = "oasisguard-shell-v097";
+const CACHE_NAME = "oasisguard-shell-v098";
 const SHELL_ASSETS = [
   "/app",
   "/app?source=pwa",
   "/",
   "/manifest.json",
   "/icon.svg",
-  "/static/styles.css?v=0.8.3-u1",
-  "/static/app.js?v=0.8.1-u1",
+  "/static/styles.css?v=0.8.3-u2",
+  "/static/app.js?v=0.8.3-u2",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
   "/static/icons/apple-touch-icon-180.png",

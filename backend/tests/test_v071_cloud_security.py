@@ -82,7 +82,7 @@ class CloudSecurityTests(unittest.TestCase):
             # Health and meta remain reachable and never leak the token
             health = client.get("/api/v1/health")
             self.assertEqual(health.status_code, 200)
-            self.assertEqual(health.json()["version"], "0.8.0")
+            self.assertEqual(health.json()["version"], "0.8.1")
 
             meta = client.get("/api/v1/meta")
             self.assertEqual(meta.status_code, 200)

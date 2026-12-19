@@ -44,6 +44,7 @@ from app.schemas import (
     AnonymousFeedbackCreate,
     CopilotChatRequest,
     FarmCreate,
+    FarmMeasurementCreate,
     FarmUpdate,
     HistoricalSimulationRequest,
     Origin,
@@ -57,6 +58,7 @@ from app.schemas import (
 from app.services import run_analysis
 from app.tts import TtsRateLimitExceeded, synthesize_tts_audio, synthesize_tts_preview, tts_status_payload
 from app.weather import WeatherError, fetch_open_meteo_et0, resolve_weather_et0
+from oasisguard._version import __version__ as APP_VERSION
 from oasisguard.decision.historical_simulation import (
     HistoricalSimulationConfig,
     load_historical_weather_archive,
@@ -66,8 +68,8 @@ from oasisguard.decision.report import build_report, render_farmer_summary_repor
 from oasisguard.ui_helpers import build_farmer_summary
 from oasisguard.virtual_farm import build_virtual_farm_state, load_verified_historical_weather
 
-APP_VERSION = "0.8.0"
 DEMO_SESSION_COOKIE = "oasisguard_demo_session"
+_MAX_RATE_LIMIT_KEYS = 2048
 
 OPENAPI_TAGS = [
     {"name": "health", "description": "Process status. Does not report agronomic performance."},
@@ -188,9 +190,21 @@ def create_app() -> FastAPI:
                 provided = auth_header[7:].strip()
         return bool(provided and hmac.compare_digest(provided, expected))
 
+    def _prune_rate_windows(windows: dict[str, deque], now: float) -> None:
+        if len(windows) < _MAX_RATE_LIMIT_KEYS:
+            return
+        stale_keys = [k for k, q in windows.items() if not q or (now - q[-1]) >= 60.0]
+        for k in stale_keys:
+            windows.pop(k, None)
+        while len(windows) >= _MAX_RATE_LIMIT_KEYS:
+            oldest_key = next(iter(windows))
+            windows.pop(oldest_key, None)
+
     def _enforce_demo_write_rate_limit(session_id: str, active: Settings) -> None:
         limit = max(1, int(active.public_demo_write_rate_limit_rpm))
         now = time.monotonic()
+        if session_id not in app.state.demo_write_windows:
+            _prune_rate_windows(app.state.demo_write_windows, now)
         win = app.state.demo_write_windows.setdefault(session_id, deque())
         while win and (now - win[0]) >= 60.0:
             win.popleft()
@@ -279,6 +293,8 @@ def create_app() -> FastAPI:
     def _enforce_demo_mint_rate_limit(client_key: str, active: Settings) -> None:
         limit = max(1, int(active.public_demo_session_mint_rpm))
         now = time.monotonic()
+        if client_key not in app.state.demo_mint_windows:
+            _prune_rate_windows(app.state.demo_mint_windows, now)
         win = app.state.demo_mint_windows.setdefault(client_key, deque())
         while win and (now - win[0]) >= 60.0:
             win.popleft()
@@ -510,6 +526,80 @@ def create_app() -> FastAPI:
         if not deleted:
             raise HTTPException(status_code=404, detail="Farm not found.")
         return {"deleted": True, "id": farm_id}
+
+    @app.get("/api/v1/farms/{farm_id}/measurements", tags=["farms"])
+    def list_farm_measurements(
+        farm_id: str,
+        request: Request,
+        kind: MeasurementKind | None = Query(default=None),
+        limit: int = Query(default=100, ge=1, le=500),
+        store: FarmRepository = Depends(repo),
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        """List longitudinal dated salinity measurements and laboratory ECe rising-trend screening for a farm."""
+        farm = store.get_farm(farm_id)
+        if farm is None:
+            raise HTTPException(status_code=404, detail="Farm not found.")
+        if active.public_demo_mode and farm_id != DEMO_FARM_ID:
+            owner = store.get_farm_owner(farm_id)
+            session_id = resolve_session_id(request)
+            if not session_id or owner != session_id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Forbidden: testers can only view measurements for farm records created in their own session.",
+                )
+        rows = store.list_measurements(farm_id, kind=kind, limit=limit)
+        trend = store.compute_ece_trend_summary(farm_id)
+        return {
+            "farm_id": farm_id,
+            "measurements": rows,
+            "ece_trend_summary": trend,
+        }
+
+    @app.post(
+        "/api/v1/farms/{farm_id}/measurements",
+        tags=["farms"],
+        status_code=201,
+        dependencies=[Depends(require_write_or_demo_session_auth)],
+    )
+    def add_farm_measurement(
+        farm_id: str,
+        payload: FarmMeasurementCreate,
+        request: Request,
+        store: FarmRepository = Depends(repo),
+        active: Settings = Depends(current_settings),
+    ) -> dict:
+        """Record a dated irrigation-water ECw, laboratory soil ECe, or quarantined bulk soil EC reading (with EC25 compensation)."""
+        if active.public_demo_mode:
+            if active.demo_read_only_farms:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Public demonstration mode is read-only for farm persistence.",
+                )
+            if farm_id == DEMO_FARM_ID:
+                raise HTTPException(
+                    status_code=403,
+                    detail="The shared synthetic demonstration farm cannot store user measurement rows in public demo mode.",
+                )
+            owner = store.get_farm_owner(farm_id)
+            if owner is None:
+                raise HTTPException(status_code=404, detail="Farm not found.")
+            session_id = resolve_session_id(request)
+            if not session_id or owner != session_id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Forbidden: testers can only add measurements to farm records created in their own session.",
+                )
+        try:
+            created = store.add_measurement(farm_id, payload)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Farm not found.") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "measurement": created,
+            "ece_trend_summary": store.compute_ece_trend_summary(farm_id),
+        }
 
     @app.get("/api/v1/scenarios", tags=["analysis"])
     def scenarios() -> dict:
@@ -1033,6 +1123,9 @@ def create_app() -> FastAPI:
             max_water_failure_fraction=payload.max_water_failure_fraction,
             include_daily_timeline=payload.include_daily_timeline,
             include_visual_farm_frames=payload.include_visual_farm_frames,
+            include_transient_salt_balance=payload.include_transient_salt_balance,
+            initial_root_zone_ece_ds_m=payload.initial_root_zone_ece_ds_m,
+            root_zone_water_capacity_mm=payload.root_zone_water_capacity_mm,
         )
         try:
             return await anyio.to_thread.run_sync(partial(run_historical_simulation, config=cfg))

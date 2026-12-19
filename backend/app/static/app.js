@@ -94,7 +94,7 @@
 
   const I18N = {
     en: {
-      brand_sub: "Al Dhafra · v0.8.0",
+      brand_sub: "Al Dhafra · v0.8.1",
       nav_home: "Home",
       nav_my_farm: "My Farm",
       nav_simulation: "Simulation",
@@ -241,7 +241,7 @@
       analytics_iot: "ML & Future ESP32 IoT Hardware Boundary (Honesty Guardrails)",
     },
     ar: {
-      brand_sub: "الظفرة · الإصدار v0.8.0",
+      brand_sub: "الظفرة · الإصدار v0.8.1",
       nav_home: "الرئيسية",
       nav_my_farm: "مزرعتي",
       nav_simulation: "المحاكاة",
@@ -411,6 +411,8 @@
     selectedVoice: ["Charon", "Aoede", "Sulafat"].includes(localStorage.getItem("og_tts_voice"))
       ? localStorage.getItem("og_tts_voice")
       : "Charon",
+    pumpKwhPerM3: 0.45,
+    elecTariffAedPerKwh: 0.30,
     ttsSpeechSeq: 0,
     ttsActiveTargetKey: null,
     ttsActivePhase: "idle",
@@ -3061,8 +3063,14 @@
               <input id="sim-ecw" type="range" min="0.2" max="14.0" step="0.1" value="${esc(c.ec_value_ds_m)}" />
             </div>
             <div class="field">
-              <label for="sim-et0">${isAr ? "الطقس ET₀ (مم/يوم)" : "Weather ET₀ (mm/day)"}: <strong class="ltr-num" id="val-sim-et0">${fmtNum(c.et0_mm_per_day, 1)}</strong></label>
-              <input id="sim-et0" type="range" min="1.0" max="14.0" step="0.2" value="${esc(c.et0_mm_per_day)}" />
+              <label for="sim-et0">${isAr ? "الطقس ET₀ (مم/يوم)" : "Weather ET₀ (mm/day)"}: <strong class="ltr-num" id="val-sim-et0">${fmtNum(c.et0_mm_per_day, 2)}</strong></label>
+              <input id="sim-et0" type="range" min="1.0" max="14.0" step="0.05" value="${esc(c.et0_mm_per_day)}" />
+              <div class="chip-row" style="margin-top:6px;gap:6px;" role="group" aria-label="${isAr ? "مواسم الظفرة السريعة (متوسطات ليوا 2025)" : "Al Dhafra seasonal ET₀ presets (2025 Liwa ERA5 means)"}">
+                <button type="button" class="btn btn-soft" data-season-et0="4.05" style="min-height:40px;min-width:44px;padding:6px 10px;font-size:0.78rem;">❄️ ${isAr ? "شتاء 4.05" : "Winter 4.05"}</button>
+                <button type="button" class="btn btn-soft" data-season-et0="8.26" style="min-height:40px;min-width:44px;padding:6px 10px;font-size:0.78rem;">🌱 ${isAr ? "ربيع 8.26" : "Spring 8.26"}</button>
+                <button type="button" class="btn btn-soft" data-season-et0="9.35" style="min-height:40px;min-width:44px;padding:6px 10px;font-size:0.78rem;">☀️ ${isAr ? "صيف 9.35" : "Summer 9.35"}</button>
+                <button type="button" class="btn btn-soft" data-season-et0="6.10" style="min-height:40px;min-width:44px;padding:6px 10px;font-size:0.78rem;">🍂 ${isAr ? "خريف 6.10" : "Autumn 6.10"}</button>
+              </div>
             </div>
             <div class="field">
               <label for="sim-trees">${isAr ? "عدد النخيل" : "Palm count"}: <strong class="ltr-num" id="val-sim-trees">${fmtNum(c.tree_count)}</strong></label>
@@ -3145,7 +3153,8 @@
                   <th>L/day</th>
                   <th>L/palm</th>
                   <th>LF</th>
-                  <th>ECe_ss (dS/m)</th>
+                  <th>${isAr ? "ECe_ss الحتمي (dS/m)" : "Nominal ECe_ss (dS/m)"}</th>
+                  <th>${isAr ? "وسيط MC p50 (dS/m)" : "MC p50 ECe (dS/m)"}</th>
                   <th>${isAr ? "الاستيفاء المفترض" : "Assumed Sat. (%)"}</th>
                   <th>${isAr ? "مراجعة" : "Review"}</th>
                 </tr>
@@ -3153,20 +3162,29 @@
               <tbody>
                 ${panels
         .map(
-          (p) => `<tr>
+          (p) => {
+            const nomEce = p.nominal_ece_ss_ds_m != null ? p.nominal_ece_ss_ds_m : p.modeled_ece_ss_ds_m;
+            const mcP50 = p.mc_ece_p50_ds_m != null ? p.mc_ece_p50_ds_m : p.mc_ece_p50;
+            return `<tr>
                       <td><strong>${esc(p.title)}</strong></td>
                       <td class="ltr-num">${fmtNum(p.daily_liters, 1)}</td>
                       <td class="ltr-num">${fmtNum(p.per_palm_liters, 1)}</td>
                       <td class="ltr-num">${p.lf != null ? fmtNum(p.lf * 100, 1) + "%" : "—"}</td>
-                      <td class="ltr-num">${p.modeled_ece_ss_ds_m != null ? fmtNum(p.modeled_ece_ss_ds_m, 2) : "—"}</td>
+                      <td class="ltr-num">${nomEce != null ? fmtNum(nomEce, 2) : "—"}</td>
+                      <td class="ltr-num">${mcP50 != null ? fmtNum(mcP50, 2) : "—"}</td>
                       <td class="ltr-num">${p.mc_satisfaction_pct != null ? fmtNum(p.mc_satisfaction_pct, 1) + "%" : "—"}</td>
                       <td>${p.expert_review_required ? "⚠️" : "✓"}</td>
-                    </tr>`
+                    </tr>`;
+          }
         )
         .join("")}
               </tbody>
             </table>
           </div>
+          <p class="muted" style="margin-top:8px;font-size:0.81rem;">${isAr
+        ? "ملاحظة منهجية: العمود الحتمي (Nominal ECe_ss) يحسب معادلة FAO-29 (40-30-20-10) مباشرة عند المدخلات الاسمية، بينما يعرض وسيط مونت كارلو (MC p50) الوسيط الإحصائي عبر سحوبات عدم اليقين غير المتماثلة."
+        : "Methodological note: Nominal ECe_ss evaluates the deterministic FAO-29 (40-30-20-10) equation at nominal inputs, whereas MC p50 ECe reports the sample median across asymmetric Monte Carlo uncertainty draws."
+      }</p>
         </div>
 
         ${renderVirtualFieldStationPanel(isAr)}
@@ -3213,9 +3231,23 @@
     };
     bindRange("sim-base", "reported_irrigation_l_per_day", "val-sim-base");
     bindRange("sim-ecw", "ec_value_ds_m", "val-sim-ecw", "", 1);
-    bindRange("sim-et0", "et0_mm_per_day", "val-sim-et0", "", 1);
+    bindRange("sim-et0", "et0_mm_per_day", "val-sim-et0", "", 2);
     bindRange("sim-trees", "tree_count", "val-sim-trees");
     bindRange("sim-eff", "efficiency_percent", "val-sim-eff", "%");
+
+    root.querySelectorAll("[data-season-et0]").forEach((btn) => {
+      btn.onclick = () => {
+        const val = Number(btn.getAttribute("data-season-et0"));
+        if (!Number.isFinite(val) || val <= 0) return;
+        state.activeConfig.et0_mm_per_day = val;
+        state.simPlaybackOverride = null;
+        state.vfsSyncedOverride = null;
+        state.vfsPipelineResult = null;
+        state.vfsStaleAnalysis = null;
+        state.histSim = null;
+        refreshAnalysis();
+      };
+    });
 
     document.getElementById("sim-alt-mode").onchange = (e) => {
       state.simAltMode = e.target.value;
@@ -3539,7 +3571,7 @@
           <!-- Inner PCB chip -->
           <rect x="16" y="38" width="76" height="44" rx="5" fill="#1b4d3a"/>
           <text x="54" y="57" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">ESP32-S3</text>
-          <text x="54" y="72" text-anchor="middle" font-size="9" fill="#d3e4cc">v0.8.0-sim</text>
+          <text x="54" y="72" text-anchor="middle" font-size="9" fill="#d3e4cc">v0.8.1-sim</text>
           <!-- Telemetry Status Pill inside enclosure -->
           <rect x="102" y="38" width="102" height="44" rx="6" fill="${statusFill}" stroke="${nodeColor}" stroke-width="1"/>
           <text x="153" y="56" text-anchor="middle" font-size="9.5" font-weight="700" fill="${nodeColor}">${esc(String(overall).toUpperCase())}</text>
@@ -3803,15 +3835,18 @@
             </div>
             <div class="${metricCardClass("water_flow")}">
               <div class="vfs-metric-label"><span>🚰 ${isAr ? "تدفق المياه" : "Water Flow Rate"}</span><span>SIM</span></div>
-              <div class="vfs-metric-val ltr-num" id="vfs-val-flow">${f.water_flow_l_min != null ? `${fmtNum(f.water_flow_l_min, 1)} L/min` : "INVALID"
+              <div class="vfs-metric-val ltr-num" id="vfs-val-flow">${f.water_flow_l_min != null ? `${fmtNum(f.water_flow_l_min, 2)} L/min` : "INVALID"
       }</div>
-              <div class="vfs-metric-sub ltr-num">${f.water_flow_m3_hr != null ? `${fmtNum(f.water_flow_m3_hr, 2)} m³/hr` : "—"}</div>
+              <div class="vfs-metric-sub ltr-num">${f.water_flow_m3_hr != null ? `${fmtNum(f.water_flow_m3_hr, 3)} m³/hr` : "—"}</div>
             </div>
             <div class="${metricCardClass("water_flow")}">
               <div class="vfs-metric-label"><span>🪣 ${isAr ? "حجم الري اليومي" : "Delivered Volume"}</span><span>SIM</span></div>
               <div class="vfs-metric-val ltr-num" id="vfs-val-volume">${f.delivered_irrigation_volume_l != null ? `${fmtNum(f.delivered_irrigation_volume_l, 0)} L/day` : "INVALID"
       }</div>
-              <div class="vfs-metric-sub ltr-num">${isAr ? `تشغيل ${f.daily_irrigation_runtime_hours} س/يوم` : `${f.daily_irrigation_runtime_hours} h/day drip runtime`}</div>
+              <div class="vfs-metric-sub ltr-num">${f.water_flow_l_min != null
+        ? `${fmtNum(f.water_flow_l_min, 2)} L/min × 60 × ${f.daily_irrigation_runtime_hours} h/day`
+        : (isAr ? `تشغيل ${f.daily_irrigation_runtime_hours} س/يوم` : `${f.daily_irrigation_runtime_hours} h/day drip runtime`)
+      }</div>
             </div>
           </div>
         </div>
@@ -4652,9 +4687,64 @@
   }
 
   /* ===================== VIEW 5: REPORTS & ANONYMOUS FEEDBACK ===================== */
+  function buildPlainTextFieldSummary(isAr) {
+    const res = state.analysis || {};
+    const opt = res.v04_optimization || {};
+    const crop = res.crop || {};
+    const c = state.activeConfig || {};
+    const baseL = Number(c.reported_irrigation_l_per_day || 0);
+    const trees = Math.max(1, Number(c.tree_count || 50));
+    const cropGrossL = Number(crop.gross_volume_l_per_day || 0);
+    const bestAlt = opt.actionable_recommendation || opt.best_feasible_alternative;
+    const riskLvl = opt.baseline_assessment?.risk?.level || "insufficient_evidence";
+    const miTop = (opt.measurement_intelligence?.rankings || [])[0];
+    if (isAr) {
+      return [
+        `🌴 ملخص OasisGuard AI الحتمي (${activeFarmName()})`,
+        `• احتياج المحصول فقط (ETc/Ea): ${fmtNum(cropGrossL, 0)} لتر/يوم (${fmtNum(cropGrossL / trees, 1)} لتر/نخلة)`,
+        `• الري الحالي المسجل: ${fmtNum(baseL, 0)} لتر/يوم (${fmtNum(baseL / trees, 1)} لتر/نخلة)`,
+        bestAlt
+          ? `• البديل النمذجي الآمن للملوحة: ${fmtNum(bestAlt.daily_liters, 0)} لتر/يوم (غسل ${fmtNum((bestAlt.leaching_fraction || 0) * 100, 1)}%)`
+          : `• البديل النمذجي: محتجز لمراجعة المختص ومخاطر الملوحة`,
+        `• خطر الملوحة النمذجي الحالي: ${tr("risk_" + riskLvl)}`,
+        miTop ? `• أهم فحص ميداني مقترح: ${miTop.parameter_label_ar || miTop.parameter}` : "",
+        state.vfsStaleAnalysis ? "⚠️ تنبيه: بيانات الاستشعار المحاكاة قديمة — الأرقام للاطلاع فقط وليست توصية حالية." : "",
+        "⚠️ إرشاد لدعم القرار فقط (FAO-56/FAO-29) — يتطلب فحص ECe المخبري ومراجعة مهندس زراعي قبل تعديل الري.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+    return [
+      `🌴 OasisGuard AI Field Briefing (${activeFarmName()})`,
+      `• Crop-only demand (ETc/Ea): ${fmtNum(cropGrossL, 0)} L/day (${fmtNum(cropGrossL / trees, 1)} L/palm)`,
+      `• Current baseline irrigation: ${fmtNum(baseL, 0)} L/day (${fmtNum(baseL / trees, 1)} L/palm)`,
+      bestAlt
+        ? `• Modeled salt-safe candidate: ${fmtNum(bestAlt.daily_liters, 0)} L/day (LF ${fmtNum((bestAlt.leaching_fraction || 0) * 100, 1)}%)`
+        : `• Modeled reduction candidate: Withheld (high salt risk or missing evidence)`,
+      `• Current modeled salt risk: ${tr("risk_" + riskLvl)}`,
+      miTop ? `• Top next field check: ${miTop.parameter_label || miTop.parameter}` : "",
+      state.vfsStaleAnalysis ? "⚠️ Warning: Outdated simulated telemetry — retained reference snapshot only (not current)." : "",
+      "⚠️ Advisory decision-support screening only (FAO-56/FAO-29) — confirm dated lab soil ECe, subsurface drainage, and specialist review before field changes.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
   function renderReports(root) {
     const isAr = state.lang === "ar";
     const isSimTelem = Boolean(state.vfsSyncedOverride || state.analysis?.input_provenance?.is_simulated_telemetry);
+    const opt = state.analysis?.v04_optimization || {};
+    const mcAlt = opt.monte_carlo_uncertainty?.min_water_robust_alternative;
+    const feasAlt = mcAlt || opt.actionable_recommendation || opt.best_feasible_alternative;
+    const baseDailyL = Number(state.activeConfig?.reported_irrigation_l_per_day || 0);
+    const altDailyL = feasAlt && !state.vfsStaleAnalysis ? Number(feasAlt.daily_liters || 0) : null;
+    const dailySavedM3 = altDailyL != null ? (baseDailyL - altDailyL) / 1000.0 : null;
+    const annualSavedM3 = dailySavedM3 != null ? dailySavedM3 * 365.0 : null;
+    const kwhPerM3 = Number(state.pumpKwhPerM3 ?? 0.45);
+    const aedPerKwh = Number(state.elecTariffAedPerKwh ?? 0.30);
+    const annualDeltaKwh = annualSavedM3 != null ? annualSavedM3 * kwhPerM3 : null;
+    const annualDeltaAed = annualDeltaKwh != null ? annualDeltaKwh * aedPerKwh : null;
+
     root.innerHTML = `
       <div class="section-stack">
         ${renderVfsStaleBanner(isAr)}
@@ -4677,8 +4767,50 @@
             <button type="button" class="btn btn-outline" data-dl="expert:html">⬇ ${esc(tr("dl_tech_html"))}</button>
             <button type="button" class="btn btn-outline" data-dl="expert:json">⬇ ${esc(tr("dl_tech_json"))}</button>
             <button type="button" class="btn btn-outline" data-dl="expert:csv">⬇ ${esc(tr("dl_tech_csv"))}</button>
+            <button type="button" class="btn btn-soft" id="btn-copy-field-summary">📋 ${isAr ? "نسخ ملخص واتساب / SMS للمشرف" : "Copy WhatsApp / SMS Field Summary"}</button>
           </div>
-          <p class="muted" id="report-hash-note" style="margin-top:10px;"></p>
+          <p class="muted" id="report-hash-note" style="margin-top:10px;" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="card" id="pumping-cost-estimator">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <h3 class="section-title" style="margin:0;">⚡ ${isAr ? "حاسبة تقديرية لاستهلاك طاقة الضخ وتكلفة المياه" : "Modeled Water & Pumping Energy / Cost Estimator"}</h3>
+            <span class="pill pill-moderate">${isAr ? "تقدير اقتصادي افتراضي — ليس وفراً ميدانياً محققاً" : "User-entered economic estimate — not verified field savings"}</span>
+          </div>
+          <p class="muted" style="margin-top:6px;">${isAr
+        ? "أدخل معامل طاقة مضخة البئر وتعرفة الكهرباء المحلية لتقدير فرق الضخ السنوي بين الجدول الحالي والبديل النمذجي الآمن للملوحة (للفحص الاسترشادي فقط)."
+        : "Enter your local well-pump specific energy and electricity tariff to screen modeled annual pumping differences between baseline irrigation and the salt-safe candidate."
+      }</p>
+          <div class="form-grid" style="margin-top:10px;">
+            <div class="field">
+              <label for="inp-pump-kwh">${isAr ? "طاقة الضخ لكل متر مكعب (kWh / m³)" : "Pump specific energy (kWh / m³)"}</label>
+              <input id="inp-pump-kwh" type="number" min="0.05" max="5.0" step="0.05" value="${esc(kwhPerM3)}" />
+            </div>
+            <div class="field">
+              <label for="inp-elec-aed">${isAr ? "تعرفة الكهرباء (درهم / kWh)" : "Electricity tariff (AED / kWh)"}</label>
+              <input id="inp-elec-aed" type="number" min="0.01" max="3.0" step="0.01" value="${esc(aedPerKwh)}" />
+            </div>
+          </div>
+          ${annualSavedM3 != null
+        ? `<div class="form-grid" style="margin-top:12px;">
+                 <div class="mini-metric">
+                   <span>${isAr ? "فرق المياه النمذجي السنوي (365×اليوم)" : "Modeled Annual Water Delta (365×day)"}</span>
+                   <strong class="ltr-num">${annualSavedM3 >= 0 ? "−" : "+"}${fmtNum(Math.abs(annualSavedM3), 1)} m³/yr</strong>
+                 </div>
+                 <div class="mini-metric">
+                   <span>${isAr ? "فرق طاقة الضخ التقديري" : "Estimated Pumping Energy Delta"}</span>
+                   <strong class="ltr-num">${annualDeltaKwh >= 0 ? "−" : "+"}${fmtNum(Math.abs(annualDeltaKwh), 0)} kWh/yr</strong>
+                 </div>
+                 <div class="mini-metric">
+                   <span>${isAr ? "الأثر المالي السنوي التقديري" : "Estimated Annual Electricity Delta"}</span>
+                   <strong class="ltr-num">${annualDeltaAed >= 0 ? "−" : "+"}${fmtNum(Math.abs(annualDeltaAed), 0)} AED/yr</strong>
+                 </div>
+               </div>`
+        : `<p class="muted" style="margin-top:10px;">${isAr
+          ? "لا يُعرض تقدير وفر الضخ حالياً لأن تخفيض المياه محتجز بسبب مخاطر الملوحة أو نقص بيانات التربة/الصرف."
+          : "Pumping reduction estimate is withheld because no salt-safe water reduction candidate is currently feasible under active guardrails."
+        }</p>`
+      }
         </div>
 
         <div class="card">
@@ -4723,6 +4855,40 @@
         renderActiveView();
       };
     }
+
+    const copyBtn = document.getElementById("btn-copy-field-summary");
+    if (copyBtn) {
+      copyBtn.onclick = async () => {
+        const summaryText = buildPlainTextFieldSummary(isAr);
+        const note = document.getElementById("report-hash-note");
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(summaryText);
+          }
+          if (note) {
+            note.textContent = isAr
+              ? "✓ تم نسخ ملخص المزرعة النصي (جاهز للمشاركة عبر واتساب أو SMS)."
+              : "✓ Field summary copied to clipboard (ready to paste into WhatsApp or SMS).";
+          }
+        } catch (_) {
+          if (note) note.textContent = summaryText;
+        }
+      };
+    }
+
+    const bindCostInput = (id, key) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.onchange = () => {
+        const v = Number(el.value);
+        if (Number.isFinite(v) && v > 0) {
+          state[key] = v;
+          renderReports(root);
+        }
+      };
+    };
+    bindCostInput("inp-pump-kwh", "pumpKwhPerM3");
+    bindCostInput("inp-elec-aed", "elecTariffAedPerKwh");
 
     root.querySelectorAll("[data-dl]").forEach((btn) => {
       btn.onclick = async () => {

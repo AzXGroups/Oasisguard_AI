@@ -1,7 +1,9 @@
-# OasisGuard AI v0.8.0 — Single-Container Linux Cloud Deployment
+# OasisGuard AI v0.8.1 — Single-Container Linux Cloud Deployment
 # Default mode (OASISGUARD_UI_MODE=pwa): FastAPI serves the responsive bilingual PWA and API on $PORT (8000).
-# Legacy mode (OASISGUARD_UI_MODE=streamlit): FastAPI binds privately to 127.0.0.1:8000; Streamlit serves $PORT.
+# Legacy mode (OASISGUARD_UI_MODE=streamlit, build with --build-arg INCLUDE_STREAMLIT=true): FastAPI binds privately to 127.0.0.1:8000; Streamlit serves $PORT.
 FROM python:3.12-slim
+
+ARG INCLUDE_STREAMLIT=false
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -13,10 +15,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install Python dependencies
-COPY requirements.txt ./
+# Install lean FastAPI PWA runtime dependencies by default (or full Streamlit stack when INCLUDE_STREAMLIT=true)
+COPY requirements.txt requirements-pwa.txt ./
 COPY backend/requirements.txt ./backend/requirements.txt
-RUN pip install --upgrade pip && pip install -r requirements.txt
+RUN pip install --upgrade pip \
+    && if [ "$INCLUDE_STREAMLIT" = "true" ]; then pip install -r requirements.txt; else pip install -r requirements-pwa.txt; fi
 
 # Copy application source and verified historical/cached datasets (secrets excluded via .dockerignore)
 COPY app.py ./

@@ -12,10 +12,10 @@ from typing import Any, Dict, List, Literal
 
 from pydantic import BaseModel
 
+from oasisguard._version import __version__ as APP_VERSION
 from oasisguard.i18n import t
 
 
-APP_VERSION = "0.8.0"
 SCHEMA_VERSION = "1.0"
 
 

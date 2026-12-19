@@ -124,6 +124,139 @@ class HistoricalSimulationConfig:
     eff_plus: float = 5.0
     include_daily_timeline: bool = True
     include_visual_farm_frames: bool = False
+    include_transient_salt_balance: bool = False
+    initial_root_zone_ece_ds_m: float = 2.0
+    root_zone_water_capacity_mm: float = 180.0
+
+
+TRANSIENT_PREVIEW_DISCLAIMER = (
+    "Exploratory uncalibrated 4-layer (40-30-20-10) daily transient water- and salt-mass balance preview. "
+    "Assumes well-mixed piston percolation above conceptual field capacity without hydrodynamic dispersion, "
+    "preferential flow, precipitation/dissolution reactions, or perched water-table rise. "
+    "field_calibrated = False; does NOT replace primary FAO-29 steady-state screening or specialist field review."
+)
+
+
+def simulate_transient_root_zone_salt_balance(
+    *,
+    daily_records: List[Dict[str, Any]],
+    area_m2: float,
+    efficiency_percent: float,
+    ecw_ds_m: float,
+    initial_ece_ds_m: float = 2.0,
+    root_zone_water_capacity_mm: float = 180.0,
+    ece_threshold_ds_m: float = 4.0,
+) -> Dict[str, Any]:
+    """
+    Simulate daily transient salt-mass storage and leaching across 4 root-zone quarters
+    (FAO-29 40-30-20-10 crop water uptake fractions) with exact salt-mass conservation.
+
+    Each entry in `daily_records` expects:
+      - date: ISO date string
+      - gross_irrigation_l: applied daily irrigation volume (L/day)
+      - net_crop_demand_l: daily crop water demand after effective rain (L/day)
+    """
+    if area_m2 <= 0 or not (0 < efficiency_percent <= 100) or root_zone_water_capacity_mm <= 0:
+        raise ValueError("area_m2, efficiency_percent, and root_zone_water_capacity_mm must be positive.")
+    if ecw_ds_m < 0 or initial_ece_ds_m < 0:
+        raise ValueError("ecw_ds_m and initial_ece_ds_m must be non-negative.")
+
+    uptake_fractions = (0.40, 0.30, 0.20, 0.10)
+    eff_dec = efficiency_percent / 100.0
+    layer_cap_l = (root_zone_water_capacity_mm / 4.0) * area_m2
+    min_residual_l = 0.10 * layer_cap_l
+
+    # FAO-29 / USDA HB-60 saturation-to-field-capacity pore-water relation: EC_sw = 2 * ECe
+    init_pore_ec_ds_m = 2.0 * initial_ece_ds_m
+    water_l = [layer_cap_l for _ in range(4)]
+    salt_mass_ds_m_l = [layer_cap_l * init_pore_ec_ds_m for _ in range(4)]
+
+    initial_total_salt = float(sum(salt_mass_ds_m_l))
+    cumulative_salt_in = 0.0
+    cumulative_salt_leached = 0.0
+    cumulative_deep_drainage_l = 0.0
+    exceedance_days = 0
+    peak_weighted_ece = initial_ece_ds_m
+    trajectory: List[Dict[str, Any]] = []
+
+    for rec in daily_records:
+        gross_l = max(0.0, float(rec.get("gross_irrigation_l") or 0.0))
+        net_demand_l = max(0.0, float(rec.get("net_crop_demand_l") or 0.0))
+
+        inflow_l = gross_l * eff_dec
+        salt_in = inflow_l * ecw_ds_m
+        cumulative_salt_in += salt_in
+
+        perc_l = inflow_l
+        perc_salt = salt_in
+        for q, f_q in enumerate(uptake_fractions):
+            avail_w = water_l[q] + perc_l
+            req_uptake = f_q * net_demand_l
+            actual_uptake = min(req_uptake, max(0.0, avail_w - min_residual_l))
+            w_after_uptake = avail_w - actual_uptake
+            s_mixed = salt_mass_ds_m_l[q] + perc_salt
+
+            drain_q = max(0.0, w_after_uptake - layer_cap_l)
+            new_w = w_after_uptake - drain_q
+            salt_out_q = s_mixed * (drain_q / w_after_uptake) if (drain_q > 0.0 and w_after_uptake > 0.0) else 0.0
+            new_s = s_mixed - salt_out_q
+
+            water_l[q] = new_w
+            salt_mass_ds_m_l[q] = new_s
+            perc_l = drain_q
+            perc_salt = salt_out_q
+
+        cumulative_deep_drainage_l += perc_l
+        cumulative_salt_leached += perc_salt
+
+        # Equivalent saturated-paste ECe referenced to layer field-capacity water volume (ECe = 0.5 * EC_fc)
+        layer_ece = [0.5 * (salt_mass_ds_m_l[q] / layer_cap_l) for q in range(4)]
+        weighted_ece = sum(f_q * e_q for f_q, e_q in zip(uptake_fractions, layer_ece))
+        mean_ece = sum(layer_ece) / 4.0
+        if weighted_ece > peak_weighted_ece:
+            peak_weighted_ece = weighted_ece
+        if weighted_ece > ece_threshold_ds_m:
+            exceedance_days += 1
+
+        trajectory.append(
+            {
+                "date": rec.get("date"),
+                "gross_irrigation_l": round(gross_l, 2),
+                "deep_drainage_l": round(perc_l, 2),
+                "salt_added_ds_m_l": round(salt_in, 4),
+                "salt_leached_ds_m_l": round(perc_salt, 4),
+                "uptake_weighted_ece_ds_m": round(weighted_ece, 3),
+                "profile_mean_ece_ds_m": round(mean_ece, 3),
+                "layer_ece_ds_m": [round(v, 3) for v in layer_ece],
+            }
+        )
+
+    final_total_salt = float(sum(salt_mass_ds_m_l))
+    mass_balance_error = abs((initial_total_salt + cumulative_salt_in - cumulative_salt_leached) - final_total_salt)
+    final_layer_ece = [round(0.5 * (salt_mass_ds_m_l[q] / layer_cap_l), 3) for q in range(4)]
+    final_weighted_ece = sum(f_q * (0.5 * (salt_mass_ds_m_l[q] / layer_cap_l)) for q, f_q in enumerate(uptake_fractions))
+
+    return {
+        "evaluated_days": len(daily_records),
+        "initial_ece_ds_m": round(initial_ece_ds_m, 3),
+        "final_uptake_weighted_ece_ds_m": round(final_weighted_ece, 3),
+        "final_profile_mean_ece_ds_m": round(sum(final_layer_ece) / 4.0, 3),
+        "peak_uptake_weighted_ece_ds_m": round(peak_weighted_ece, 3),
+        "final_layer_ece_ds_m": final_layer_ece,
+        "transient_ece_exceedance_days": exceedance_days,
+        "initial_salt_mass_ds_m_l": round(initial_total_salt, 4),
+        "cumulative_salt_added_ds_m_l": round(cumulative_salt_in, 4),
+        "cumulative_salt_leached_ds_m_l": round(cumulative_salt_leached, 4),
+        "final_salt_mass_ds_m_l": round(final_total_salt, 4),
+        "net_salt_change_ds_m_l": round(final_total_salt - initial_total_salt, 4),
+        "mass_balance_closure_error_ds_m_l": mass_balance_error,
+        "cumulative_deep_drainage_m3": round(cumulative_deep_drainage_l / 1000.0, 3),
+        "exploratory_uncalibrated_transient_preview": True,
+        "field_calibrated": False,
+        "replaces_primary_steady_state_advisory": False,
+        "disclaimer": TRANSIENT_PREVIEW_DISCLAIMER,
+        "daily_trajectory": trajectory,
+    }
 
 
 def _empty_season_bucket() -> Dict[str, Any]:
@@ -301,6 +434,9 @@ def _run_historical_simulation_cached(
 
     daily_timeline: List[Dict[str, Any]] = []
     visual_farm_frames: List[Dict[str, Any]] = []
+    transient_s0_days: List[Dict[str, Any]] = []
+    transient_s1_days: List[Dict[str, Any]] = []
+    transient_rob_days: List[Dict[str, Any]] = []
 
     for day in days:
         dt_str = str(day["date"])
@@ -514,6 +650,18 @@ def _run_historical_simulation_cached(
                 "specialist_review_required": True,
                 "actionable": False,
             }
+
+        if cfg.include_transient_salt_balance:
+            rob_daily_val = rob_day_obj.get("daily_liters")
+            transient_s0_days.append({"date": dt_str, "gross_irrigation_l": s0_vol, "net_crop_demand_l": net_demand_l})
+            transient_s1_days.append({"date": dt_str, "gross_irrigation_l": s1_vol, "net_crop_demand_l": net_demand_l})
+            transient_rob_days.append(
+                {
+                    "date": dt_str,
+                    "gross_irrigation_l": float(rob_daily_val) if rob_daily_val is not None else s0_vol,
+                    "net_crop_demand_l": net_demand_l,
+                }
+            )
 
         if cfg.include_daily_timeline:
             daily_timeline.append(
@@ -799,6 +947,47 @@ def _run_historical_simulation_cached(
             "uncertainty_disclaimer": ASSUMED_PROBABILITY_DISCLAIMER,
             "field_calibrated": False,
         },
+        "transient_salt_balance": (
+            {
+                "exploratory_uncalibrated_transient_preview": True,
+                "field_calibrated": False,
+                "replaces_primary_steady_state_advisory": False,
+                "disclaimer": TRANSIENT_PREVIEW_DISCLAIMER,
+                "initial_root_zone_ece_ds_m": cfg.initial_root_zone_ece_ds_m,
+                "root_zone_water_capacity_mm": cfg.root_zone_water_capacity_mm,
+                "policies": {
+                    "fixed_baseline": simulate_transient_root_zone_salt_balance(
+                        daily_records=transient_s0_days,
+                        area_m2=cfg.area_m2,
+                        efficiency_percent=cfg.efficiency_percent,
+                        ecw_ds_m=cfg.ecw_ds_m,
+                        initial_ece_ds_m=cfg.initial_root_zone_ece_ds_m,
+                        root_zone_water_capacity_mm=cfg.root_zone_water_capacity_mm,
+                        ece_threshold_ds_m=ece_t,
+                    ),
+                    "crop_only": simulate_transient_root_zone_salt_balance(
+                        daily_records=transient_s1_days,
+                        area_m2=cfg.area_m2,
+                        efficiency_percent=cfg.efficiency_percent,
+                        ecw_ds_m=cfg.ecw_ds_m,
+                        initial_ece_ds_m=cfg.initial_root_zone_ece_ds_m,
+                        root_zone_water_capacity_mm=cfg.root_zone_water_capacity_mm,
+                        ece_threshold_ds_m=ece_t,
+                    ),
+                    "uncertainty_aware": simulate_transient_root_zone_salt_balance(
+                        daily_records=transient_rob_days,
+                        area_m2=cfg.area_m2,
+                        efficiency_percent=cfg.efficiency_percent,
+                        ecw_ds_m=cfg.ecw_ds_m,
+                        initial_ece_ds_m=cfg.initial_root_zone_ece_ds_m,
+                        root_zone_water_capacity_mm=cfg.root_zone_water_capacity_mm,
+                        ece_threshold_ds_m=ece_t,
+                    ),
+                },
+            }
+            if cfg.include_transient_salt_balance
+            else None
+        ),
         "daily_timeline": daily_timeline if cfg.include_daily_timeline else [],
         "visual_farm_frames": visual_farm_frames if cfg.include_visual_farm_frames else [],
     }

@@ -147,6 +147,19 @@ class FarmUpdate(BaseModel):
         return self
 
 
+class FarmMeasurementCreate(BaseModel):
+    """Longitudinal dated salinity measurement row (strictly forbids storing calculated model outputs or conflating ec_bulk with lab ece)."""
+
+    measurement_kind: MeasurementKind
+    value_ds_m: float = Field(ge=0, le=60.0)
+    temperature_c: float | None = Field(default=None, ge=0.0, le=60.0)
+    measured_at: datetime = Field(
+        description="Explicit ISO-8601 timestamp when the water/soil sample was taken (never fabricated by the server)."
+    )
+    origin: Literal["measured", "synthetic_demonstration"] = "measured"
+    notes: str = Field(default="", max_length=400)
+
+
 class CopilotTurn(BaseModel):
     role: Literal["user", "assistant"]
     content: str = Field(min_length=1, max_length=4000)
@@ -215,6 +228,9 @@ class HistoricalSimulationRequest(BaseModel):
     max_water_failure_fraction: float = Field(default=0.05, ge=0.0, le=0.5)
     include_daily_timeline: bool = True
     include_visual_farm_frames: bool = False
+    include_transient_salt_balance: bool = False
+    initial_root_zone_ece_ds_m: float = Field(default=2.0, ge=0.0, le=30.0)
+    root_zone_water_capacity_mm: float = Field(default=180.0, gt=20.0, le=600.0)
 
 
 class VirtualStationControlRequest(BaseModel):
