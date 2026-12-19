@@ -80,6 +80,23 @@ def test_sequential_loading_and_two_tier_validation_en_ar_desktop_mobile(usabili
         page = ctx.new_page()
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+        page.add_init_script("""
+          window.__ttsTransitions = [];
+          const obs = new MutationObserver((muts) => {
+            for (const m of muts) {
+              if (m.type === 'attributes' && m.attributeName === 'data-tts-state' && m.target) {
+                window.__ttsTransitions.push({
+                  key: m.target.getAttribute('data-tts-key'),
+                  state: m.target.getAttribute('data-tts-state'),
+                  text: (m.target.textContent || '').trim(),
+                });
+              }
+            }
+          });
+          document.addEventListener('DOMContentLoaded', () => {
+            obs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-tts-state'] });
+          });
+        """)
 
         # Verify landing page is preserved at /
         page.goto(f"{usability_server}/", wait_until="networkidle")
@@ -221,3 +238,187 @@ def test_sequential_loading_and_two_tier_validation_en_ar_desktop_mobile(usabili
         browser.close()
 
     assert errors == [], f"v0.8.3 usability test errors: {errors}"
+
+
+@pytest.mark.e2e
+def test_single_state_aware_audio_button_home_assistant_previews_en_ar(usability_server: str):
+    """Verify one state-aware playback button across Home, AI Assistant, and Voice Previews (EN & AR)."""
+    import base64
+    import io
+    import json
+    import wave
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24000)
+        wf.writeframes(b"\x00\x00" * 24000)  # 1.0s silent WAV
+    wav_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    errors: list[str] = []
+    tts_calls: list[dict] = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        ctx = browser.new_context(viewport={"width": 1280, "height": 840})
+        page = ctx.new_page()
+        page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+        page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+        page.add_init_script("""
+          window.__ttsTransitions = [];
+          const obs = new MutationObserver((muts) => {
+            for (const m of muts) {
+              if (m.type === 'attributes' && m.attributeName === 'data-tts-state' && m.target) {
+                window.__ttsTransitions.push({
+                  key: m.target.getAttribute('data-tts-key'),
+                  state: m.target.getAttribute('data-tts-state'),
+                  text: (m.target.textContent || '').trim(),
+                });
+              }
+            }
+          });
+          document.addEventListener('DOMContentLoaded', () => {
+            obs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-tts-state'] });
+          });
+        """)
+
+        page.route(
+            "**/api/v1/tts/status",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(
+                    {
+                        "enabled": True,
+                        "ready": True,
+                        "default_voice": "Charon",
+                        "cache_schema_version": "v3-clean-in-math",
+                        "available_voices": [
+                            {"id": "Charon", "label_en": "Charon — Calm, informative advisor", "label_ar": "شارون — مستشار هادئ وواضح"},
+                        ],
+                    }
+                ),
+            ),
+        )
+
+        def _mock_tts(route):
+            body = json.loads(route.request.post_data or "{}")
+            tts_calls.append({"url": route.request.url, **body})
+            route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(
+                    {
+                        "mode_used": "gemini_tts",
+                        "audio_origin": "live_cloud_tts",
+                        "voice_name": body.get("voice_name", "Charon"),
+                        "audio_base64": wav_b64,
+                        "mime_type": "audio/wav",
+                        "cached": False,
+                    }
+                ),
+            )
+
+        page.route("**/api/v1/tts/synthesize", _mock_tts)
+        page.route("**/api/v1/tts/preview", _mock_tts)
+
+        page.goto(f"{usability_server}/app", wait_until="networkidle")
+        page.wait_for_selector("#btn-home-speak", timeout=12000)
+
+        # Single button only (no separate Pause/Stop buttons)
+        assert page.locator("#btn-home-pause").count() == 0
+        assert page.locator("#btn-home-stop").count() == 0
+        assert "Listen to today's summary" in page.inner_text("#btn-home-speak")
+        assert page.get_attribute("#btn-home-speak", "data-tts-state") == "idle"
+
+        # 1. Home summary: Idle -> Loading ("Preparing audio…") -> Playing ("Stop audio") -> Stop -> Idle
+        page.click("#btn-home-speak")
+        page.wait_for_function(
+            "() => document.getElementById('btn-home-speak')?.getAttribute('data-tts-state') === 'playing'",
+            timeout=8000,
+        )
+        assert any(
+            t["key"] == "home_summary" and t["state"] == "loading" and "Preparing audio" in t["text"]
+            for t in page.evaluate("() => window.__ttsTransitions")
+        )
+        assert "Stop audio" in page.inner_text("#btn-home-speak")
+        assert tts_calls[-1]["voice_name"] == "Charon"
+
+        # Click same button to stop -> returns to Idle
+        page.click("#btn-home-speak")
+        assert page.get_attribute("#btn-home-speak", "data-tts-state") == "idle"
+        assert "Listen to today's summary" in page.inner_text("#btn-home-speak")
+
+        # Second click uses client cache (no extra /tts/synthesize call) and returns to Idle when finished
+        before_count = len(tts_calls)
+        page.click("#btn-home-speak")
+        assert page.get_attribute("#btn-home-speak", "data-tts-state") == "playing"
+        assert len(tts_calls) == before_count
+        page.wait_for_function(
+            "() => document.getElementById('btn-home-speak')?.getAttribute('data-tts-state') === 'idle'",
+            timeout=5000,
+        )
+
+        # 2. Home Voice Preview: Idle -> Loading -> Playing -> Stop -> Idle
+        assert "Preview voice" in page.inner_text("#btn-home-voice-preview")
+        page.click("#btn-home-voice-preview")
+        page.wait_for_function(
+            "() => document.getElementById('btn-home-voice-preview')?.getAttribute('data-tts-state') === 'playing'",
+            timeout=8000,
+        )
+        assert any(
+            t["key"] == "home_preview" and t["state"] == "loading" and "Preparing audio" in t["text"]
+            for t in page.evaluate("() => window.__ttsTransitions")
+        )
+        assert "Stop audio" in page.inner_text("#btn-home-voice-preview")
+        page.click("#btn-home-voice-preview")
+        assert page.get_attribute("#btn-home-voice-preview", "data-tts-state") == "idle"
+
+        # 3. AI Assistant (Arabic RTL): toolbar preview + message Listen button
+        page.locator("button[data-lang-btn='ar']:visible").first.click()
+        page.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=8000)
+        assert "استمع لملخص اليوم" in page.inner_text("#btn-home-speak")
+
+        # Rapid language-switch safety: start Home audio in AR then switch back to EN while playing
+        page.click("#btn-home-speak")
+        page.wait_for_function(
+            "() => document.getElementById('btn-home-speak')?.getAttribute('data-tts-state') === 'playing'",
+            timeout=8000,
+        )
+        page.locator("button[data-lang-btn='en']:visible").first.click()
+        page.wait_for_function("() => document.documentElement.dir === 'ltr'", timeout=8000)
+        assert page.get_attribute("#btn-home-speak", "data-tts-state") == "idle"
+
+        # Navigate to AI Assistant in Arabic and verify single-button controls
+        page.locator("button[data-lang-btn='ar']:visible").first.click()
+        page.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=8000)
+        page.locator("#desktop-nav button[data-page='assistant']").click()
+        page.wait_for_selector("#btn-chat-voice-preview", timeout=8000)
+        assert page.locator("#btn-chat-voice-pause").count() == 0
+        assert page.locator("#btn-chat-voice-stop").count() == 0
+
+        page.locator("[data-quick-q]").first.click()
+        page.wait_for_selector("[data-speak-msg='1']", timeout=12000)
+        assert page.locator("[data-pause-speech]").count() == 0
+        assert page.locator("[data-stop-speech]").count() == 0
+        assert "استمع" in page.inner_text("[data-speak-msg='1']")
+
+        page.click("[data-speak-msg='1']")
+        page.wait_for_function(
+            "() => document.querySelector(\"[data-speak-msg='1']\")?.getAttribute('data-tts-state') === 'playing'",
+            timeout=8000,
+        )
+        assert any(
+            t["key"] == "chat_msg:1" and t["state"] == "loading" and "جارٍ تجهيز الصوت" in t["text"]
+            for t in page.evaluate("() => window.__ttsTransitions")
+        )
+        assert "إيقاف الصوت" in page.inner_text("[data-speak-msg='1']")
+        page.click("[data-speak-msg='1']")
+        assert page.get_attribute("[data-speak-msg='1']", "data-tts-state") == "idle"
+        assert "استمع" in page.inner_text("[data-speak-msg='1']")
+
+        ctx.close()
+        browser.close()
+
+    assert errors == [], f"Single-button audio control test errors: {errors}"

@@ -161,6 +161,7 @@
       voice_resume: "Resume",
       voice_tap_to_play: "Tap to play",
       voice_stop: "Stop audio",
+      voice_preparing: "Preparing audio…",
       voice_preview: "Preview voice",
       voice_select_label: "Advisor voice",
       voice_generating: "Generating live cloud voice…",
@@ -307,6 +308,7 @@
       voice_resume: "استئناف",
       voice_tap_to_play: "اضغط للتشغيل",
       voice_stop: "إيقاف الصوت",
+      voice_preparing: "جارٍ تجهيز الصوت…",
       voice_preview: "معاينة الصوت",
       voice_select_label: "صوت المستشار",
       voice_generating: "جاري تجهيز الصوت السحابي المباشر…",
@@ -410,6 +412,8 @@
       ? localStorage.getItem("og_tts_voice")
       : "Charon",
     ttsSpeechSeq: 0,
+    ttsActiveTargetKey: null,
+    ttsActivePhase: "idle",
     lastVoiceDiag: null,
     forecastStatus: null,
     iotContract: null,
@@ -885,6 +889,36 @@
     return safe;
   }
 
+  function syncTtsButtonsUI() {
+    document.querySelectorAll("[data-tts-key]").forEach((btn) => {
+      const key = btn.getAttribute("data-tts-key");
+      const idleLabel = btn.getAttribute("data-tts-idle-label") || btn.textContent;
+      if (key && key === state.ttsActiveTargetKey && state.ttsActivePhase === "loading") {
+        btn.textContent = `⏳ ${tr("voice_preparing")}`;
+        btn.setAttribute("data-tts-state", "loading");
+        btn.setAttribute("aria-pressed", "true");
+        btn.disabled = true;
+      } else if (key && key === state.ttsActiveTargetKey && state.ttsActivePhase === "playing") {
+        btn.textContent = `⏹ ${tr("voice_stop")}`;
+        btn.setAttribute("data-tts-state", "playing");
+        btn.setAttribute("aria-pressed", "true");
+        btn.disabled = false;
+      } else if (key && key === state.ttsActiveTargetKey && state.ttsActivePhase === "autoplay_blocked") {
+        btn.textContent = `▶ ${tr("voice_tap_to_play")}`;
+        btn.setAttribute("data-tts-state", "autoplay_blocked");
+        btn.setAttribute("aria-pressed", "false");
+        btn.disabled = false;
+      } else {
+        btn.textContent = idleLabel;
+        btn.setAttribute("data-tts-state", "idle");
+        btn.setAttribute("aria-pressed", "false");
+        if (btn.dataset.ttsUnavailable !== "true") {
+          btn.disabled = false;
+        }
+      }
+    });
+  }
+
   function stopSpeaking() {
     state.ttsSpeechSeq += 1;
     state.ttsRequestSeq += 1;
@@ -895,6 +929,8 @@
       state.ttsAbortController = null;
     }
     state.ttsBusy = false;
+    state.ttsActiveTargetKey = null;
+    state.ttsActivePhase = "idle";
     if (state.ttsAudioEl) {
       try {
         state.ttsAudioEl.pause();
@@ -908,10 +944,7 @@
       } catch (_) { }
       state.ttsAudioUrl = null;
     }
-    document.querySelectorAll("[data-pause-speech], #btn-home-pause, #btn-chat-voice-pause").forEach((b) => {
-      b.hidden = true;
-      b.textContent = `⏸ ${tr("voice_pause")}`;
-    });
+    syncTtsButtonsUI();
     document.querySelectorAll("#home-voice-status, #chat-voice-status").forEach((el) => {
       if (el.dataset && el.dataset.voiceState === "playing") {
         el.textContent = "";
@@ -1005,7 +1038,7 @@
     }
   }
 
-  function playGeminiAudio({ b64, mimeType, statusEl, pauseBtn, statusMessage, primedAudio, onFallback }) {
+  function playGeminiAudio({ b64, mimeType, statusEl, targetKey, statusMessage, primedAudio, onFallback }) {
     stopSpeaking();
     try {
       const url = base64ToBlobUrl(b64, mimeType || "audio/wav");
@@ -1018,10 +1051,9 @@
       audio.playsInline = true;
       state.ttsAudioEl = audio;
       state.ttsAudioUrl = url;
-      if (pauseBtn) {
-        pauseBtn.hidden = false;
-        pauseBtn.textContent = `⏸ ${tr("voice_pause")}`;
-      }
+      state.ttsActiveTargetKey = targetKey || null;
+      state.ttsActivePhase = "playing";
+      syncTtsButtonsUI();
       if (statusEl && statusMessage) {
         statusEl.textContent = statusMessage;
         statusEl.dataset.voiceState = "playing";
@@ -1047,10 +1079,9 @@
           const errMsg = String((err && err.message) || "");
           if (errName === "NotAllowedError" || /notallowed|gesture|autoplay/i.test(errMsg)) {
             recordVoiceDiag({ stage: "gemini_audio", code: "autoplay_blocked" });
-            if (pauseBtn) {
-              pauseBtn.hidden = false;
-              pauseBtn.textContent = `▶ ${tr("voice_tap_to_play")}`;
-            }
+            state.ttsActiveTargetKey = targetKey || null;
+            state.ttsActivePhase = "autoplay_blocked";
+            syncTtsButtonsUI();
             if (statusEl) {
               statusEl.textContent = tr("voice_autoplay_ready");
               statusEl.hidden = false;
@@ -1107,7 +1138,18 @@
     if (statusEl.textContent) statusEl.hidden = false;
   }
 
-  async function speakWithOptionalGemini({ text, lang, statusEl, triggerBtn, pauseBtn, contentKind, replayKey }) {
+  async function speakWithOptionalGemini({ text, lang, statusEl, triggerBtn, targetKey, contentKind, replayKey }) {
+    const resolvedTargetKey = targetKey || triggerBtn?.getAttribute("data-tts-key") || null;
+    if (resolvedTargetKey && state.ttsActiveTargetKey === resolvedTargetKey && state.ttsActivePhase === "playing") {
+      stopSpeaking();
+      return false;
+    }
+    if (resolvedTargetKey && state.ttsActiveTargetKey === resolvedTargetKey && state.ttsActivePhase === "autoplay_blocked" && state.ttsAudioEl) {
+      state.ttsActivePhase = "playing";
+      syncTtsButtonsUI();
+      state.ttsAudioEl.play().catch(() => stopSpeaking());
+      return true;
+    }
     const targetLang = lang === "ar" ? "ar" : "en";
     const spoken = expandScientificTextForSpeech(text, targetLang);
     if (!spoken) return false;
@@ -1118,7 +1160,7 @@
     const allowedByPrivacy = sourceKind === "synthetic_demo" || state.ttsExternalConsent;
 
     if (!geminiReady || !allowedByPrivacy) {
-      const ok = speakNaturally(spoken, targetLang, statusEl);
+      const ok = speakNaturally(spoken, targetLang, statusEl, resolvedTargetKey);
       if (geminiReady && sourceKind === "private_farm" && !state.ttsExternalConsent && statusEl) {
         statusEl.textContent = tr("voice_private_local_only");
         statusEl.hidden = false;
@@ -1139,9 +1181,9 @@
           b64: replayed.audio_base64,
           mimeType: replayed.mime_type,
           statusEl,
-          pauseBtn,
+          targetKey: resolvedTargetKey,
           statusMessage: tr("voice_playing_answer_replay", { voice: voiceLabel }),
-          onFallback: () => speakNaturally(spoken, targetLang, statusEl),
+          onFallback: () => speakNaturally(spoken, targetLang, statusEl, resolvedTargetKey),
         });
       }
     }
@@ -1157,9 +1199,9 @@
         b64: cached.audio_base64,
         mimeType: cached.mime_type,
         statusEl,
-        pauseBtn,
+        targetKey: resolvedTargetKey,
         statusMessage: tr("voice_playing_gemini_cached", { voice: voiceLabel }),
-        onFallback: () => speakNaturally(spoken, targetLang, statusEl),
+        onFallback: () => speakNaturally(spoken, targetLang, statusEl, resolvedTargetKey),
       });
     }
 
@@ -1169,12 +1211,10 @@
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     state.ttsAbortController = controller;
     state.ttsBusy = true;
+    state.ttsActiveTargetKey = resolvedTargetKey;
+    state.ttsActivePhase = "loading";
+    syncTtsButtonsUI();
     const primedAudio = createPrimedAudio();
-    const origLabel = triggerBtn ? triggerBtn.textContent : null;
-    if (triggerBtn) {
-      triggerBtn.disabled = true;
-      triggerBtn.textContent = `⏳ ${tr("voice_generating")}`;
-    }
     if (statusEl) {
       statusEl.textContent = tr("voice_generating");
       statusEl.hidden = false;
@@ -1224,14 +1264,14 @@
           b64: resp.audio_base64,
           mimeType: resp.mime_type || "audio/wav",
           statusEl,
-          pauseBtn,
+          targetKey: resolvedTargetKey,
           primedAudio,
           statusMessage: playMsg,
-          onFallback: () => speakNaturally(spoken, targetLang, statusEl),
+          onFallback: () => speakNaturally(spoken, targetLang, statusEl, resolvedTargetKey),
         });
       }
       // Structured server-side browser fallback (disabled / consent / quota / timeout / upstream error)
-      const ok = speakNaturally(spoken, targetLang, statusEl);
+      const ok = speakNaturally(spoken, targetLang, statusEl, resolvedTargetKey);
       applyCloudFallbackNotice({
         ok,
         targetLang,
@@ -1243,7 +1283,7 @@
     } catch (err) {
       if ((err && err.isSuperseded) || myReqSeq !== state.ttsRequestSeq) return false;
       const msg = String((err && err.message) || "");
-      const ok = speakNaturally(spoken, targetLang, statusEl);
+      const ok = speakNaturally(spoken, targetLang, statusEl, resolvedTargetKey);
       const isRateLimited = msg.includes("429") || /rate\s*limit/i.test(msg);
       const isTimeout = /timed\s*out|timeout/i.test(msg);
       applyCloudFallbackNotice({
@@ -1260,15 +1300,27 @@
       }
       if (myReqSeq === state.ttsRequestSeq) {
         state.ttsBusy = false;
-      }
-      if (triggerBtn) {
-        triggerBtn.disabled = false;
-        if (origLabel !== null) triggerBtn.textContent = origLabel;
+        if (state.ttsActivePhase === "loading") {
+          state.ttsActiveTargetKey = null;
+          state.ttsActivePhase = "idle";
+          syncTtsButtonsUI();
+        }
       }
     }
   }
 
-  async function previewSelectedVoice({ lang, statusEl, triggerBtn, pauseBtn }) {
+  async function previewSelectedVoice({ lang, statusEl, triggerBtn, targetKey }) {
+    const resolvedTargetKey = targetKey || triggerBtn?.getAttribute("data-tts-key") || null;
+    if (resolvedTargetKey && state.ttsActiveTargetKey === resolvedTargetKey && state.ttsActivePhase === "playing") {
+      stopSpeaking();
+      return false;
+    }
+    if (resolvedTargetKey && state.ttsActiveTargetKey === resolvedTargetKey && state.ttsActivePhase === "autoplay_blocked" && state.ttsAudioEl) {
+      state.ttsActivePhase = "playing";
+      syncTtsButtonsUI();
+      state.ttsAudioEl.play().catch(() => stopSpeaking());
+      return true;
+    }
     const targetLang = lang === "ar" ? "ar" : "en";
     const voiceName = state.selectedVoice || "Charon";
     const voiceLabel = voiceDisplayName(voiceName);
@@ -1279,7 +1331,7 @@
 
     const geminiReady = Boolean(state.ttsStatus && state.ttsStatus.ready && !state.isOffline);
     if (!geminiReady) {
-      return speakNaturally(fallbackText, targetLang, statusEl);
+      return speakNaturally(fallbackText, targetLang, statusEl, resolvedTargetKey);
     }
 
     const ttsCacheVer = (state.ttsStatus && state.ttsStatus.cache_schema_version) || "v3-clean-in-math";
@@ -1290,9 +1342,9 @@
         b64: cached.audio_base64,
         mimeType: cached.mime_type,
         statusEl,
-        pauseBtn,
+        targetKey: resolvedTargetKey,
         statusMessage: tr("voice_playing_preview_cached", { voice: voiceLabel }),
-        onFallback: () => speakNaturally(fallbackText, targetLang, statusEl),
+        onFallback: () => speakNaturally(fallbackText, targetLang, statusEl, resolvedTargetKey),
       });
     }
 
@@ -1301,12 +1353,10 @@
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     state.ttsAbortController = controller;
     state.ttsBusy = true;
+    state.ttsActiveTargetKey = resolvedTargetKey;
+    state.ttsActivePhase = "loading";
+    syncTtsButtonsUI();
     const primedAudio = createPrimedAudio();
-    const origLabel = triggerBtn ? triggerBtn.textContent : null;
-    if (triggerBtn) {
-      triggerBtn.disabled = true;
-      triggerBtn.textContent = `⏳ ${tr("voice_generating")}`;
-    }
     if (statusEl) {
       statusEl.textContent = tr("voice_generating");
       statusEl.hidden = false;
@@ -1331,15 +1381,15 @@
           b64: resp.audio_base64,
           mimeType: resp.mime_type || "audio/wav",
           statusEl,
-          pauseBtn,
+          targetKey: resolvedTargetKey,
           primedAudio,
           statusMessage: isCachedDemo
             ? tr("voice_playing_preview_cached", { voice: voiceLabel })
             : tr("voice_playing_preview_live", { voice: voiceLabel }),
-          onFallback: () => speakNaturally(fallbackText, targetLang, statusEl),
+          onFallback: () => speakNaturally(fallbackText, targetLang, statusEl, resolvedTargetKey),
         });
       }
-      const ok = speakNaturally(fallbackText, targetLang, statusEl);
+      const ok = speakNaturally(fallbackText, targetLang, statusEl, resolvedTargetKey);
       applyCloudFallbackNotice({
         ok,
         targetLang,
@@ -1351,7 +1401,7 @@
     } catch (err) {
       if ((err && err.isSuperseded) || myReqSeq !== state.ttsRequestSeq) return false;
       const msg = String((err && err.message) || "");
-      const ok = speakNaturally(fallbackText, targetLang, statusEl);
+      const ok = speakNaturally(fallbackText, targetLang, statusEl, resolvedTargetKey);
       const isRateLimited = msg.includes("429") || /rate\s*limit/i.test(msg);
       const isTimeout = /timed\s*out|timeout/i.test(msg);
       applyCloudFallbackNotice({
@@ -1368,15 +1418,16 @@
       }
       if (myReqSeq === state.ttsRequestSeq) {
         state.ttsBusy = false;
-      }
-      if (triggerBtn) {
-        triggerBtn.disabled = false;
-        if (origLabel !== null) triggerBtn.textContent = origLabel;
+        if (state.ttsActivePhase === "loading") {
+          state.ttsActiveTargetKey = null;
+          state.ttsActivePhase = "idle";
+          syncTtsButtonsUI();
+        }
       }
     }
   }
 
-  function speakNaturally(rawText, lang, statusEl) {
+  function speakNaturally(rawText, lang, statusEl, targetKey = null) {
     const targetLang = lang === "ar" ? "ar" : "en";
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       recordVoiceDiag({ stage: "browser_tts", code: "no_speech_api" });
@@ -1423,9 +1474,17 @@
     u.rate = targetLang === "ar" ? 0.92 : 0.94;
     u.pitch = 1.03;
     u.volume = 1.0;
+    state.ttsActiveTargetKey = targetKey || null;
+    state.ttsActivePhase = "playing";
+    syncTtsButtonsUI();
     u.onstart = () => {
       if (mySeq === state.ttsSpeechSeq) {
         recordVoiceDiag({ stage: "browser_tts", code: "playing" });
+      }
+    };
+    u.onend = () => {
+      if (mySeq === state.ttsSpeechSeq) {
+        stopSpeaking();
       }
     };
     u.onerror = (ev) => {
@@ -1436,6 +1495,9 @@
         return;
       }
       recordVoiceDiag({ stage: "browser_tts", code });
+      state.ttsActiveTargetKey = null;
+      state.ttsActivePhase = "idle";
+      syncTtsButtonsUI();
       if (!statusEl) return;
       if (code === "not-allowed") {
         statusEl.textContent = tr("voice_autoplay_blocked");
@@ -2209,15 +2271,13 @@
       }
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <button type="button" class="btn btn-soft" id="btn-home-speak" style="flex:1 1 160px;">🔊 ${esc(tr("voice_listen"))}</button>
-            <button type="button" class="btn btn-outline" id="btn-home-pause" style="flex:0 1 110px;" hidden>⏸ ${esc(tr("voice_pause"))}</button>
-            <button type="button" class="btn btn-outline" id="btn-home-stop" style="flex:0 1 100px;">⏹ ${esc(tr("voice_stop"))}</button>
+            <button type="button" class="btn btn-soft" id="btn-home-speak" data-tts-key="home_summary" data-tts-idle-label="🔊 ${esc(tr("voice_listen"))}" data-tts-state="idle" aria-pressed="false" style="flex:1 1 200px;">🔊 ${esc(tr("voice_listen"))}</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;">
             <select id="home-voice-select" aria-label="${esc(tr("voice_select_label"))}" style="flex:1 1 180px;max-width:100%;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:0.86rem;font-weight:600;">
               ${renderVoiceOptionsHtml()}
             </select>
-            <button type="button" class="btn btn-outline" id="btn-home-voice-preview" style="flex:0 1 auto;min-height:40px;padding:6px 12px;font-size:0.84rem;">🎧 ${esc(tr("voice_preview"))}</button>
+            <button type="button" class="btn btn-outline" id="btn-home-voice-preview" data-tts-key="home_preview" data-tts-idle-label="🎧 ${esc(tr("voice_preview"))}" data-tts-state="idle" aria-pressed="false" style="flex:0 1 auto;min-height:40px;padding:6px 12px;font-size:0.84rem;">🎧 ${esc(tr("voice_preview"))}</button>
           </div>
           ${state.ttsStatus && state.ttsStatus.ready && !isSyntheticVoiceSource()
         ? `<label class="muted" style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-top:6px;cursor:pointer;">
@@ -2337,8 +2397,6 @@
     };
 
     const speakBtn = document.getElementById("btn-home-speak");
-    const pauseBtn = document.getElementById("btn-home-pause");
-    const stopBtn = document.getElementById("btn-home-stop");
     const homeVoiceSel = document.getElementById("home-voice-select");
     const homePreviewBtn = document.getElementById("btn-home-voice-preview");
     const homeVoiceStatusEl = document.getElementById("home-voice-status");
@@ -2356,8 +2414,11 @@
     const hasAnyVoice = ("speechSynthesis" in window) || Boolean(state.ttsStatus && state.ttsStatus.ready);
     if (!hasAnyVoice) {
       speakBtn.disabled = true;
-      stopBtn.disabled = true;
-      if (homePreviewBtn) homePreviewBtn.disabled = true;
+      speakBtn.dataset.ttsUnavailable = "true";
+      if (homePreviewBtn) {
+        homePreviewBtn.disabled = true;
+        homePreviewBtn.dataset.ttsUnavailable = "true";
+      }
       speakBtn.title = tr("voice_unavail");
     } else {
       if (homePreviewBtn) {
@@ -2366,7 +2427,7 @@
             lang: state.lang,
             statusEl: homeVoiceStatusEl,
             triggerBtn: homePreviewBtn,
-            pauseBtn,
+            targetKey: "home_preview",
           });
         };
       }
@@ -2391,13 +2452,12 @@
           lang: state.lang,
           statusEl: homeVoiceStatusEl,
           triggerBtn: speakBtn,
-          pauseBtn,
+          targetKey: "home_summary",
           contentKind: isSyntheticVoiceSource() ? "demo_summary" : "dynamic_answer",
         });
       };
-      if (pauseBtn) pauseBtn.onclick = () => togglePauseAudio(pauseBtn);
-      stopBtn.onclick = () => stopSpeaking();
     }
+    syncTtsButtonsUI();
 
     wireVoiceDictation(document.getElementById("home-mic-btn"), document.getElementById("home-ai-input"));
 
@@ -4345,9 +4405,7 @@
               <select id="chat-voice-select" aria-label="${esc(tr("voice_select_label"))}" style="min-height:40px;max-width:100%;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:0.86rem;font-weight:600;">
                 ${renderVoiceOptionsHtml()}
               </select>
-              <button type="button" class="btn btn-outline" id="btn-chat-voice-preview" style="min-height:40px;padding:6px 12px;font-size:0.84rem;">🎧 ${esc(tr("voice_preview"))}</button>
-              <button type="button" class="btn btn-outline" id="btn-chat-voice-pause" style="min-height:40px;padding:6px 12px;font-size:0.84rem;" hidden>⏸ ${esc(tr("voice_pause"))}</button>
-              <button type="button" class="btn btn-outline" id="btn-chat-voice-stop" style="min-height:40px;padding:6px 10px;font-size:0.84rem;">⏹ ${esc(tr("voice_stop"))}</button>
+              <button type="button" class="btn btn-outline" id="btn-chat-voice-preview" data-tts-key="chat_preview" data-tts-idle-label="🎧 ${esc(tr("voice_preview"))}" data-tts-state="idle" aria-pressed="false" style="min-height:40px;padding:6px 12px;font-size:0.84rem;">🎧 ${esc(tr("voice_preview"))}</button>
             </div>
             <button type="button" class="btn btn-outline" id="btn-ai-clear" style="min-height:40px;">${esc(tr("ai_clear_btn"))}</button>
           </div>
@@ -4368,9 +4426,7 @@
                           <div class="${m.role === "assistant" ? "chat-md" : ""}">${m.role === "assistant" ? renderSafeMarkdown(m.content) : esc(m.content)}</div>
                           ${m.role === "assistant"
                 ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
-                                   <button type="button" class="btn btn-soft" data-speak-msg="${idx}" style="min-height:36px;padding:4px 10px;font-size:0.78rem;">🔊 ${isAr ? "استمع" : "Listen"}</button>
-                                   <button type="button" class="btn btn-outline" data-pause-speech="${idx}" style="min-height:36px;padding:4px 10px;font-size:0.78rem;" hidden>⏸ ${esc(tr("voice_pause"))}</button>
-                                   <button type="button" class="btn btn-outline" data-stop-speech style="min-height:36px;padding:4px 10px;font-size:0.78rem;">⏹ ${isAr ? "إيقاف" : "Stop"}</button>
+                                   <button type="button" class="btn btn-soft" data-speak-msg="${idx}" data-tts-key="chat_msg:${idx}" data-tts-idle-label="🔊 ${isAr ? "استمع" : "Listen"}" data-tts-state="idle" aria-pressed="false" style="min-height:36px;padding:4px 10px;font-size:0.78rem;">🔊 ${isAr ? "استمع" : "Listen"}</button>
                                  </div>
                                  ${formatTechDetails(m)}`
                 : ""
@@ -4415,8 +4471,6 @@
     const voiceStatusEl = document.getElementById("chat-voice-status");
     const chatVoiceSel = document.getElementById("chat-voice-select");
     const chatPreviewBtn = document.getElementById("btn-chat-voice-preview");
-    const chatPreviewPauseBtn = document.getElementById("btn-chat-voice-pause");
-    const chatPreviewStopBtn = document.getElementById("btn-chat-voice-stop");
     if (chatVoiceSel) {
       chatVoiceSel.onchange = (e) => {
         setSelectedVoice(e.target.value);
@@ -4428,15 +4482,9 @@
           lang: state.lang,
           statusEl: voiceStatusEl,
           triggerBtn: chatPreviewBtn,
-          pauseBtn: chatPreviewPauseBtn,
+          targetKey: "chat_preview",
         });
       };
-    }
-    if (chatPreviewPauseBtn) {
-      chatPreviewPauseBtn.onclick = () => togglePauseAudio(chatPreviewPauseBtn);
-    }
-    if (chatPreviewStopBtn) {
-      chatPreviewStopBtn.onclick = () => stopSpeaking();
     }
     const consentChatChk = document.getElementById("chk-chat-tts-consent");
     if (consentChatChk) {
@@ -4449,7 +4497,6 @@
         const idx = Number(btn.getAttribute("data-speak-msg"));
         const msg = state.chatMessages[idx];
         if (!msg) return;
-        const pauseBtn = root.querySelector(`[data-pause-speech='${idx}']`);
         const summary = msg.spoken_summary
           ? expandScientificTextForSpeech(msg.spoken_summary, state.lang)
           : buildAssistantSpeechSummary(msg.content, state.lang);
@@ -4458,18 +4505,13 @@
           lang: state.lang,
           statusEl: voiceStatusEl,
           triggerBtn: btn,
-          pauseBtn,
+          targetKey: `chat_msg:${idx}`,
           contentKind: "dynamic_answer",
           replayKey: `chat:${idx}`,
         });
       };
     });
-    root.querySelectorAll("[data-pause-speech]").forEach((btn) => {
-      btn.onclick = () => togglePauseAudio(btn);
-    });
-    root.querySelectorAll("[data-stop-speech]").forEach((btn) => {
-      btn.onclick = () => stopSpeaking();
-    });
+    syncTtsButtonsUI();
     wireVoiceDictation(document.getElementById("chat-mic-btn"), document.getElementById("chat-input"), voiceStatusEl);
     document.getElementById("chat-form").onsubmit = (e) => {
       e.preventDefault();

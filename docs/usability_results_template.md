@@ -1,6 +1,6 @@
 # OasisGuard AI — Genuine External Usability Testing Results
 
-> **Status**: **4 genuine external qualitative usability sessions recorded (`U01`, `U02`, `U03`, `U04`).**  
+> **Status**: **5 genuine external qualitative usability sessions recorded (`U01`, `U02`, `U03`, `U04`, `U05`).**  
 > **Integrity Notice**: Recorded strictly as received from real external participants. Numerical ratings and task completion times were **not collected** in these qualitative sessions and are explicitly marked *Not collected* (never fabricated).  
 > **Scope Boundary**: These qualitative reviews provide evidence of usability, accessibility, and improvement opportunities — they do **not** constitute scientific field validation or evidence of measured water savings.
 
@@ -14,6 +14,7 @@
 | `U02` | 2026-12-15 | Engineering student | Written feedback | *Not collected (qualitative only)* | *"The project is strong, but a few improvements would make it clearer and easier to use. Please explain the difference between the daily water-need figures, clarify why the system recommends consulting an agricultural specialist even when salinity risk is low, and define technical terms such as 'baseline irrigation' in simple language. Some explanations could also be shortened or organized into bullet points, and the sample weather data should be presented more clearly."* |
 | `U03` | 2026-12-18 | External user with practical farming experience *(specific role and experience to be confirmed)* | Qualitative review of working application | *Not collected (qualitative only)* | Found the bilingual interface visually appealing and irrigation figures generally understandable (initial per-palm vs. whole-farm confusion resolved by the app's existing explanation feature). Appreciated soil/drip checks before reducing water, voice-assisted guidance (especially for older farmers), and AI Assistant clarification. Questioned whether synthetic demo volumes reflect real summer/saline-groundwater conditions, reinforcing the need for site-specific field calibration. Suggested future enhancements (recorded below; **not claimed as implemented**). |
 | `U04` | 2026-12-19 | External tester *(anonymous)* | Qualitative usability review | *Not collected (qualitative only)* | Noted uncertainty during loading/calculation stages without stage-specific progress text, and requested clearer field-level input validation highlighting invalid fields beside the input, distinguishing impossible values from unusual-but-valid values, and retaining entered values on error. |
+| `U05` | 2026-12-19 | External tester *(anonymous)* | Qualitative usability review | *Not collected (qualitative only)* | Found separate Listen / Pause / Stop audio buttons redundant and confusing; requested a single state-aware playback button (`Listen to today's summary` → `Preparing audio…` → `Stop audio` → idle) across Home, AI Assistant, and voice previews in English and Arabic. |
 
 ---
 
@@ -67,3 +68,21 @@
   - **Two-Tier Field Validation (`backend/app/static/app.js`, `styles.css`)**: Added inline field highlighting (`.field-invalid` / `.field-warning`), `aria-invalid`, `aria-describedby` messages directly beside affected inputs, and a form summary banner distinguishing impossible values (blocked with entered values retained) from unusual-but-valid values (amber warning allowing calculation). Preserved `step="any"` decimal inputs (`ET₀=3.77`, custom irrigation), scientific bounds, and Android PWA scrolling.
 - **Verification**: Covered by targeted Playwright regression tests (`tests/e2e/test_v083_usability_refinement.py`) and the full QA release gate (`scripts/run_qa_audit.py`) across English/Arabic RTL, desktop, and mobile emulation.
 - **Scope Boundary**: This review provides qualitative usability evidence only; it does **not** constitute scientific field validation or evidence of measured field water savings.
+
+---
+
+## 5. `U05` — External Usability Review: Single State-Aware Audio Playback Control
+
+- **Date**: 19 December 2026
+- **Reviewer**: Anonymous external tester (identity omitted).
+- **Method**: Qualitative usability review of voice playback controls on Home and AI Assistant.
+- **Genuine Observation**: Having separate Listen, Pause, and Stop buttons felt cluttered and made it unclear whether audio was still preparing, actively playing, or finished.
+- **Implemented Changes (`v0.8.3` development branch — EN & AR RTL, Home, AI Assistant, Voice Previews)**:
+  - Replaced separate Listen / Pause / Stop buttons with **one state-aware playback button** per surface (`#btn-home-speak`, `#btn-home-voice-preview`, `#btn-chat-voice-preview`, `[data-speak-msg]`):
+    - **Idle:** `Listen to today's summary` / `Preview voice` / `Listen` (Arabic: `استمع لملخص اليوم` / `معاينة الصوت` / `استمع`)
+    - **Loading:** `Preparing audio…` (Arabic: `جارٍ تجهيز الصوت…`)
+    - **Playing:** `Stop audio` (Arabic: `إيقاف الصوت`)
+    - **Finished or Stopped:** Automatically returns to **Idle** (both on manual stop click and on `audio.onended` / `SpeechSynthesisUtterance.onend`).
+  - Preserved `Charon` voice selection, server/client TTS caching, browser speech fallback with strict Arabic non-English blocking, and rapid language-switch abort safety (`stopSpeaking()`).
+- **Verification**: Covered by `tests/e2e/test_v083_usability_refinement.py` and `tests/e2e/test_phase8_voice_natural.py`.
+- **Scope Boundary**: Qualitative usability evidence only; does **not** constitute scientific field validation.

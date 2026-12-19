@@ -150,8 +150,11 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         assert "ECe" not in home_en["text"] and "dS/m" not in home_en["text"]
 
         prev_cancels = page.evaluate("() => window.__cancelCount")
-        page.click("#btn-home-stop")
+        assert page.get_attribute("#btn-home-speak", "data-tts-state") == "playing"
+        assert "Stop audio" in page.inner_text("#btn-home-speak")
+        page.click("#btn-home-speak")
         assert page.evaluate("() => window.__cancelCount") > prev_cancels
+        assert page.get_attribute("#btn-home-speak", "data-tts-state") == "idle"
 
         # Verbose technical Assistant reply -> condensed conversational spoken summary preserving guardrails
         page.click("#desktop-nav button[data-page='assistant']")
@@ -192,7 +195,7 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         assert "specialist" in ai_en["text"].lower() and "modeled advisory estimates" in ai_en["text"].lower()
 
         c_before = page.evaluate("() => window.__cancelCount")
-        page.click("[data-stop-speech]")
+        page.click("[data-speak-msg='1']")
         assert page.evaluate("() => window.__cancelCount") > c_before
 
         # --- 1B. SCIENTIFIC ANALYSIS MODE: renamed mode labels, LaTeX/Markdown elimination, RTL-safe math & separate spoken_summary ---
@@ -351,7 +354,7 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         fb_page.goto(f"{voice_server}/app", wait_until="networkidle")
         fb_page.wait_for_selector("#btn-home-speak", timeout=12000)
         assert fb_page.is_disabled("#btn-home-speak")
-        assert fb_page.is_disabled("#btn-home-stop")
+        assert fb_page.is_disabled("#btn-home-speak")
         fb_ctx.close()
 
         browser.close()
@@ -459,22 +462,20 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
         # 1. STRICT ON-DEMAND CHECK: zero TTS requests before user presses Listen!
         assert len(tts_requests) == 0
 
-        # 2. Press Listen on Home -> calls Gemini TTS once, plays audio, reveals Pause/Resume control
+        # 2. Press Listen on Home -> calls Gemini TTS once, plays audio, switches single button to "Stop audio"
         page.click("#btn-home-speak")
         page.wait_for_function("() => window.__audioEvents.some(e => e.type === 'play')", timeout=8000)
         assert len(tts_requests) == 1
         assert tts_requests[0]["source_kind"] == "synthetic_demo"
         assert "6,353" in tts_requests[0]["text"]
         assert "specialist" in tts_requests[0]["text"].lower()
-        assert page.is_visible("#btn-home-pause")
+        assert page.get_attribute("#btn-home-speak", "data-tts-state") == "playing"
+        assert "Stop audio" in page.inner_text("#btn-home-speak")
 
-        # Pause & Resume playback controls
-        page.click("#btn-home-pause")
-        assert "Resume" in page.locator("#btn-home-pause").inner_text()
-        page.click("#btn-home-pause")
-        assert "Pause" in page.locator("#btn-home-pause").inner_text()
-        page.click("#btn-home-stop")
-        assert not page.is_visible("#btn-home-pause")
+        # Click same button to stop playback -> returns to idle
+        page.click("#btn-home-speak")
+        assert page.get_attribute("#btn-home-speak", "data-tts-state") == "idle"
+        assert "Listen to today's summary" in page.inner_text("#btn-home-speak")
 
         # 3. Press Listen a SECOND time for same synthetic demo -> served from client cache (NO extra API call!)
         page.click("#btn-home-speak")
@@ -484,7 +485,7 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
         )
         assert len(tts_requests) == 1, f"Expected synthetic demo audio cache hit, got {len(tts_requests)} calls"
         assert "cached" in page.locator("#home-voice-status").inner_text().lower()
-        page.click("#btn-home-stop")
+        page.click("#btn-home-speak")
 
         # 4. On AI Assistant, HTTP 429 rate-limit automatically falls back to natural female browser voice (Aria)
         page.click("#desktop-nav button[data-page='assistant']")
@@ -543,7 +544,7 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
 
         # Listen -> Stop fires 'interrupted' -> status MUST stay hidden (never 'Voice playback unavailable')!
         ipage.locator("#btn-home-speak").tap()
-        ipage.locator("#btn-home-stop").tap()
+        ipage.locator("#btn-home-speak").tap()
         assert ipage.locator("#home-voice-status").is_hidden(), (
             f"Stop/interrupted should never show error: {ipage.locator('#home-voice-status').inner_text()!r}"
         )
@@ -575,12 +576,15 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
         ipage.goto(f"{voice_server}/app", wait_until="networkidle")
         ipage.wait_for_selector("#btn-home-speak", timeout=12000)
         ipage.locator("#btn-home-speak").tap()
-        ipage.wait_for_selector("#btn-home-pause", state="visible", timeout=8000)
-        assert "Tap to play" in ipage.locator("#btn-home-pause").inner_text()
+        ipage.wait_for_function(
+            "() => document.getElementById('btn-home-speak')?.getAttribute('data-tts-state') === 'autoplay_blocked'",
+            timeout=8000,
+        )
+        assert "Tap to play" in ipage.locator("#btn-home-speak").inner_text()
         assert "tap Play" in ipage.locator("#home-voice-status").inner_text()
-        ipage.locator("#btn-home-pause").tap()
+        ipage.locator("#btn-home-speak").tap()
         assert ipage.evaluate("() => window.__playCalls") >= 2
-        assert "Pause" in ipage.locator("#btn-home-pause").inner_text()
+        assert "Stop audio" in ipage.locator("#btn-home-speak").inner_text()
         inter_ctx.close()
 
         # --- 6. VOICE SELECTION (Charon / Aoede / Sulafat), VOICE PREVIEW & STRICT ARABIC NON-ENGLISH GUARD ---
@@ -741,14 +745,20 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
         )
         assert synth_payloads[-1]["content_kind"] == "dynamic_answer"
         assert vpage.evaluate("() => window.__spokenEnOnly.length") == 0
-        # Rapid voice switch + toolbar Preview -> Pause -> Resume -> Stop works cleanly
+        # Rapid voice switch + single state-aware toolbar Preview -> Playing ("إيقاف الصوت") -> Stop -> Idle ("معاينة الصوت")
         vpage.select_option("#chat-voice-select", "Sulafat")
         vpage.locator("#btn-chat-voice-preview").tap()
-        vpage.wait_for_selector("#btn-chat-voice-pause", state="visible", timeout=8000)
-        vpage.locator("#btn-chat-voice-pause").tap()
-        assert "استئناف" in vpage.locator("#btn-chat-voice-pause").inner_text()
-        vpage.locator("#btn-chat-voice-stop").tap()
-        assert not vpage.is_visible("#btn-chat-voice-pause")
+        vpage.wait_for_function(
+            "() => document.getElementById('btn-chat-voice-preview')?.getAttribute('data-tts-state') === 'playing'",
+            timeout=8000,
+        )
+        assert "إيقاف الصوت" in vpage.locator("#btn-chat-voice-preview").inner_text()
+        vpage.locator("#btn-chat-voice-preview").tap()
+        vpage.wait_for_function(
+            "() => document.getElementById('btn-chat-voice-preview')?.getAttribute('data-tts-state') === 'idle'",
+            timeout=8000,
+        )
+        assert "معاينة الصوت" in vpage.locator("#btn-chat-voice-preview").inner_text()
         vp_ctx.close()
         browser.close()
 
