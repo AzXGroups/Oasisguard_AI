@@ -306,15 +306,21 @@ def test_sqlite_wal_farm_measurements_ec25_quarantine_and_session_isolation():
 def test_u03_ui_utilities_and_repository_markdown_links_integrity():
     client, tmp, env_backup = _make_client()
     try:
-        home = client.get("/")
-        assert home.status_code == 200
+        landing = client.get("/")
+        assert landing.status_code == 200
+        assert "Every drop" in landing.text
+        dashboard = client.get("/app")
+        assert dashboard.status_code == 200
+        assert "OasisGuard AI" in dashboard.text
         app_js = (REPO_ROOT / "backend" / "app" / "static" / "app.js").read_text(encoding="utf-8")
-        # U03 practical grower decision-support utilities
+        # U03 practical grower decision-support utilities + U04 loading/validation refinements coexist
         assert 'data-season-et0="4.05"' in app_js
         assert 'data-season-et0="9.35"' in app_js
         assert "btn-copy-field-summary" in app_js
         assert "pumping-cost-estimator" in app_js
         assert "not verified field savings" in app_js
+        assert "loading_stage_connecting" in app_js
+        assert "validateFarmFormInputs" in app_js
     finally:
         _teardown_client(client, tmp, env_backup)
 

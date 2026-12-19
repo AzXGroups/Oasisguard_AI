@@ -150,7 +150,7 @@ def test_phase81_highres_tablets_orientations_split_screen_touch_dpr_and_safe_ar
                     else None,
                 )
 
-                page.goto(f"{tablet_server}/", wait_until="networkidle")
+                page.goto(f"{tablet_server}/app", wait_until="networkidle")
                 page.wait_for_selector(".kpi-value-pill", timeout=15000)
 
                 m = page.evaluate("""() => {

@@ -65,7 +65,7 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
     health_json = health_resp.json()
     _check(
         "https_health",
-        health_resp.status_code == 200 and health_json.get("version") == "0.8.0",
+        health_resp.status_code == 200 and str(health_json.get("version", "")).startswith("0.8."),
         f"HTTP {health_resp.status_code}, version={health_json.get('version')}",
         results,
     )
@@ -84,7 +84,7 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
     _check(
         "https_meta_and_no_secret_leak",
         meta_r.status_code == 200
-        and meta.get("version") == "0.8.0"
+        and str(meta.get("version", "")).startswith("0.8.")
         and meta.get("public_demo_mode") is True
         and meta.get("internal_auth_enabled") is True
         and not secret_leak,
@@ -92,9 +92,10 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
         results,
     )
 
-    # 2. PWA Shell, Manifest, Service Worker, PNG Icons & iOS Splash
+    # 2. Landing Page (/), PWA Dashboard (/app), Manifest, Service Worker, PNG Icons & iOS Splash
     pwa_paths = [
         ("/", "text/html"),
+        ("/app", "text/html"),
         ("/manifest.json", "manifest"),
         ("/sw.js", "javascript"),
         ("/static/icons/icon-192.png", "image/png"),
@@ -342,7 +343,7 @@ def run_http_smoke(base_url: str, timeout: float = 35.0) -> list[dict[str, Any]]
     rep_hash = rep_r.headers.get("X-OasisGuard-Input-Hash") or ""
     _check(
         "report_export_sha256",
-        rep_r.status_code == 200 and len(rep_hash) == 64 and "0.8.0" in rep_r.text,
+        rep_r.status_code == 200 and len(rep_hash) == 64 and ("0.8." in rep_r.text),
         f"HTTP {rep_r.status_code}, sha256_prefix={rep_hash[:12]}",
         results,
     )
@@ -378,6 +379,9 @@ def run_browser_smoke(base_url: str, shots_dir: Path | None = None) -> list[dict
         page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text}") if msg.type == "error" else None)
 
         page.goto(f"{base}/", wait_until="networkidle", timeout=60000)
+        landing_ok = "Every drop" in page.inner_text("body")
+        _check("browser_landing_page_root", landing_ok, f"landing_hero_present={landing_ok}", results)
+        page.goto(f"{base}/app", wait_until="networkidle", timeout=60000)
         page.wait_for_selector(".kpi-value-pill", timeout=30000)
         if shots_dir:
             page.screenshot(path=str(shots_dir / "staging_desktop_home_en.png"))

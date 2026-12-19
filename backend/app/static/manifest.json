@@ -3,7 +3,7 @@
   "name": "OasisGuard AI — Date Palm Irrigation & Salinity Advisor",
   "short_name": "OasisGuard AI",
   "description": "Mobile-first, bilingual (English & Arabic RTL) date palm irrigation and salinity decision-support assistant for Al Dhafra.",
-  "start_url": "/?source=pwa",
+  "start_url": "/app?source=pwa",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
@@ -43,19 +43,19 @@
     {
       "name": "My Farm",
       "short_name": "Farm",
-      "url": "/?page=my_farm",
+      "url": "/app?page=my_farm",
       "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Farm Simulation",
       "short_name": "Simulation",
-      "url": "/?page=simulation",
+      "url": "/app?page=simulation",
       "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "AI Assistant",
       "short_name": "Assistant",
-      "url": "/?page=assistant",
+      "url": "/app?page=assistant",
       "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]

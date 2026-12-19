@@ -3,17 +3,30 @@
  * NEVER caches /api/* endpoints, non-GET requests, authenticated responses, Set-Cookie,
  * or responses carrying Cache-Control: no-store / private.
  */
-const CACHE_NAME = "oasisguard-shell-v096";
+const CACHE_NAME = "oasisguard-shell-v098";
 const SHELL_ASSETS = [
+  "/app",
+  "/app?source=pwa",
   "/",
   "/manifest.json",
   "/icon.svg",
-  "/static/styles.css?v=0.8.1-r3",
-  "/static/app.js?v=0.8.1-r3",
+  "/static/styles.css?v=0.8.3-u2",
+  "/static/app.js?v=0.8.3-u2",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
   "/static/icons/apple-touch-icon-180.png",
+  "/static/landing/style.css?v=0.8.2-l1",
+  "/static/landing/app.js?v=0.8.2-l1",
+  "/static/landing/water.js?v=0.8.2-l1",
 ];
+
+function isDashboardNavigation(url) {
+  return (
+    url.pathname === "/app" ||
+    url.pathname === "/app/" ||
+    (url.pathname === "/" && (url.searchParams.get("source") === "pwa" || url.searchParams.has("page")))
+  );
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -57,6 +70,21 @@ self.addEventListener("fetch", (event) => {
         }
         return resp;
       })
-      .catch(() => caches.match(event.request))
+      .catch(async () => {
+        const cached = await caches.match(event.request);
+        if (cached) {
+          return cached;
+        }
+        if (event.request.mode === "navigate") {
+          if (isDashboardNavigation(url)) {
+            // Never return the landing page shell for a dashboard navigation request.
+            return (await caches.match("/app")) || (await caches.match("/app?source=pwa"));
+          }
+          if (url.pathname === "/") {
+            return caches.match("/");
+          }
+        }
+        return Response.error();
+      })
   );
 });

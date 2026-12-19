@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="OasisGuard AI is an English and Arabic advisory prototype for irrigation and soil salinity management in Al Dhafra.">
+<meta name="theme-color" content="#101e19">
+<title>OasisGuard AI | Water wisely</title>
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<script>(function(){var s=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true;if(s)window.location.replace('/app'+window.location.search+window.location.hash);})();</script>
+<link rel="stylesheet" href="/static/landing/style.css?v=0.8.2-l1">
+<script defer src="/static/landing/app.js?v=0.8.2-l1"></script>
+<script defer src="/static/landing/water.js?v=0.8.2-l1"></script>
+</head>
+<body>
+<a class="skip" href="#main" data-ar="انتقل إلى المحتوى">Skip to content</a>
+<header class="header">
+ <a href="#" class="brand" aria-label="OasisGuard AI"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>OasisGuard<span class="brand-ai"> AI</span></span></a>
+ <nav aria-label="Main navigation" id="navigation">
+ <a href="#approach" data-ar="كيف يعمل">How it works</a>
+ <a href="#evidence" data-ar="الأدلة">Evidence</a>
+ <a href="#research" data-ar="الأبحاث">Research</a>
+ </nav>
+ <div class="header-actions"><button class="language" id="lang" type="button" aria-label="Switch to Arabic" lang="ar">العربية</button><a class="button compact" href="/app" data-ar="افتح التطبيق">Open app</a></div>
+</header>
+<main id="main">
+<section class="hero" aria-labelledby="hero-heading">
+ <div class="hero-visual"><img src="/static/landing/assets/palms.jpg" alt="Illustration of date palms and desert dunes"></div>
+ <div class="liquid" aria-hidden="true"><canvas id="water"></canvas></div>
+ <div class="hero-content">
+  <p class="eyebrow" data-ar="الظفرة، الإمارات العربية المتحدة">AL DHAFRA · UNITED ARAB EMIRATES</p>
+  <h1 id="hero-heading"><span data-ar="لكل قطرة">Every drop</span> <span class="accent" data-ar="دور في الحياة.">has a purpose.</span></h1>
+  <p class="lead" data-ar="يساعدك أواسيس غارد على تقدير احتياج نخيلك للمياه وفهم متى قد يؤدي خفض الري إلى تراكم الأملاح.">See how much water your date palms need and when cutting irrigation could put their roots at risk from salt.</p>
+  <div class="actions"><a class="button" href="/app" data-ar="جرّب التطبيق المباشر">Try OasisGuard</a><a class="button outline" href="https://youtu.be/G0EWEUMcWp0" data-ar="شاهد العرض التوضيحي">Watch the film</a></div>
+  <p class="micro" data-ar="نموذج إرشادي تجريبي · لا يتطلب تسجيل الدخول · لا يتحكم بالمضخات">Advisory prototype · No sign-in required · No pump control</p>
+ </div>
+ <div class="hero-foot"><a class="hero-next" href="#approach"><span data-ar="اكتشف كيف يعمل">Discover how it works</span><span class="scroll-indicator" aria-hidden="true"></span></a><button id="motion" type="button"><i aria-hidden="true"></i><span>Pause motion</span></button></div>
+</section>
+<section class="section approach" id="approach">
+ <div class="section-heading"><p class="eyebrow" data-ar="المشكلة والحل">THE PROBLEM &amp; THE APPROACH</p><h2 data-ar="التوازن يبدأ تحت سطح التربة.">The balance begins beneath the soil.</h2><p data-ar="الري الزائد يهدر المياه، وتقليل الري دون فحص الملوحة قد يؤدي إلى تراكم الأملاح حول الجذور. لذلك يدرس OasisGuard كلا الأمرين معاً.">Over-irrigation wastes water. Cutting irrigation without considering salinity can allow salts to accumulate around roots. OasisGuard considers both.</p></div>
+ <div class="approach-grid">
+  <div class="root-image"><div class="cutaway"><img src="/static/landing/assets/drip.jpg" loading="lazy" alt="Illustrative date palm root-zone and drip irrigation diagram"><div class="drippers" aria-hidden="true"><i></i><i></i><i></i></div></div><small data-ar="رسم توضيحي لمنطقة الجذور">Illustrative root-zone diagram</small></div>
+  <div class="process">
+   <article><span class="process-symbol" aria-hidden="true">☼</span><div><h3 data-ar="فهم ظروف المزرعة">Understand the farm</h3><p data-ar="إدخال عدد النخيل والري وملوحة المياه وبيانات الطقس.">Enter palm count, irrigation, water salinity and weather inputs.</p></div></article>
+   <article><span class="process-symbol" aria-hidden="true">≈</span><div><h3 data-ar="حساب الاحتياج والمخاطر">Calculate demand and risk</h3><p data-ar="تقديرات علمية مستندة إلى FAO مع فحوص مخاطر الملوحة وعدم اليقين.">FAO-based calculations estimate crop demand, with salinity and uncertainty checks.</p></div></article>
+   <article><span class="process-symbol" aria-hidden="true">✓</span><div><h3 data-ar="اختيار الخطوة التالية بحذر">Choose the next step carefully</h3><p data-ar="إرشادات عملية وتحليل علمي وصوت بالعربية والإنجليزية عند توفره. تُحجب التوصيات غير الآمنة حتى تتحقق القياسات اللازمة.">Practical guidance, scientific analysis and bilingual voice where available. Unsafe recommendations are withheld pending appropriate checks.</p></div></article>
+  </div>
+ </div>
+</section>
+<section id="evidence" class="quick-stat" aria-label="Modeled results summary">
+ <div class="stat"><strong>21.4<span>%</span></strong><p data-ar="انخفاض مُحاكى في مياه الري">modeled irrigation reduction</p></div>
+ <div class="stat"><strong>365</strong><p data-ar="يوماً من محاكاة الطقس التاريخي">days of historical-weather simulation</p></div>
+ <div class="stat"><strong>938.2 <small>m³</small></strong><p data-ar="الفرق السنوي في سيناريو المحاكاة">annual difference in the simulation</p></div>
+ <p class="stat-note" data-ar="استناداً إلى سيناريو افتراضي للري الزائد؛ لم تُقَس وفورات المياه في مزرعة حقيقية.">Synthetic over-irrigation scenario. Savings have not been measured on a real farm.</p>
+</section>
+<section class="section evidence">
+ <div class="section-heading"><p class="eyebrow" data-ar="النتيجة المُحاكاة">MODELED EVIDENCE</p><h2 data-ar="مياه يمكن الحفاظ عليها.">Water we could conserve.</h2><p data-ar="محاكاة سنة كاملة لسيناريو ري زائد باستخدام بيانات طقس ليوا لعام 2025.">A full-year over-irrigation test scenario using 2025 Liwa historical weather data.</p></div>
+ <div class="evidence-layout">
+ <div class="comparison"><div class="period" role="group" aria-label="Time period"><button type="button" data-mode="year" aria-pressed="true" data-ar="سنوياً">Yearly</button><button type="button" data-mode="day" aria-pressed="false" data-ar="المتوسط اليومي">Daily average</button></div>
+ <div class="big-result"><strong>21.4%</strong><span data-ar="انخفاض مُحاكى">modeled reduction</span></div>
+ <div class="bar-row"><div><span data-ar="الري الأساسي">Baseline irrigation</span><bdi>4,380 m³/year</bdi></div><div class="bar-track"><div class="bar baseline"></div></div></div>
+ <div class="bar-row"><div><span data-ar="سيناريو OasisGuard">OasisGuard scenario</span><bdi>3,441.8 m³/year</bdi></div><div class="bar-track"><div class="bar improved"></div></div></div>
+ <p class="disclosure" data-ar="هذه نتيجة حسابية لبيانات وسيناريو افتراضيين، وليست وفراً مقاساً ميدانياً أو ضماناً لأداء مزرعة فعلية.">This is a modeled result using a synthetic farm scenario, not measured field savings or a guarantee for an actual farm.</p>
+ </div>
+ <div class="guardrail"><div class="shield" aria-hidden="true">✓</div><h3 data-ar="الحفاظ على النخيل أولاً.">Protect palms first.</h3><p data-ar="عندما تشير الملوحة أو البيانات غير الكافية إلى مخاطر، لا يعامل التطبيق خفض الري كإجراء آمن؛ بل يوصي بالتحقق الميداني ومراجعة اختصاصي.">When salinity or missing measurements signal risk, the app does not treat irrigation reduction as safe. It recommends field checks and specialist review.</p><p class="guardrail-foot" data-ar="النتائج إرشادية؛ لا أجهزة استشعار متصلة ولا تحكم آلي.">Advisory only. No connected sensors or automated actuation.</p></div>
+ </div>
+</section>
+<section id="research" class="section research">
+ <div class="section-heading"><p class="eyebrow" data-ar="المشروع والأبحاث">PROJECT &amp; RESEARCH</p><h2 data-ar="افتح الأدلة بنفسك.">Explore the evidence yourself.</h2><p data-ar="التطبيق والأبحاث والتحقق العددي متاحة للمراجعة، مع توضيح حدود النموذج والاختبارات.">The working MVP, research and numerical verification are available for review, with explicit prototype and testing limitations.</p></div>
+ <div class="resources">
+  <a href="https://github.com/AzXGroups/Oasisguard_AI"><span data-ar="مستودع المشروع العام">Public GitHub repository</span><small data-ar="الشيفرة والتوثيق وسجل الإصدار">Source, documentation and release history</small><span class="resource-action" data-ar="افتح المستودع">View repository</span></a>
+  <a href="https://github.com/AzXGroups/Oasisguard_AI/blob/main/researches/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf"><span data-ar="ملف البحث العلمي">Scientific research dossier</span><small data-ar="المنهجية والمراجع والحدود">Methodology, references and limitations</small><span class="resource-action" data-ar="افتح البحث">View report</span></a>
+  <a href="https://github.com/AzXGroups/Oasisguard_AI/blob/main/researches/docs/OasisGuard_AI_Numerical_Verification_Report.pdf"><span data-ar="تقرير التحقق العددي">Numerical verification report</span><small data-ar="التحقق من الحسابات والسيناريوهات">Calculation and scenario checks</small><span class="resource-action" data-ar="افتح التقرير">View report</span></a>
+ </div>
+ <p class="research-note" data-ar="تتضمن وثائق المشروع أيضاً مراجعات استخدام نوعية من أشخاص خارج الفريق. وهي ليست تحققاً زراعياً ميدانياً.">The project documentation also includes external qualitative usability reviews. These are not agricultural field validation.</p>
+</section>
+<section class="final-cta">
+ <div><p class="eyebrow" data-ar="جرّب النموذج الأولي">TRY THE PROTOTYPE</p><h2 data-ar="قرارات ري أوضح تبدأ هنا.">Make irrigation decisions clearer.</h2><p data-ar="جرّب سيناريو المزرعة الافتراضية واستكشف الإرشادات والمحاكاة بنفسك.">Open the synthetic farm scenario and explore guidance and simulation for yourself.</p></div><a class="button pale" href="/app" data-ar="افتح OasisGuard AI">Open OasisGuard AI</a>
+</section>
+</main>
+<footer><span class="footer-brand">OasisGuard AI</span><span data-ar="فريق AzX · مسار البيئة · نموذج إرشادي تجريبي">Team AzX · Environment track · Advisory prototype</span><a href="https://github.com/AzXGroups/Oasisguard_AI">GitHub</a></footer>
+</body>
+</html>

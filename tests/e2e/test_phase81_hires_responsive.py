@@ -121,7 +121,7 @@ def test_phase81_all_eight_resolutions_and_zoom_scaling_matrix(hires_server: str
             ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=is_mob, has_touch=is_mob)
             page = ctx.new_page()
             page.on("pageerror", lambda err: errors.append(f"{name} pageerror: {err}"))
-            page.goto(f"{hires_server}/", wait_until="networkidle")
+            page.goto(f"{hires_server}/app", wait_until="networkidle")
             page.wait_for_selector(".kpi-value-pill", timeout=15000)
 
             metrics = page.evaluate("""() => {
@@ -163,7 +163,7 @@ def test_phase81_all_eight_resolutions_and_zoom_scaling_matrix(hires_server: str
             )
             page = ctx.new_page()
             page.on("pageerror", lambda err: errors.append(f"{label} pageerror: {err}"))
-            page.goto(f"{hires_server}/", wait_until="networkidle")
+            page.goto(f"{hires_server}/app", wait_until="networkidle")
             page.wait_for_selector(".kpi-value-pill", timeout=15000)
 
             zm = page.evaluate("""() => {
@@ -198,7 +198,7 @@ def test_phase81_three_browsers_4k_5k_en_ar_and_all_six_pages(hires_server: str,
         page.on("pageerror", lambda err: errors.append(f"{engine_name} pageerror: {err}"))
         page.on("console", lambda msg: errors.append(f"{engine_name} console.{msg.type}: {msg.text}") if msg.type == "error" else None)
 
-        page.goto(f"{hires_server}/", wait_until="networkidle")
+        page.goto(f"{hires_server}/app", wait_until="networkidle")
         page.wait_for_selector(".kpi-value-pill", timeout=15000)
 
         # Verify all 6 dashboard pages in English

@@ -1,6 +1,6 @@
 # OasisGuard AI — Genuine External Usability Testing Results
 
-> **Status**: **3 genuine external qualitative usability sessions recorded (`U01`, `U02`, `U03`).**  
+> **Status**: **4 genuine external qualitative usability sessions recorded (`U01`, `U02`, `U03`, `U04`).**  
 > **Integrity Notice**: Recorded strictly as received from real external participants. Numerical ratings and task completion times were **not collected** in these qualitative sessions and are explicitly marked *Not collected* (never fabricated).  
 > **Scope Boundary**: These qualitative reviews provide evidence of usability, accessibility, and improvement opportunities — they do **not** constitute scientific field validation or evidence of measured water savings.
 
@@ -13,6 +13,7 @@
 | `U01` | 2026-12-15 | Environmental engineer | Verbal (Google Meet) | *Not collected (qualitative only)* | Improve the UI/UX and simplify the platform so farmers with limited technical knowledge can understand and use it more easily. |
 | `U02` | 2026-12-15 | Engineering student | Written feedback | *Not collected (qualitative only)* | *"The project is strong, but a few improvements would make it clearer and easier to use. Please explain the difference between the daily water-need figures, clarify why the system recommends consulting an agricultural specialist even when salinity risk is low, and define technical terms such as 'baseline irrigation' in simple language. Some explanations could also be shortened or organized into bullet points, and the sample weather data should be presented more clearly."* |
 | `U03` | 2026-12-18 | External user with practical farming experience *(specific role and experience to be confirmed)* | Qualitative review of working application | *Not collected (qualitative only)* | Found the bilingual interface visually appealing and irrigation figures generally understandable (initial per-palm vs. whole-farm confusion resolved by the app's existing explanation feature). Appreciated soil/drip checks before reducing water, voice-assisted guidance (especially for older farmers), and AI Assistant clarification. Questioned whether synthetic demo volumes reflect real summer/saline-groundwater conditions, reinforcing the need for site-specific field calibration. Suggested future enhancements (recorded below; **not claimed as implemented**). |
+| `U04` | 2026-12-19 | External tester *(anonymous)* | Qualitative usability review | *Not collected (qualitative only)* | Noted uncertainty during loading/calculation stages without stage-specific progress text, and requested clearer field-level input validation highlighting invalid fields beside the input, distinguishing impossible values from unusual-but-valid values, and retaining entered values on error. |
 
 ---
 
@@ -50,3 +51,19 @@
   6. Affordable physical sensor integration
 - **Outcome**: Provides qualitative evidence of usability, accessibility, potential agricultural relevance, and opportunities for improvement. It does **not** constitute scientific field validation or evidence of measured water savings.
 - **Status**: **Feedback recorded for future development. No implementation of the newly suggested features is claimed.**
+
+---
+
+## 4. `U04` — External Usability Review: Loading Clarity & Input Validation Refinement
+
+- **Date**: 19 December 2026
+- **Reviewer**: Anonymous external tester (identity omitted).
+- **Method**: Qualitative usability review of the working OasisGuard AI application.
+- **Genuine Observations**:
+  1. Generic loading text made it unclear whether the app was connecting, validating inputs, calculating water demand, or preparing guidance.
+  2. Farm input validation needed clearer inline field highlighting and error messages beside the affected inputs, distinction between impossible values and unusual-but-valid values, and retention of entered values when validation fails.
+- **Implemented Changes (`v0.8.3` development branch — EN & AR RTL, Desktop & Mobile)**:
+  - **Sequential Actual-Stage Loading Indicators (`backend/app/static/app.js`, `styles.css`, `index.html`)**: Replaced static loading text with real-time stage updates (`Connecting to OasisGuard…` → `Validating farm inputs…` → `Calculating water requirements…` → `Preparing irrigation guidance…`, plus Arabic equivalents) reflecting only the active processing stage with zero artificial delays or fake progress bars.
+  - **Two-Tier Field Validation (`backend/app/static/app.js`, `styles.css`)**: Added inline field highlighting (`.field-invalid` / `.field-warning`), `aria-invalid`, `aria-describedby` messages directly beside affected inputs, and a form summary banner distinguishing impossible values (blocked with entered values retained) from unusual-but-valid values (amber warning allowing calculation). Preserved `step="any"` decimal inputs (`ET₀=3.77`, custom irrigation), scientific bounds, and Android PWA scrolling.
+- **Verification**: Covered by targeted Playwright regression tests (`tests/e2e/test_v083_usability_refinement.py`) and the full QA release gate (`scripts/run_qa_audit.py`) across English/Arabic RTL, desktop, and mobile emulation.
+- **Scope Boundary**: This review provides qualitative usability evidence only; it does **not** constitute scientific field validation or evidence of measured field water savings.
