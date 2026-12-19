@@ -11,6 +11,7 @@
 
 | Resource | Link | Details |
 | :--- | :--- | :--- |
+| **Official Judges' Guide & Rubric Map** | **[`JUDGES.md`](JUDGES.md)** | **Start here**: 60-second walkthrough, Mermaid architecture, real vs. simulated matrix, `U01`–`U05` evidence & rubric map |
 | **Live Production MVP** | **[https://oasisguard-ai-demo.onrender.com/](https://oasisguard-ai-demo.onrender.com/)** · **[Direct Dashboard (`/app`)](https://oasisguard-ai-demo.onrender.com/app)** | Animated bilingual overview at `/` + full 6-view FastAPI Responsive PWA at `/app` (EN LTR & AR RTL, Cloud Voice) |
 | **Final Demonstration Video (`1080p`)** | **[Watch on YouTube](https://youtu.be/G0EWEUMcWp0)** · [GitHub Release `v0.8.1`](https://github.com/AzXGroups/Oasisguard_AI/releases/tag/v0.8.1) | `3m 46s` genuine live production footage (Desktop + Mobile AR RTL, `Charon` narration, synced subtitles) |
 | **Demo Transcript, Subtitles & Verification** | [`docs/demo/OasisGuard_Final_Narration_Transcript.md`](docs/demo/OasisGuard_Final_Narration_Transcript.md) · [`OasisGuard_Final_Subtitles.srt`](docs/demo/OasisGuard_Final_Subtitles.srt) · [`VERIFICATION_SUMMARY.md`](docs/demo/VERIFICATION_SUMMARY.md) | Timestamped narration, 36-cue SRT, and `ffprobe` / listening verification summary |
