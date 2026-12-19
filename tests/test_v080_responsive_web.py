@@ -39,11 +39,15 @@ def test_responsive_pwa_assets_and_api_report_and_virtual_farm_endpoints():
         app = create_app()
         client = TestClient(app)
         try:
-            # 1. Static responsive PWA shell & custom date palm assets
+            # 1. Static responsive PWA shell, landing page & custom date palm assets
             for path, expected_sub in (
-                ("/", "OasisGuard AI"),
+                ("/", "Every drop"),
+                ("/app", "OasisGuard AI"),
                 ("/static/styles.css", "--forest"),
                 ("/static/app.js", "refreshAnalysis"),
+                ("/static/landing/style.css", "--forest"),
+                ("/static/landing/app.js", "og-overview-language"),
+                ("/static/landing/water.js", "makeDroplet"),
                 ("/manifest.json", "OasisGuard AI"),
                 ("/icon.svg", "<svg"),
                 ("/sw.js", "CACHE_NAME"),
@@ -56,12 +60,14 @@ def test_responsive_pwa_assets_and_api_report_and_virtual_farm_endpoints():
             # HTML/SW/JS/CSS responses enforce revalidation without breaking offline SW shell caching.
             import re
 
-            html_resp = client.get("/")
+            landing_resp = client.get("/")
+            html_resp = client.get("/app")
             sw_resp = client.get("/sw.js")
             js_resp = client.get("/static/app.js")
             css_resp = client.get("/static/styles.css")
             for resp_obj, label in (
-                (html_resp, "/"),
+                (landing_resp, "/"),
+                (html_resp, "/app"),
                 (sw_resp, "/sw.js"),
                 (js_resp, "/static/app.js"),
                 (css_resp, "/static/styles.css"),

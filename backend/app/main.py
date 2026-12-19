@@ -119,11 +119,21 @@ def create_app() -> FastAPI:
             # Never allow browsers, reverse proxies, or Service Workers to cache API or session responses
             response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
             response.headers["Pragma"] = "no-cache"
-        elif path in ("/", "/sw.js", "/static/app.js", "/static/styles.css") and response.status_code == 200:
-            # Always revalidate HTML shell, service worker, and frontend JS/CSS across CDN/browser caches
+        elif path in (
+            "/",
+            "/app",
+            "/app/",
+            "/sw.js",
+            "/static/app.js",
+            "/static/styles.css",
+            "/static/landing/style.css",
+            "/static/landing/app.js",
+            "/static/landing/water.js",
+        ) and response.status_code == 200:
+            # Always revalidate HTML shells, service worker, and frontend JS/CSS across CDN/browser caches
             # (without no-store so offline PWA shell caching in sw.js remains intact).
             response.headers["Cache-Control"] = "no-cache, must-revalidate"
-        elif path.startswith("/static/assets/") and response.status_code == 200:
+        elif (path.startswith("/static/assets/") or path.startswith("/static/landing/assets/")) and response.status_code == 200:
             response.headers.setdefault("Cache-Control", "public, max-age=86400")
         return response
 
@@ -1054,10 +1064,25 @@ def create_app() -> FastAPI:
             headers={"Cache-Control": "no-cache, must-revalidate"},
         )
 
-    @app.get("/", include_in_schema=False)
+    @app.get("/app", include_in_schema=False)
+    @app.get("/app/", include_in_schema=False)
     def dashboard():
         return FileResponse(
             static_dir / "index.html",
+            headers={"Cache-Control": "no-cache, must-revalidate"},
+        )
+
+    @app.get("/", include_in_schema=False)
+    def root(request: Request):
+        # Preserve legacy PWA launches (/?source=pwa) and dashboard deep links (/?page=...).
+        params = request.query_params
+        if params.get("source") == "pwa" or "page" in params:
+            return FileResponse(
+                static_dir / "index.html",
+                headers={"Cache-Control": "no-cache, must-revalidate"},
+            )
+        return FileResponse(
+            static_dir / "landing" / "index.html",
             headers={"Cache-Control": "no-cache, must-revalidate"},
         )
 

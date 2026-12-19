@@ -95,7 +95,7 @@ def test_phase8_no_stale_overwrite_no_mixed_language_and_xss_safe_markdown(phase
         page.on("pageerror", lambda err: errors.append(f"pageerror: {err}"))
         page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text}") if msg.type == "error" else None)
 
-        page.goto(f"{phase8_server}/", wait_until="networkidle")
+        page.goto(f"{phase8_server}/app", wait_until="networkidle")
         page.wait_for_selector(".kpi-value-pill", timeout=12000)
 
         # 1. Stale dashboard prevention: delay a slow request for Normal while quickly switching to Excess (12,000 L/day)
@@ -190,7 +190,7 @@ def test_phase8_parallel_startup_has_no_session_race_and_hist_sim_renders_365d_t
         page.on("response", lambda r: copilot_statuses.append(r.status) if "/api/v1/copilot/chat" in r.url else None)
         page.route("**/api/v1/session/demo", _delay_session)
 
-        page.goto(f"{phase8_server}/", wait_until="domcontentloaded")
+        page.goto(f"{phase8_server}/app", wait_until="domcontentloaded")
         # Immediately switch to AI Assistant and submit while /session/demo is still delayed in parallel bootstrap!
         page.wait_for_selector("#desktop-nav button[data-page='assistant']", timeout=8000)
         page.click("#desktop-nav button[data-page='assistant']")

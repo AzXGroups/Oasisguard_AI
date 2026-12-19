@@ -135,7 +135,7 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         page = d_ctx.new_page()
         page.on("pageerror", lambda err: errors.append(f"desktop pageerror: {err}"))
         page.add_init_script(MOCK_VOICES_SCRIPT)
-        page.goto(f"{voice_server}/", wait_until="networkidle")
+        page.goto(f"{voice_server}/app", wait_until="networkidle")
         page.wait_for_selector("#btn-home-speak", timeout=12000)
 
         page.click("#btn-home-speak")
@@ -317,7 +317,7 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         mpage = m_ctx.new_page()
         mpage.on("pageerror", lambda err: errors.append(f"mobile pageerror: {err}"))
         mpage.add_init_script(MOCK_VOICES_SCRIPT)
-        mpage.goto(f"{voice_server}/", wait_until="networkidle")
+        mpage.goto(f"{voice_server}/app", wait_until="networkidle")
         mpage.wait_for_selector(".kpi-value-pill", timeout=12000)
 
         mpage.locator(".mobile-bar button[data-lang-btn='ar']").tap()
@@ -348,7 +348,7 @@ def test_natural_voice_desktop_en_and_mobile_ar_with_guardrails(voice_server: st
         fb_page = fb_ctx.new_page()
         fb_page.on("pageerror", lambda err: errors.append(f"fallback pageerror: {err}"))
         fb_page.add_init_script("(() => { delete window.speechSynthesis; })();")
-        fb_page.goto(f"{voice_server}/", wait_until="networkidle")
+        fb_page.goto(f"{voice_server}/app", wait_until="networkidle")
         fb_page.wait_for_selector("#btn-home-speak", timeout=12000)
         assert fb_page.is_disabled("#btn-home-speak")
         assert fb_page.is_disabled("#btn-home-stop")
@@ -453,7 +453,7 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
 
         page.route("**/api/v1/tts/synthesize", tts_route)
 
-        page.goto(f"{voice_server}/", wait_until="networkidle")
+        page.goto(f"{voice_server}/app", wait_until="networkidle")
         page.wait_for_selector("#btn-home-speak", timeout=12000)
 
         # 1. STRICT ON-DEMAND CHECK: zero TTS requests before user presses Listen!
@@ -538,7 +538,7 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
           Object.defineProperty(window, 'speechSynthesis', { value: synthMock, configurable: true, writable: true });
           Object.defineProperty(window, 'Audio', { value: BlockedOnceAudio, configurable: true, writable: true });
         })();""")
-        ipage.goto(f"{voice_server}/", wait_until="networkidle")
+        ipage.goto(f"{voice_server}/app", wait_until="networkidle")
         ipage.wait_for_selector("#btn-home-speak", timeout=12000)
 
         # Listen -> Stop fires 'interrupted' -> status MUST stay hidden (never 'Voice playback unavailable')!
@@ -572,7 +572,7 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
                 body=json.dumps({"enabled": True, "ready": True, "api_key_configured": True, "browser_fallback_available": True}),
             ),
         )
-        ipage.goto(f"{voice_server}/", wait_until="networkidle")
+        ipage.goto(f"{voice_server}/app", wait_until="networkidle")
         ipage.wait_for_selector("#btn-home-speak", timeout=12000)
         ipage.locator("#btn-home-speak").tap()
         ipage.wait_for_selector("#btn-home-pause", state="visible", timeout=8000)
@@ -651,7 +651,7 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
             )[-1],
         )
 
-        vpage.goto(f"{voice_server}/", wait_until="networkidle")
+        vpage.goto(f"{voice_server}/app", wait_until="networkidle")
         vpage.wait_for_selector("#home-voice-select", timeout=12000)
 
         # Verify all 3 voices present, Charon default, 0px mobile overflow, and preview calls /tts/preview with selected voice
@@ -676,7 +676,7 @@ def test_optional_gemini_tts_on_demand_caching_controls_and_automatic_fallback(v
                 body=json.dumps({"enabled": False, "ready": False, "api_key_configured": False, "browser_fallback_available": True}),
             ),
         )
-        vpage.goto(f"{voice_server}/", wait_until="networkidle")
+        vpage.goto(f"{voice_server}/app", wait_until="networkidle")
         vpage.wait_for_selector("#home-voice-select", timeout=12000)
         # Persisted voice selection survives reload
         assert vpage.locator("#home-voice-select").input_value() == "Aoede"

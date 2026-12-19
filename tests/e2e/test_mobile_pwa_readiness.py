@@ -145,7 +145,7 @@ def test_mobile_pwa_android_chrome_offline_timeout_session_recovery_and_voice(mo
           Object.defineProperty(window, 'webkitSpeechRecognition', { value: MockDeniedSR, configurable: true, writable: true });
         })();""")
 
-        page.goto(f"{mobile_pwa_server}/", wait_until="networkidle")
+        page.goto(f"{mobile_pwa_server}/app", wait_until="networkidle")
         page.wait_for_selector(".kpi-value-pill", timeout=12000)
         time.sleep(0.5)
         page.screenshot(path=str(SHOTS_DIR / "android_emul_home_en.png"), full_page=False)
@@ -265,7 +265,7 @@ def test_mobile_pwa_ios_webkit_safari_emulation_rtl_and_safe_areas(mobile_pwa_se
         page.on("pageerror", lambda err: errors.append(f"pageerror: {err}"))
         page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text}") if msg.type == "error" else None)
 
-        page.goto(f"{mobile_pwa_server}/", wait_until="networkidle")
+        page.goto(f"{mobile_pwa_server}/app", wait_until="networkidle")
         page.wait_for_selector(".kpi-value-pill", timeout=12000)
 
         # Verify Apple touch icon & splash links exist in head
@@ -397,7 +397,7 @@ def test_mobile_pwa_touch_scroll_no_trap_and_standalone_viewport(mobile_pwa_serv
         # 2. Desktop regression check (1440x900)
         dctx = browser.new_context(viewport={"width": 1440, "height": 900})
         dpage = dctx.new_page()
-        dpage.goto(f"{mobile_pwa_server}/", wait_until="networkidle")
+        dpage.goto(f"{mobile_pwa_server}/app", wait_until="networkidle")
         dpage.wait_for_selector(".kpi-value-pill", timeout=12000)
         desk = dpage.evaluate("""() => ({
           sidebarDisplay: getComputedStyle(document.querySelector('.sidebar')).display,

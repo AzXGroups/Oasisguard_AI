@@ -331,7 +331,7 @@ def test_cross_browser_matrix_a11y_and_performance(
         page.on("console", lambda msg: browser_errors.append(f"console.{msg.type}: {msg.text}") if msg.type == "error" else None)
 
         t_start = time.perf_counter()
-        page.goto(f"{live_api_server}/", wait_until="networkidle")
+        page.goto(f"{live_api_server}/app", wait_until="networkidle")
         page.wait_for_selector(".kpi-value-pill", timeout=12000)
         time_to_kpi_ms = round((time.perf_counter() - t_start) * 1000.0, 1)
 
@@ -435,7 +435,7 @@ def test_cross_browser_interactive_flows_and_error_recovery(
             else None,
         )
 
-        page.goto(f"{live_api_server}/", wait_until="networkidle")
+        page.goto(f"{live_api_server}/app", wait_until="networkidle")
         page.wait_for_selector(".kpi-value-pill", timeout=12000)
 
         # 1. Dynamic live API recalculation (Normal 8,000 -> Excess 12,000 -> Normal)
