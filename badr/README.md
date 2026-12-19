@@ -1,11 +1,23 @@
-# Badr — Final Scientific Research, System Modeling & Live Demo Verification (`v0.8.1`)
+# Badr — Final Scientific Research, System Modeling & Rubric Evidence Index (`v0.8.1`)
 
-This directory contains the finalized `v0.8.1` scientific report, live empirical/simulation figures, 26-source verified bibliography, typeset 15-page PDF dossier, and live multi-device responsive demo showcase aligned with the completed **OasisGuard AI `v0.8.1`** release (**full `222 / 222` automated test gate passed on `9505f8c`, followed by `7` targeted tests for production hotfix `2414738`**, + `19 / 19` live HTTPS staging checks + `3` genuine external qualitative user reviews `U01`–`U03`, with `U03` framed strictly as **practical user feedback rather than formal agronomic validation**).
+This directory contains the finalized `v0.8.1` scientific report, independent numerical verification report, live empirical/simulation figures, 26-source verified bibliography, typeset 15-page PDF dossier, and live multi-device responsive demo showcase aligned with the completed **OasisGuard AI `v0.8.1`** release (**full `222 / 222` automated test gate passed on `9505f8c`, followed by `7` targeted tests for production hotfix `2414738`**, + `19 / 19` live HTTPS staging checks + `3` genuine external qualitative user reviews `U01`–`U03`, with `U03` framed strictly as **practical user feedback rather than formal agronomic validation**).
 
 - **Live Production App**: [https://oasisguard-ai-demo.onrender.com/](https://oasisguard-ai-demo.onrender.com/) (Staging: [https://oasisguard-ai-staging.onrender.com/](https://oasisguard-ai-staging.onrender.com/))
 - **Final Demonstration Video (`1080p`, `3m 46s`)**: [Watch on YouTube (`G0EWEUMcWp0`)](https://www.youtube.com/watch?v=G0EWEUMcWp0) · [GitHub Release `v0.8.1` Asset](https://github.com/AzXGroups/Oasisguard_AI/releases/tag/v0.8.1) · [Narration Transcript](../docs/demo/OasisGuard_Final_Narration_Transcript.md)
 
 [![OasisGuard AI Final Demonstration Video — Watch on YouTube](../docs/demo/OasisGuard_Final_Demo_Thumbnail.png)](https://www.youtube.com/watch?v=G0EWEUMcWp0)
+
+---
+
+## Tatweer Final Judging Rubric Traceability (`100 Points`)
+
+| Judging Criterion | Weight | Where Verified in Repository & `badr/` |
+| :--- | :---: | :--- |
+| **1. Working MVP** | **30 pts** | Live PWA (`oasisguard-ai-demo.onrender.com`), YouTube `1080p` demo (`G0EWEUMcWp0`), [`TEST_REPORT.md`](../TEST_REPORT.md) (`222/222` on `9505f8c` + `7` hotfix tests on `2414738`), [`docs/OasisGuard_AI_Numerical_Verification_Report.pdf`](docs/OasisGuard_AI_Numerical_Verification_Report.pdf), and live screenshots below. |
+| **2. Problem & Fit** | **20 pts** | Section 1 of [`docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf) (Liwa hydrogeology via IWMI Report 15, UAE date palm salinity trials via Al-Muaini et al. 2019a,b, and clear Al Dhafra grower/supervisor/specialist personas in root [`README.md`](../README.md)). |
+| **3. Evidence from Real Users** | **20 pts** | Section 6.2 of [`docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf) and [`docs/usability_results_template.md`](../docs/usability_results_template.md) documenting `U01` & `U02` (5 shipped EN/AR clarity changes) and `U03` (practical farming user feedback & roadmap). |
+| **4. Novelty** | **15 pts** | Coupling FAO-56 water demand + exact FAO-29 `40-30-20-10` monotone target inversion (`S2_target`) + shared-draw CRN Monte Carlo `p05–p95` bands + counterfactual next-measurement ranking + strict `EC_bulk ≠ lab ECe` quarantine in a zero-install Arabic RTL / `Charon` voice PWA (see differentiation matrix in root [`README.md`](../README.md)). |
+| **5. Feasibility & Impact** | **15 pts** | Zero-hardware Phase 1 deployment (`~$0–$7/mo` single Docker container using routine water/soil checks) + documented Phase 2 read-only solar ESP32-S3 pilot architecture (`~$130–$220` estimated off-the-shelf BOM in [`docs/iot_hardware_architecture.md`](../docs/iot_hardware_architecture.md)) + 365-day 2025 Liwa ERA5 impact simulation (Section 4 of [`docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf)). |
 
 ---
 
