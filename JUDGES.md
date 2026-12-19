@@ -25,23 +25,24 @@
 
 *(Note: On Render's free tier, the first request after 15 minutes of inactivity may take ~20–40 seconds to wake the container.)*
 
-1. **Normal Conditions (`Home` on `/app`)**:
+1. **Immediate 2025 Annual Benchmark Discovery (`Home` → `Simulation`)**:
    - Open **[https://oasisguard-ai-demo.onrender.com/](https://oasisguard-ai-demo.onrender.com/)** and click **`Try OasisGuard`** (or open **`/app`** directly).
-   - Confirm **`Demo farm · Normal conditions`** is selected: crop water need is `6,352.9 L/day` (`127.1 L/palm/day`), current baseline is `8,000 L/day`, and `ECw = 2.5 dS/m` yields modeled steady-state `ECe_ss = 3.27 dS/m`.
-   - Click **`🔊 Listen to today's summary`** to test the single state-aware `Charon` audio button (`Idle` → `Preparing audio…` → `Stop audio` → `Idle`).
-2. **Excess Irrigation & 365-Day Simulation (`Simulation`)**:
-   - Switch the top farm selector to **`Demo farm · Excess irrigation`** (`12,000 L/day`, `ECw = 1.2 dS/m`).
-   - Open **`Simulation`**, test the 1-click **Al Dhafra seasonal `ET₀` presets** (`Winter 4.05` → `Summer 9.35 mm/day`), and click **`Run full 2025 comparison`**.
-   - Verify the 365-day Liwa ERA5 result: **`4,380 m³/year`** (Fixed Baseline `S0`) → **`3,441.8 m³/year`** (Uncertainty-Aware `Phase B`), a **`21.42%` modeled reduction** (`938.2 m³/year` modeled difference, `0` nominal water/salinity failures in simulation — *modeled potential, not measured field savings*).
-3. **High Salinity Lockout (`Home` / `Advanced Analytics`)**:
+   - Under **`Demo farm · Normal conditions`**, confirm crop water need is `6,352.9 L/day` (`127.1 L/palm/day`), baseline is `8,000 L/day`, and `ECw = 2.5 dS/m` yields modeled `ECe_ss = 3.27 dS/m`. Click **`🔊 Listen to today's summary`** to hear the single state-aware `Charon` audio button (`Idle` → `Preparing audio…` → `Stop audio` → `Idle`).
+   - Right on **Home**, locate the **2025 Full-Year Comparison (Liwa, 365 Days)** card and click **`Run 2025 Excess-Irrigation Comparison`**. This switches to `Demo farm · Excess irrigation`, opens **Simulation** directly at the 2025 comparison card (above Virtual Field Station), and runs the full 365-day Liwa ERA5 simulation.
+2. **Core Scientific Contrast — Crop-Only Salt Trap vs. Uncertainty-Aware OasisGuard (`Simulation`)**:
+   - Inspect the **365-Day Policy Takeaway** banner and table for the synthetic Excess Irrigation benchmark (`12,000 L/day`, `ECw = 1.2 dS/m`):
+     - **Fixed Baseline (`S0`)**: **`4,380 m³/year`** (over-irrigates across cooler months; `13` nominal water-deficit / `22` nominal salt-exceedance days).
+     - **Crop-Only (`S1, LF = 0`)**: **`2,690 m³/year`** — saves water naively, but suffers **`365 / 365` nominal modeled salt-failure days** because zero leaching lets root-zone salt accumulate.
+     - **Uncertainty-Aware OasisGuard (`Phase B`)**: **`3,441.8 m³/year`** — **`21.42%` modeled reduction** vs. fixed baseline (`938.2 m³/year` modeled difference) with **`0` nominal water-demand or salt-failure days** *(synthetic demonstration screening, not field-measured savings; specialist review required)*.
+   - Also test the 1-click **Al Dhafra seasonal `ET₀` presets** (`Winter 4.05` → `Summer 9.35 mm/day`).
+3. **High Salinity Safety Lockout (`Home` / `Advanced Analytics`)**:
    - Switch the top selector to **`Demo farm · High salinity`** (`ECw = 10.0 dS/m`).
    - Observe the red non-overridable safety banner (**"High modeled salt risk — do not reduce irrigation"**) withholding water-reduction advice pending lab `ECe` and specialist review.
-4. **AI Assistant & Guardrails (`AI Assistant`)**:
-   - Open **`AI Assistant`**, ask *"Can I reduce irrigation today?"* (in **Practical Guidance** or **Scientific Analysis** mode), and verify the reply cites the active deterministic engine snapshot and preserves safety caveats. Toggle **`العربية`** in the top bar to verify full native Arabic RTL layout.
+4. **AI Assistant & Arabic RTL (`AI Assistant`)**:
+   - Open **`AI Assistant`**, ask *"Can I reduce irrigation today?"*, and verify the reply cites the active deterministic engine snapshot and preserves safety caveats. Toggle **`العربية`** in the top bar for native Arabic RTL layout.
 5. **Virtual Field Station Sensor Failure & Recovery (`Simulation` → `AI Assistant`)**:
    - In **`Simulation`**, scroll to **Virtual Field Station (`SIMULATED TELEMETRY`)**, select **`Normal Conditions`**, and click **`Analyze Simulated Telemetry`** (`8,256 L/day`, `ECw ≈ 2.48 dS/m`; `Bulk EC as Lab ECe: No (Blocked)`).
-   - Switch the Virtual Field Station scenario to **`Sensor Failure`** and click **`Step`**.
-   - Verify the retained analysis is labeled **`Last valid analysis — outdated telemetry`** (Arabic: **`آخر تحليل صالح — بيانات استشعار قديمة`**) across **Simulation**, **Home**, **AI Assistant** (which withholds current irrigation guidance), and exported **Reports**. Switching back to **`Normal Conditions`** and clicking **`Analyze Simulated Telemetry`** restores current status.
+   - Switch to **`Sensor Failure`** and click **`Step`**. Verify **`Last valid analysis — outdated telemetry`** (Arabic: **`آخر تحليل صالح — بيانات استشعار قديمة`**) persists across **Simulation**, **Home**, **AI Assistant** (withholding current irrigation guidance), and exported **Reports**. Returning to **`Normal Conditions`** and clicking **`Analyze Simulated Telemetry`** restores current status.
 
 ---
 
@@ -132,16 +133,30 @@ python scripts/run_qa_audit.py
 - **Core Equations & Citations**: Grounded in **FAO Irrigation & Drainage Paper 56** (`ETc = Kc × ET₀`, Eq. 62 arid `Kc` adjustment, Hargreaves–Samani `0.408 × Ra` fallback) and **FAO Irrigation & Drainage Paper 29** (exact 5-point `40-30-20-10` root-zone concentration factor `X(LF)`, Maas–Hoffman date palm threshold `ECe_t = 4.0 dS/m`, slope `b = 3.6%/dS/m`, `EC25` temperature normalization). Full derivations and 26 verified citations in [`researches/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](researches/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf) and [`SCIENTIFIC_VALIDATION.md`](SCIENTIFIC_VALIDATION.md).
 - **Independent Numerical Verification**: [`researches/docs/OasisGuard_AI_Numerical_Verification_Report.pdf`](researches/docs/OasisGuard_AI_Numerical_Verification_Report.pdf) verifies golden cases (`6 dS/m`, `15 dS/m` infeasibility cap, `LF` inversion, and `EC25` correction).
 - **365-Day Historical Al Dhafra Simulation (`2025` Liwa ERA5, `2,540.6 mm` annual `ET₀`)**:
-  - **Excess Irrigation Scenario (`ECw = 1.2 dS/m`, `50` palms, `1,000 m²`, `12,000 L/day` fixed baseline)**: Fixed Baseline `S0` = **`4,380 m³/year`** vs. Uncertainty-Aware `Phase B` = **`3,441.8 m³/year`** → **`21.42%` modeled annual reduction** (`938.2 m³/year` modeled difference, `0` nominal water or salinity constraint failures in simulation).
+  - **Excess Irrigation Scenario (`ECw = 1.2 dS/m`, `50` palms, `1,000 m²`, `12,000 L/day` fixed baseline)**:
+    - **Fixed Baseline (`S0`)**: **`4,380 m³/year`** (`13` nominal water-deficit / `22` nominal salt-exceedance days).
+    - **Crop-Only (`S1, LF = 0`)**: **`2,690 m³/year`** (`2,690.0 m³`), with **`365 / 365` nominal modeled salt-failure days**.
+    - **Uncertainty-Aware OasisGuard (`Phase B`)**: **`3,441.8 m³/year`**, with **`0` nominal modeled water-demand or salt-failure days** → **`21.42%` modeled annual reduction** (`938.2 m³/year` modeled difference; *synthetic screening, not field-measured savings*).
   - **Brackish Reference Scenario (`ECw = 2.5 dS/m`)**: `3,744.4 m³/year` (`14.51%` modeled reduction vs. `4,380 m³/year` excess baseline), while crop-only (`S1`, `LF = 0`) fails **`365 / 365`** nominal salinity days.
   - **Seasonal Al Dhafra Presets**: Winter `4.05`, Spring `8.26`, Summer `9.35`, Autumn `6.10 mm/day` (derived from the verified 2025 Liwa archive).
 - **Salinity & Evidence Guardrails**: Automatic water reductions are withheld whenever modeled salinity risk is high, subsurface drainage is unconfirmed, or laboratory `ECe` is missing/outdated. Bulk soil sensor `EC_bulk` is never treated as laboratory `ECe` (`Guardrail G1`).
+
+### Why Modeled Savings & Alternative Figures Differ Across Views
+
+OasisGuard intentionally displays four distinct modeled quantities without forcing them to match, because each answers a different agronomic question:
+
+| Modeled Quantity | Where Shown | Calculation Basis | Why It Differs |
+| :--- | :--- | :--- | :--- |
+| **1. Daily Best-Feasible Alternative** | Simulation (`best_feasible`), Advanced Analytics | Deterministic single-day `FAO-29` evaluation at today's constant `ET₀` | Lowest single-day water meeting nominal `ECe_ss <= 4.0 dS/m` with **no** Monte Carlo uncertainty buffer. |
+| **2. Daily Uncertainty-Aware Robust Alternative** | Home, Simulation (`robust_mc`), Advanced Analytics | Single-day `ET₀` buffered across Monte Carlo draws (`p05–p95`, assumed uncalibrated distributions) | Typically recommends slightly **more** `L/day` than deterministic Best-Feasible to meet the configured assumed satisfaction target (`>= 85%`) under parameter uncertainty. |
+| **3. Annualized Daily Pumping Estimator (`365×day`)** | Reports (`#pumping-cost-estimator`) | `(baseline_L - alt_L) / 1000 × 365` using today's active single-day delta | Constant-weather extrapolation for quick pumping energy/cost screening — **not** a seasonal historical weather simulation. |
+| **4. Full-Year 2025 Historical Weather Simulation** | Home 2025 card → Simulation (`#hist-sim-panel`) | Re-solves every day across all 365 varying 2025 Liwa ERA5 daily `ET₀` values (`2,540.6 mm/yr`) | Captures winter-to-summer weather variation (e.g., `4,380` → `3,441.8 m³/yr`, `21.42%` modeled reduction in synthetic Excess Irrigation). |
 
 ---
 
 ## 6. Novelty (Grounded Technical Distinctions)
 
-OasisGuard AI does **not** claim global uniqueness over established agronomic tools (FAO CROPWAT, FAO AquaCrop, CropX, or ICBA Palm Smart Management). Instead, it combines five specific decision-support safeguards in one open, zero-install bilingual PWA:
+OasisGuard AI's novelty is **not merely its AI chatbot**, and it does **not** claim global uniqueness over established agronomic software (FAO CROPWAT, FAO AquaCrop, CropX, or ICBA Palm Smart Management). Its contribution is integrating five mutually reinforcing engineering and scientific safeguards inside one open, zero-install bilingual PWA:
 
 1. **Exact Monotone-Bisection Target-Salinity Inversion (`S2_target`) + `40-30-20-10` Frontier**: [`invert_steady_state_ece()`](src/oasisguard/agronomy/leaching.py#L123) and [`build_target_inversion_candidate()`](src/oasisguard/decision/scenarios.py#L12) solve for the exact leaching fraction meeting `ECe_t = 4.0 dS/m` across the full [`evaluate_tradeoff_frontier()`](src/oasisguard/decision/frontier.py#L39) curve, rather than relying only on coarse fixed-step tables or `LF = 0` schedules.
 2. **Common-Random-Numbers (CRN) Monte Carlo Uncertainty + Counterfactual Measurement Intelligence**: [`run_monte_carlo_uncertainty()`](src/oasisguard/decision/uncertainty.py#L258) exposes both deterministic `Nominal ECe_ss` and `MC p05–p95` bands, while [`run_measurement_intelligence()`](src/oasisguard/decision/measurement_intelligence.py#L186) ranks which single missing field check (e.g., drip efficiency, well `ECw`, or lab `ECe`) most reduces decision uncertainty.
@@ -199,12 +214,12 @@ Five genuine qualitative external usability reviews are documented in [`docs/usa
 
 ---
 
-## 11. Tatweer Judging Rubric Evidence Map
+## 11. Tatweer Judging Rubric Evidence Map (100 Points Total)
 
-| Official Judging Category | Direct Supporting Evidence in Repository & Live MVP |
+| Official Tatweer Criterion & Weight | Direct Supporting Evidence in Repository & Live MVP |
 | :--- | :--- |
-| **1. Problem Clarity & Local Environment Fit** | Al Dhafra water–salinity dilemma framed in [`README.md`](README.md), [`researches/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](researches/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf), and 2025 Liwa ERA5 archive (`data/historical/`). |
-| **2. Scientific Rigor & Validation** | Deterministic `FAO-56` / `FAO-29` engine ([`src/oasisguard/`](src/oasisguard/)), [`SCIENTIFIC_VALIDATION.md`](SCIENTIFIC_VALIDATION.md), 11-page [`OasisGuard_AI_Numerical_Verification_Report.pdf`](researches/docs/OasisGuard_AI_Numerical_Verification_Report.pdf), CRN Monte Carlo uncertainty, and strict `EC_bulk ≠ lab ECe` guardrails. |
-| **3. Working MVP & Engineering Quality** | Live HTTPS FastAPI PWA ([`https://oasisguard-ai-demo.onrender.com/`](https://oasisguard-ai-demo.onrender.com/)), animated `/` landing + 6-view `/app`, SQLite WAL, `Charon` single-button audio, Virtual Field Station, CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and **`233 / 233`** QA gate ([`TEST_REPORT.md`](TEST_REPORT.md)). |
-| **4. Usability, Accessibility & Real-User Learning** | Native English LTR & Arabic RTL (`العربية`), mobile/tablet/desktop/5K responsive layouts, Android PWA scroll fix, `Charon` voice, and documented `U01`–`U05` iterations ([`docs/usability_results_template.md`](docs/usability_results_template.md)). |
-| **5. Novelty, Feasibility & Honest Impact** | Grounded comparison vs. CROPWAT / AquaCrop / CropX / ICBA (Section 6), `$0` demo → `$7–$25/mo` pilot → `~$130–$220` ESP32 BOM plan (Section 9), `21.42%` modeled reduction honestly distinguished from field savings (Sections 5 & 8), and 1080p demo film ([`https://youtu.be/G0EWEUMcWp0`](https://youtu.be/G0EWEUMcWp0)). |
+| **1. Working MVP — `30` points** | Live HTTPS FastAPI Responsive PWA ([`https://oasisguard-ai-demo.onrender.com/`](https://oasisguard-ai-demo.onrender.com/)), animated `/` landing page + 6-view `/app` dashboard, 1-click Home → 2025 comparison, deterministic `FAO-56`/`FAO-29` engine ([`src/oasisguard/`](src/oasisguard/)), SQLite WAL persistence, `Charon` single-button bilingual audio, ESP32 Virtual Field Station fault-tolerance, CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and **`233+` passing automated tests** ([`TEST_REPORT.md`](TEST_REPORT.md)). |
+| **2. Problem and Fit — `20` points** | Directly targets Al Dhafra / Liwa date palm water–salinity risk (`4,380` fixed vs. `2,690 m³/yr` crop-only failing `365/365` salt days vs. `3,441.8 m³/yr` uncertainty-aware with `0` nominal failures on 2025 Liwa ERA5 weather), backed by the 15-page [`OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](researches/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf), 11-page [`OasisGuard_AI_Numerical_Verification_Report.pdf`](researches/docs/OasisGuard_AI_Numerical_Verification_Report.pdf), and native Arabic RTL (`العربية`) accessibility. |
+| **3. Evidence from Real Users — `20` points** | Five documented qualitative external sessions (`U01`–`U05` in [`docs/usability_results_template.md`](docs/usability_results_template.md)): `U01`–`U02` plain-language & water-breakdown fixes, `U03` practical farming review (leading to seasonal `ET₀` presets, pumping cost screening, WhatsApp/SMS summary copy, and honest roadmap logging), `U04` sequential stage loading + two-tier field validation with `EN ↔ AR` draft retention, and `U05` single state-aware audio button. Uncollected numerical scores are honestly marked *Not collected*. |
+| **4. Novelty — `15` points** | Grounded technical combination (not merely an AI chatbot) uniting monotone-bisection target salinity inversion ([`invert_steady_state_ece()`](src/oasisguard/agronomy/leaching.py#L123)), CRN Monte Carlo screening ([`run_monte_carlo_uncertainty()`](src/oasisguard/decision/uncertainty.py#L258)), counterfactual Measurement Intelligence ([`run_measurement_intelligence()`](src/oasisguard/decision/measurement_intelligence.py#L186)), strict `EC_bulk ≠ lab ECe` isolation, and fail-safe stale-telemetry withholding — compared honestly against CROPWAT, AquaCrop, CropX, and ICBA (Section 6). |
+| **5. Feasibility and Impact — `15` points** | Clear operator/beneficiary model (growers, older Arabic-speaking supervisors, extension engineers), zero-hardware-cost `$0` demo entry → `$7–$25/mo` always-on Render pilot → `~$130–$220` Phase 2 read-only solar ESP32-S3 BOM with mandatory lab `ECe` calibration (Section 9), `21.42%` modeled reduction clearly distinguished from measured field savings (Sections 5 & 8), and 1080p walkthrough film ([`https://youtu.be/G0EWEUMcWp0`](https://youtu.be/G0EWEUMcWp0)). |

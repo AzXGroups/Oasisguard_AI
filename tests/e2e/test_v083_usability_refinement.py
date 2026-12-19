@@ -422,3 +422,68 @@ def test_single_state_aware_audio_button_home_assistant_previews_en_ar(usability
         browser.close()
 
     assert errors == [], f"Single-button audio control test errors: {errors}"
+
+
+@pytest.mark.e2e
+def test_judge_home_2025_discoverability_and_savings_context_en_ar(usability_server: str):
+    """P0/P1 regression: Home 1-click 2025 comparison entry, panel ordering above VFS, and savings context (EN/AR)."""
+    errors: list[str] = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        ctx = browser.new_context(viewport={"width": 1280, "height": 840})
+        page = ctx.new_page()
+        page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+        page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+
+        page.goto(f"{usability_server}/app", wait_until="networkidle")
+        page.wait_for_selector("#home-hist-2025-card", timeout=12000)
+
+        card_en = page.inner_text("#home-hist-2025-card")
+        for token in ("4,380", "2,690", "365", "3,441.8", "21.42%", "Not measured field savings"):
+            assert token in card_en, f"Missing expected benchmark token {token!r} in Home 2025 card"
+
+        # 1-click launch from Home -> Simulation (Excess Irrigation 2025 comparison auto-runs)
+        page.click("#btn-home-run-2025-excess")
+        page.wait_for_selector("#hist-sim-takeaway", timeout=20000)
+
+        # Verify #hist-sim-panel appears ABOVE #virtual-field-station-panel in DOM order
+        hist_above_vfs = page.evaluate("""() => {
+          const hist = document.getElementById('hist-sim-panel');
+          const vfs = document.getElementById('virtual-field-station-panel');
+          if (!hist || !vfs) return false;
+          return Boolean(hist.compareDocumentPosition(vfs) & Node.DOCUMENT_POSITION_FOLLOWING);
+        }""")
+        assert hist_above_vfs is True, "Expected #hist-sim-panel to be rendered above #virtual-field-station-panel"
+
+        takeaway_en = page.inner_text("#hist-sim-takeaway")
+        for token in ("4,380", "2,690", "365", "3,441.8", "21.42%", "NOT field-measured savings"):
+            assert token in takeaway_en, f"Missing {token!r} in #hist-sim-takeaway: {takeaway_en}"
+
+        # P1 savings explanation present on Simulation & Reports
+        page.locator("#savings-figures-note summary").click()
+        note_en = page.inner_text("#savings-figures-note")
+        assert "Daily Best-Feasible" in note_en and "365×day" in note_en
+
+        page.locator("#desktop-nav button[data-page='reports']").click()
+        page.wait_for_selector("#pumping-basis-note", timeout=8000)
+        assert "365×day" in page.inner_text("#pumping-basis-note")
+        assert "distinct from the 365-day seasonal historical weather simulation" in page.inner_text("#pumping-basis-note")
+
+        # Switch to Arabic RTL and check mobile viewport overflow + localized labels
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.locator("button[data-lang-btn='ar']:visible").first.click()
+        page.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=8000)
+        assert "تضرب فرق اليوم الواحد" in page.inner_text("#pumping-basis-note")
+        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1")
+
+        page.locator("#mobile-nav button[data-page='home']").click()
+        page.wait_for_selector("#home-hist-2025-card", timeout=8000)
+        assert "4,380" in page.inner_text("#home-hist-2025-card")
+        assert "3,441.8" in page.inner_text("#home-hist-2025-card")
+        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1")
+
+        ctx.close()
+        browser.close()
+
+    assert errors == [], f"Judge UX discoverability test errors: {errors}"

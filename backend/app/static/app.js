@@ -428,6 +428,8 @@
     histSim: null,
     histSimBusy: false,
     histSimError: null,
+    pendingHistSimFocus: false,
+    pendingHistSimAutoRun: false,
     analysisSeq: 0,
     analysisAbort: null,
     loadingStage: null,
@@ -2309,6 +2311,10 @@
           ? `<strong>البديل الآمن للملوحة:</strong> لا يوجد خيار مؤكد ضمن الملوحة أو البيانات الحالية.`
           : `<strong>Salt-safe alternative:</strong> none confirmed under current salinity or evidence limits.`
       }</li>
+      <li>${state.lang === "ar"
+        ? "<strong>تقديرات يومية مقابل محاكاة 365 يوماً:</strong> أرقام هذه البطاقة تعكس طقس اليوم الحالي فقط (ET₀ اليومي)، بينما تختبر «مقارنة 2025 التاريخية» في صفحة المحاكاة جميع أيام الطقس المتغيرة على مدار 365 يوماً، وتستخدم حاسبة الضخ في التقارير ضرب فرق اليوم الواحد × 365 كفحص سريع."
+        : "<strong>Single-day vs. 365-day figures:</strong> Daily figures above reflect today's single ET₀ value, whereas the 2025 Historical Comparison in Simulation evaluates all 365 varying seasonal weather days, and the Reports pumping estimator scales a single day by 365× as a quick screen."
+      }</li>
             </ul>
           </details>
 
@@ -2347,6 +2353,21 @@
         </div>
 
         <div class="home-col">
+          <section class="card" id="home-hist-2025-card" aria-label="${state.lang === "ar" ? "مقارنة العام التاريخي 2025 — الظفرة" : "2025 Annual Historical Comparison — Al Dhafra"}" style="border-color:#9fc5ad;background:#f4faf6;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+              <h2 class="section-title" style="margin:0;font-size:1.05rem;">📅 ${state.lang === "ar" ? "مقارنة 2025 السنوية (ليوا، 365 يوماً)" : "2025 Full-Year Comparison (Liwa, 365 Days)"}</h2>
+              <span class="pill pill-sim">${state.lang === "ar" ? "سيناريو تجريبي — ليس وفراً ميدانياً مقاساً" : "Synthetic benchmark · Not measured field savings"}</span>
+            </div>
+            <p class="muted" style="margin:0 0 8px;font-size:0.84rem;">${state.lang === "ar"
+        ? "في سيناريو الري المفرط (طقس ليوا التاريخي 2025): المرجعي الثابت 4,380 م³/سنة، واحتياج المحصول فقط 2,690 م³/سنة لكنه يفشل في الملوحة 365/365 يوماً، بينما يخفض OasisGuard الواعي بعدم اليقين الري النمذجي إلى 3,441.8 م³/سنة (−21.42%) مع 0 أيام عجز مائي أو تجاوز ملوحة اسمي (بانتظار مراجعة المختص)."
+        : "Synthetic Excess-Irrigation 2025 Liwa benchmark: Fixed baseline 4,380 m³/yr · Crop-only 2,690 m³/yr (365/365 nominal salt-failure days) · Uncertainty-aware OasisGuard 3,441.8 m³/yr (−21.42% modeled reduction, 0 nominal water or salt-failure days; specialist review required)."
+      }</p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button type="button" class="btn btn-primary" id="btn-home-run-2025-excess" style="flex:1 1 190px;min-height:42px;font-size:0.84rem;">📊 ${state.lang === "ar" ? "شغّل مقارنة 2025 (الري المفرط)" : "Run 2025 Excess-Irrigation Comparison"}</button>
+              <button type="button" class="btn btn-outline" id="btn-home-open-2025" style="flex:1 1 160px;min-height:42px;font-size:0.84rem;">🗓️ ${state.lang === "ar" ? "قارن 2025 للمزرعة الحالية" : "Compare 2025 for Active Farm"}</button>
+            </div>
+          </section>
+
           <section class="sim-card" aria-label="${esc(tr("sim_card_title"))}">
             <div class="sim-card-head">
               <span aria-hidden="true" style="font-size:1.4rem;">🧪</span>
@@ -2397,6 +2418,25 @@
       state.simAltMode = "robust_mc";
       navigateTo("simulation");
     };
+    const run2025ExcessBtn = document.getElementById("btn-home-run-2025-excess");
+    if (run2025ExcessBtn) {
+      run2025ExcessBtn.onclick = () => {
+        state.pendingHistSimFocus = true;
+        state.pendingHistSimAutoRun = true;
+        if (state.sourceId !== "demo:excess") {
+          selectSource("demo:excess");
+        }
+        navigateTo("simulation");
+      };
+    }
+    const open2025Btn = document.getElementById("btn-home-open-2025");
+    if (open2025Btn) {
+      open2025Btn.onclick = () => {
+        state.pendingHistSimFocus = true;
+        state.pendingHistSimAutoRun = true;
+        navigateTo("simulation");
+      };
+    }
 
     const speakBtn = document.getElementById("btn-home-speak");
     const homeVoiceSel = document.getElementById("home-voice-select");
@@ -3185,9 +3225,28 @@
         ? "ملاحظة منهجية: العمود الحتمي (Nominal ECe_ss) يحسب معادلة FAO-29 (40-30-20-10) مباشرة عند المدخلات الاسمية، بينما يعرض وسيط مونت كارلو (MC p50) الوسيط الإحصائي عبر سحوبات عدم اليقين غير المتماثلة."
         : "Methodological note: Nominal ECe_ss evaluates the deterministic FAO-29 (40-30-20-10) equation at nominal inputs, whereas MC p50 ECe reports the sample median across asymmetric Monte Carlo uncertainty draws."
       }</p>
+          <details class="og-details" id="savings-figures-note" style="margin-top:8px;">
+            <summary>ℹ️ ${isAr ? "لماذا تختلف أرقام التوفير والبدائل النمذجية بين الشاشات؟" : "Why do the modeled savings figures differ across views?"}</summary>
+            <ul class="bullet-list">
+              <li>${isAr
+        ? "<strong>أفضل بديل يومي ممكن (Best-Feasible):</strong> حساب حتمي ليوم واحد عند ET₀ الحالي فقط دون هامش أمان لعدم اليقين."
+        : "<strong>Daily Best-Feasible Alternative:</strong> Deterministic single-day FAO-29 check at today's constant ET₀ with no Monte Carlo uncertainty buffer."
+      }</li>
+              <li>${isAr
+        ? "<strong>البديل اليومي الواعي بعدم اليقين (Uncertainty-Aware Robust):</strong> يضيف هامش أمان ليوم واحد عبر سحوبات مونت كارلو (توزيعات افتراضية غير معايرة) لتحقيق هدف الاستيفاء المفترض، لذلك يكون عادةً أعلى قليلاً في الحجم اليومي من البديل الحتمي."
+        : "<strong>Daily Uncertainty-Aware Robust Alternative:</strong> Single-day option buffered across assumed Monte Carlo draws to meet the configured satisfaction target (therefore typically slightly higher L/day than deterministic Best-Feasible)."
+      }</li>
+              <li>${isAr
+        ? "<strong>حاسبة الضخ السنوية في التقارير (365×اليوم):</strong> تضرب فرق اليوم الواحد الحالي في 365 بافتراض ثبات طقس اليوم طوال العام — وهي فحص اقتصادي سريع وليست محاكاة طقس موسمي."
+        : "<strong>Reports Annualized Daily Pumping Estimator (365×day):</strong> Multiplies today's single-day modeled delta by 365 assuming constant weather — a quick pumping screen, NOT a seasonal weather simulation."
+      }</li>
+              <li>${isAr
+        ? "<strong>محاكاة 2025 التاريخية الكاملة (365 يوماً):</strong> تحسب كل يوم على حدة عبر تغيّرات طقس ليوا الفعلية شتاءً وربيعاً وصيفاً وخريفاً (2,540.6 مم سنوياً)، مثل انخفاض الري المفرط النمذجي من 4,380 إلى 3,441.8 م³/سنة (−21.42%)، وهي تقديرات نمذجية وليست وفورات ميدانية مقاسة."
+        : "<strong>Full-Year 2025 Historical Weather Simulation (365 days):</strong> Re-solves every day across varying Liwa winter–summer ERA5 ET₀ (2,540.6 mm/yr), e.g., 4,380 → 3,441.8 m³/yr (−21.42% modeled reduction in synthetic Excess Irrigation) — modeled potential, not field-measured savings."
+      }</li>
+            </ul>
+          </details>
         </div>
-
-        ${renderVirtualFieldStationPanel(isAr)}
 
         <div class="card" id="hist-sim-panel">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
@@ -3201,6 +3260,8 @@
           </div>
           ${renderHistoricalComparisonBody(isAr)}
         </div>
+
+        ${renderVirtualFieldStationPanel(isAr)}
       </div>
     `;
 
@@ -3290,6 +3351,22 @@
 
     wireVirtualFieldStationEvents(root);
     startSimulationCanvasLoop(vf, panels);
+
+    if (state.pendingHistSimFocus) {
+      state.pendingHistSimFocus = false;
+      requestAnimationFrame(() => {
+        const panel = document.getElementById("hist-sim-panel");
+        if (panel && typeof panel.scrollIntoView === "function") {
+          panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    }
+    if (state.pendingHistSimAutoRun && !state.histSim && !state.histSimBusy) {
+      state.pendingHistSimAutoRun = false;
+      runHistoricalComparison();
+    } else if (state.pendingHistSimAutoRun) {
+      state.pendingHistSimAutoRun = false;
+    }
   }
 
   /* ===================== PHASE 9: VIRTUAL FIELD STATION (ESP32 PROTOTYPE) ===================== */
@@ -3972,10 +4049,32 @@
     }
     const h = state.histSim;
     if (!h) {
-      return `<p class="muted">${isAr ? "اضغط الزر أعلاه لتشغيل مقارنة السياسات على كامل 365 يوماً من طقس ليوا التاريخي (2025) باستخدام معلمات المزرعة الحالية." : "Click above to compare Fixed Baseline, Crop-Only, and Uncertainty-Aware policies across all 365 verified days of 2025 Liwa weather using the current farm parameters."}</p>`;
+      return `
+        <p class="muted">${isAr ? "اضغط الزر أعلاه لتشغيل مقارنة السياسات الثلاث على كامل 365 يوماً من طقس ليوا التاريخي (2025) باستخدام معلمات المزرعة الحالية." : "Click above to compare Fixed Baseline, Crop-Only, and Uncertainty-Aware policies across all 365 verified days of 2025 Liwa weather using the current farm parameters."}</p>
+        <div class="caution-banner" id="hist-sim-benchmark-preview" role="note" style="margin-top:8px;">
+          <span aria-hidden="true">📊</span>
+          <div>${isAr
+        ? "<strong>مرجع سيناريو الري المفرط التجريبي (2025):</strong> الثابت <strong>4,380 م³/سنة</strong> · احتياج المحصول فقط <strong>2,690 م³/سنة</strong> مع <strong>365 يوم تجاوز ملوحة اسمي</strong> · OasisGuard الواعي بعدم اليقين <strong>3,441.8 م³/سنة</strong> (<strong>−21.42%</strong> انخفاض نمذجي، <strong>0</strong> أيام عجز مائي أو تجاوز ملوحة اسمي — نتائج محاكاة تجريبية وليست وفورات ميدانية مقاسة، وتتطلب مراجعة مختص)."
+        : "<strong>Synthetic Excess-Irrigation 2025 benchmark:</strong> Fixed baseline <strong>4,380 m³/yr</strong> · Crop-only <strong>2,690 m³/yr</strong> with <strong>365 nominal modeled salt-failure days</strong> · Uncertainty-aware OasisGuard <strong>3,441.8 m³/yr</strong> (<strong>21.42% modeled reduction</strong>, <strong>0</strong> nominal water-demand or salt-failure days — synthetic screening result, not measured field savings; specialist review required)."
+      }</div>
+        </div>
+      `;
     }
     const ws = h.weather_summary || {};
     const pols = h.policies || {};
+    const s0p = pols.fixed_baseline || {};
+    const s1p = pols.crop_only || {};
+    const up = pols.uncertainty_aware || {};
+    const s0Vol = s0p.annual_volume_m3 != null ? fmtNum(s0p.annual_volume_m3, 1) : "—";
+    const s1Vol = s1p.annual_volume_m3 != null ? fmtNum(s1p.annual_volume_m3, 1) : "—";
+    const s1SaltFails = fmtNum(s1p.nominal_salinity_exceedance_days ?? s1p.salinity_exceedance_days ?? 0);
+    const uInfeas = (up.infeasible_days || 0) > 0;
+    const uVol = !uInfeas && up.annual_volume_m3 != null ? fmtNum(up.annual_volume_m3, 1) : null;
+    const uDiffPct = !uInfeas && up.water_difference_vs_baseline_pct != null ? fmtNum(Math.abs(up.water_difference_vs_baseline_pct), 2) : null;
+    const uDiffSign = !uInfeas && up.water_difference_vs_baseline_pct > 0 ? "−" : "+";
+    const uWaterFails = fmtNum(up.nominal_water_demand_failure_days ?? up.water_demand_failure_days ?? 0);
+    const uSaltFails = fmtNum(up.nominal_salinity_exceedance_days ?? up.salinity_exceedance_days ?? 0);
+    const isSynthHist = h.provenance?.farm_parameters?.origin === "synthetic_demonstration";
     const rows = [
       { key: "fixed_baseline", name: isAr ? "الري المرجعي الثابت (S0)" : "Fixed Baseline (S0)", p: pols.fixed_baseline },
       { key: "crop_only", name: isAr ? "احتياج المحصول فقط (S1)" : "Crop-Only (S1, LF=0)", p: pols.crop_only },
@@ -3986,6 +4085,34 @@
       : { winter: "Winter", spring: "Spring", summer: "Summer", autumn: "Autumn" };
 
     return `
+      <div class="caution-banner" id="hist-sim-takeaway" role="note" style="margin-bottom:10px;background:#eef7f1;border-color:#9fc5ad;color:var(--forest);">
+        <span aria-hidden="true">🎯</span>
+        <div>
+          <strong>${isAr ? "ملخص مقارنة 365 يوماً (مقابل خفض الري للمحصول فقط):" : "365-Day Policy Takeaway (Why Crop-Only Alone Fails Salt Safety):"}</strong>
+          <ul class="bullet-list" style="margin:6px 0 4px;">
+            <li>${isAr
+        ? `<strong>المرجعي الثابت (S0):</strong> <span class="ltr-num">${s0Vol} m³/yr</span>.`
+        : `<strong>Fixed Baseline (S0):</strong> <span class="ltr-num">${s0Vol} m³/year</span>.`
+      }</li>
+            <li>${isAr
+        ? `<strong>احتياج المحصول فقط (S1، دون غسل أملاح):</strong> <span class="ltr-num">${s1Vol} m³/yr</span>، لكنه يسجّل <strong><span class="ltr-num">${s1SaltFails}</span> يوماً من تجاوز الملوحة الاسمي</strong> خلال العام.`
+        : `<strong>Crop-Only (S1, LF=0):</strong> <span class="ltr-num">${s1Vol} m³/year</span>, but suffers <strong><span class="ltr-num">${s1SaltFails}</span> nominal modeled salt-failure days</strong>.`
+      }</li>
+            <li>${uVol != null
+        ? isAr
+          ? `<strong>OasisGuard الواعي بعدم اليقين (المرحلة ب):</strong> <span class="ltr-num">${uVol} m³/yr</span> (<strong><span class="ltr-num">${uDiffSign}${uDiffPct}%</span></strong> مقابل الثابت) مع <strong><span class="ltr-num">${uWaterFails}</span> أيام عجز مائي</strong> و<strong><span class="ltr-num">${uSaltFails}</span> أيام تجاوز ملوحة اسمي</strong>.`
+          : `<strong>Uncertainty-Aware OasisGuard (Phase B):</strong> <span class="ltr-num">${uVol} m³/year</span> (<strong><span class="ltr-num">${uDiffSign}${uDiffPct}%</span></strong> modeled difference vs. fixed baseline) with <strong><span class="ltr-num">${uWaterFails}</span> nominal water-demand</strong> and <strong><span class="ltr-num">${uSaltFails}</span> nominal salt-failure days</strong>.`
+        : isAr
+          ? `<strong>OasisGuard الواعي بعدم اليقين (المرحلة ب):</strong> محجوب بسبب عدم قابلية التحقق ضمن ملوحة المياه الحالية (${up.infeasible_days} يوماً غير ممكن).`
+          : `<strong>Uncertainty-Aware OasisGuard (Phase B):</strong> Withheld due to high salinity infeasibility (${up.infeasible_days} infeasible days).`
+      }</li>
+          </ul>
+          <span style="font-size:0.8rem;">${isAr
+        ? `${isSynthHist ? "معلمات مزرعة تجريبية افتراضية" : "معلمات مزرعة مدخلة"} · توزيعات عدم يقين مفترضة غير معايرة · نتائج محاكاة إرشادية وليست وفورات ميدانية مقاسة وتتطلب مراجعة مختص.`
+        : `${isSynthHist ? "Synthetic demonstration farm parameters" : "User-entered farm parameters"} · Assumed uncalibrated uncertainty distributions · Modeled screening result (NOT field-measured savings); specialist review required.`
+      }</span>
+        </div>
+      </div>
       <div class="chip-row" style="margin-bottom:10px;">
         <span class="chip">🌍 ${esc(h.location_name || "Al Dhafra")} (${esc(h.date_start)} .. ${esc(h.date_end)})</span>
         <span class="chip">🌦️ ${isAr ? "إعادة تحليل طقس" : "Weather reanalysis"}: ${esc(ws.evaluated_days)}d · ET₀ ${fmtNum(ws.annual_et0_mm, 1)} mm</span>
@@ -4805,7 +4932,11 @@
                    <span>${isAr ? "الأثر المالي السنوي التقديري" : "Estimated Annual Electricity Delta"}</span>
                    <strong class="ltr-num">${annualDeltaAed >= 0 ? "−" : "+"}${fmtNum(Math.abs(annualDeltaAed), 0)} AED/yr</strong>
                  </div>
-               </div>`
+               </div>
+               <p class="muted" id="pumping-basis-note" style="margin-top:8px;font-size:0.81rem;">${isAr
+        ? "توضيح الحساب: هذه الحاسبة تضرب فرق اليوم الواحد النشط حالياً في 365 بافتراض ثبات طقس اليوم طوال العام (فحص سريع)، ولذلك تختلف عن محاكاة 2025 التاريخية ذات 365 يوماً من الطقس الموسمي المتغير في صفحة المحاكاة."
+        : "Calculation basis: This estimator multiplies today's active single-day modeled delta by 365 assuming constant daily weather (365×day pumping screen). It is distinct from the 365-day seasonal historical weather simulation on the Simulation page."
+      }</p>`
         : `<p class="muted" style="margin-top:10px;">${isAr
           ? "لا يُعرض تقدير وفر الضخ حالياً لأن تخفيض المياه محتجز بسبب مخاطر الملوحة أو نقص بيانات التربة/الصرف."
           : "Pumping reduction estimate is withheld because no salt-safe water reduction candidate is currently feasible under active guardrails."
