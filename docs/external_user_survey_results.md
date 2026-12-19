@@ -1,6 +1,7 @@
 # OasisGuard AI — Anonymous External User Survey Results (19 December 2026)
 
 > **Release Scope Notice**: This is a **documentation-only** evidence record. The frozen OasisGuard AI **`v0.8.4`** software release remains unchanged at runtime commit **`b275c26`** (tag `v0.8.4`).  
+> **Companion Independent Validation Report**: See **[`docs/external_user_evidence_and_independent_validation.md`](external_user_evidence_and_independent_validation.md)** for the full 19 December 2026 independent live production browser validation (distinct from the previously recorded `234 / 234` automated QA release gate on `b275c26`).  
 > **Privacy Notice**: All findings below are reported in aggregated, anonymized form only. No personal information (PII) or unnecessary respondent-level records are published.  
 > **Evidence Boundary**: This survey is a small convenience sample of self-reported usability feedback. It is **not** representative population research, **not** scientific field validation, and **not** proof of measured water savings.
 
@@ -72,15 +73,22 @@ Respondents identified the following opportunities for future refinement:
 
 ---
 
-## 4. Unresolved User-Reported Issue (Requiring Reproduction)
+## 4. User-Reported Calculation Concern & Independent Live Retest
 
-> **Status: Open / Unresolved — Requires Reproduction (No Fix Claimed)**
+> **Status: Potential Usability Concern Requiring Further Investigation — Not Reproduced in Controlled Live Retest (Not a Confirmed Bug; No Fix Claimed)**
 
-- **Reported Observation**: One professional respondent specifically reported that **irrigation calculations appeared unchanged after editing farm inputs**.
+- **Original Reported Observation (Preserved)**: One professional respondent specifically reported that **irrigation calculations appeared unchanged after editing farm inputs**.
+- **Independent Controlled Live Browser Retest (`19 December 2026`, Production `v0.8.4`)**: ChatGPT independently retested this workflow on live production `v0.8.4` (`https://oasisguard-ai-demo.onrender.com/app`) using normal UI controls (full log in **[`docs/external_user_evidence_and_independent_validation.md`](external_user_evidence_and_independent_validation.md)**). After editing inputs and explicitly clicking **Update live calculations**:
+  - `ET₀` changed from `6` to `3 mm/day`.
+  - Baseline irrigation changed from `8,000` to `6,000 L/day`.
+  - Crop water demand updated from `127` to `64 L/palm/day`.
+  - Modeled alternative updated from `7,462` to `3,731 L/day`.
+  - Updated values propagated correctly across **Home**, **Simulation**, **Advanced Analytics**, and the **clipboard report**.
+- **Distinction from Automated QA**: This was a targeted independent live production acceptance check, **separate from and not a rerun of** the previously recorded `234 / 234` automated QA release gate (`191` Pytest + `43` Playwright E2E) run on `b275c26`.
 - **Current Disposition**:
-  - Recorded transparently as an **unresolved user-reported issue requiring controlled reproduction** after the competition release freeze.
-  - **No fix is claimed** in the frozen `v0.8.4` (`b275c26`) release, and **user error is not assumed**.
-  - Investigation will check interaction flows across My Farm editing, save/apply feedback, active snapshot provenance (e.g., manual edits vs. active simulated telemetry or preset state), and visual update cues.
+  - The reported calculation defect was **not reproduced** after explicitly clicking **Update live calculations**.
+  - However, this does not establish that every possible occurrence is resolved. The original user feedback is preserved and classified as a **potential usability concern (update-feedback / discoverability) requiring further investigation** — **not a confirmed calculation bug and not a completed fix**.
+  - No runtime change was made in the frozen `v0.8.4` (`b275c26`) release, and user error is not assumed.
 
 ---
 
@@ -95,6 +103,7 @@ Respondents identified the following opportunities for future refinement:
 
 ## Related Evidence Documents
 
+- **Independent Live Validation & External User Evidence Report (19 Dec)**: **[`docs/external_user_evidence_and_independent_validation.md`](external_user_evidence_and_independent_validation.md)**
 - **Qualitative Usability Sessions (`U01`–`U05`)**: [`docs/usability_results_template.md`](usability_results_template.md)
 - **Blank Usability Testing Protocol**: [`docs/USABILITY_TESTING_TEMPLATE.md`](USABILITY_TESTING_TEMPLATE.md)
 - **Official Judges' Guide & Rubric Map**: [`JUDGES.md`](../JUDGES.md)
