@@ -425,6 +425,7 @@
     analysisSeq: 0,
     analysisAbort: null,
     loadingStage: null,
+    unsavedFarmDraft: null,
     vfStateSeq: 0,
     vfStateAbort: null,
     histSimSeq: 0,
@@ -1927,6 +1928,7 @@
 
   function selectSource(sourceId) {
     state.sourceId = sourceId;
+    state.unsavedFarmDraft = null;
     state.weatherMeta = null;
     state.simPlaybackOverride = null;
     state.vfsSyncedOverride = null;
@@ -2412,8 +2414,36 @@
   }
 
   /* ===================== VIEW 2: MY FARM (Config + Weather + SQLite CRUD) ===================== */
+  function captureUnsavedFarmDraft() {
+    const form = document.getElementById("farm-config-form");
+    if (!form) return;
+    const val = (id) => document.getElementById(id)?.value ?? "";
+    state.unsavedFarmDraft = {
+      sourceId: state.sourceId,
+      area_m2: val("cfg-area"),
+      tree_count: val("cfg-trees"),
+      irrigation_method: val("cfg-method"),
+      reported_irrigation_l_per_day: val("cfg-base"),
+      et0_mm_per_day: val("cfg-et0"),
+      kc: val("cfg-kc"),
+      efficiency_percent: val("cfg-eff"),
+      effective_rain_mm_per_day: val("cfg-rain"),
+      rain_origin: val("cfg-rain-orig"),
+      salinity_kind: val("cfg-salkind"),
+      ec_value_ds_m: val("cfg-ec"),
+      measured_at_raw: val("cfg-measured-at"),
+      previous_ece_raw: val("cfg-prev-ece"),
+      origin: val("cfg-origin"),
+      drainage_evidence_confirmed: Boolean(document.getElementById("cfg-drainage")?.checked),
+      latitude: val("w-lat"),
+      longitude: val("w-lon"),
+    };
+  }
+
   function renderMyFarm(root) {
     const c = state.activeConfig;
+    const d = state.unsavedFarmDraft && state.unsavedFarmDraft.sourceId === state.sourceId ? state.unsavedFarmDraft : null;
+    const v = (key, fallback) => (d && d[key] !== undefined ? d[key] : fallback);
     const isAr = state.lang === "ar";
     const wDays = state.weatherMeta?.days || [];
 
@@ -2438,79 +2468,79 @@
             <div class="form-grid">
               <div class="field">
                 <label for="cfg-area">${isAr ? "المساحة (م²)" : "Area (m²)"}</label>
-                <input id="cfg-area" type="number" min="1" step="any" required value="${esc(c.area_m2)}" />
+                <input id="cfg-area" type="number" min="1" step="any" required value="${esc(v("area_m2", c.area_m2))}" />
               </div>
               <div class="field">
                 <label for="cfg-trees">${isAr ? "عدد النخيل" : "Date palms"}</label>
-                <input id="cfg-trees" type="number" min="1" step="1" required value="${esc(c.tree_count)}" />
+                <input id="cfg-trees" type="number" min="1" step="1" required value="${esc(v("tree_count", c.tree_count))}" />
               </div>
               <div class="field">
                 <label for="cfg-method">${isAr ? "طريقة الري" : "Irrigation method"}</label>
                 <select id="cfg-method">
-                  <option value="drip" ${c.irrigation_method === "drip" ? "selected" : ""}>${isAr ? "تنقيط (عالي التردد)" : "Drip (high-frequency)"}</option>
-                  <option value="bubbler" ${c.irrigation_method === "bubbler" ? "selected" : ""}>${isAr ? "ببلر (موضعي)" : "Bubbler (localized)"}</option>
-                  <option value="flood_basin" ${c.irrigation_method === "flood_basin" ? "selected" : ""}>${isAr ? "غمر / أحواض (تقليدي)" : "Flood / basin (conventional)"}</option>
-                  <option value="sprinkler" ${c.irrigation_method === "sprinkler" ? "selected" : ""}>${isAr ? "رشاشات (تقليدي)" : "Sprinkler (conventional)"}</option>
+                  <option value="drip" ${v("irrigation_method", c.irrigation_method) === "drip" ? "selected" : ""}>${isAr ? "تنقيط (عالي التردد)" : "Drip (high-frequency)"}</option>
+                  <option value="bubbler" ${v("irrigation_method", c.irrigation_method) === "bubbler" ? "selected" : ""}>${isAr ? "ببلر (موضعي)" : "Bubbler (localized)"}</option>
+                  <option value="flood_basin" ${v("irrigation_method", c.irrigation_method) === "flood_basin" ? "selected" : ""}>${isAr ? "غمر / أحواض (تقليدي)" : "Flood / basin (conventional)"}</option>
+                  <option value="sprinkler" ${v("irrigation_method", c.irrigation_method) === "sprinkler" ? "selected" : ""}>${isAr ? "رشاشات (تقليدي)" : "Sprinkler (conventional)"}</option>
                 </select>
               </div>
               <div class="field">
                 <label for="cfg-base">${isAr ? "الري الحالي / المرجعي (لتر/يوم)" : "Current baseline irrigation (L/day)"}</label>
-                <input id="cfg-base" type="number" min="0" step="any" required value="${esc(c.reported_irrigation_l_per_day)}" />
+                <input id="cfg-base" type="number" min="0" step="any" required value="${esc(v("reported_irrigation_l_per_day", c.reported_irrigation_l_per_day))}" />
               </div>
               <div class="field">
                 <label for="cfg-et0">${isAr ? "البخر المرجعي ET₀ (مم/يوم)" : "Reference ET₀ (mm/day)"}</label>
-                <input id="cfg-et0" type="number" min="0" max="30" step="any" required value="${esc(c.et0_mm_per_day)}" />
+                <input id="cfg-et0" type="number" min="0" max="30" step="any" required value="${esc(v("et0_mm_per_day", c.et0_mm_per_day))}" />
               </div>
               <div class="field">
                 <label for="cfg-kc">${isAr ? "معامل المحصول Kc" : "Crop coefficient (Kc)"}</label>
-                <input id="cfg-kc" type="number" min="0" max="2" step="any" required value="${esc(c.kc)}" />
+                <input id="cfg-kc" type="number" min="0" max="2" step="any" required value="${esc(v("kc", c.kc))}" />
               </div>
               <div class="field">
                 <label for="cfg-eff">${isAr ? "كفاءة الري (%)" : "Application efficiency (%)"}</label>
-                <input id="cfg-eff" type="number" min="1" max="100" step="any" required value="${esc(c.efficiency_percent)}" />
+                <input id="cfg-eff" type="number" min="1" max="100" step="any" required value="${esc(v("efficiency_percent", c.efficiency_percent))}" />
               </div>
               <div class="field">
                 <label for="cfg-rain">${isAr ? "الأمطار الفعالة (مم/يوم)" : "Effective rain (mm/day)"}</label>
-                <input id="cfg-rain" type="number" min="0" step="any" required value="${esc(c.effective_rain_mm_per_day)}" />
+                <input id="cfg-rain" type="number" min="0" step="any" required value="${esc(v("effective_rain_mm_per_day", c.effective_rain_mm_per_day))}" />
               </div>
               <div class="field">
                 <label for="cfg-rain-orig">${isAr ? "مصدر الأمطار الفعالة" : "Effective rain source"}</label>
                 <select id="cfg-rain-orig">
-                  <option value="synthetic_demonstration" ${c.rain_origin === "synthetic_demonstration" ? "selected" : ""}>${isAr ? "محاكاة افتراضية" : "Demo / synthetic"}</option>
-                  <option value="measured" ${c.rain_origin === "measured" ? "selected" : ""}>${isAr ? "قياس ميداني" : "Measured observation"}</option>
-                  <option value="weather_model" ${c.rain_origin === "weather_model" ? "selected" : ""}>${isAr ? "نموذج طقس" : "Weather model"}</option>
+                  <option value="synthetic_demonstration" ${v("rain_origin", c.rain_origin) === "synthetic_demonstration" ? "selected" : ""}>${isAr ? "محاكاة افتراضية" : "Demo / synthetic"}</option>
+                  <option value="measured" ${v("rain_origin", c.rain_origin) === "measured" ? "selected" : ""}>${isAr ? "قياس ميداني" : "Measured observation"}</option>
+                  <option value="weather_model" ${v("rain_origin", c.rain_origin) === "weather_model" ? "selected" : ""}>${isAr ? "نموذج طقس" : "Weather model"}</option>
                 </select>
               </div>
               <div class="field">
                 <label for="cfg-salkind">${isAr ? "نوع قياس الملوحة (فصل صارم)" : "Salinity measurement kind (strict separation)"}</label>
                 <select id="cfg-salkind">
-                  <option value="ecw" ${c.salinity_kind === "ecw" ? "selected" : ""}>${isAr ? "ملوحة مياه الري ECw" : "Irrigation water ECw"}</option>
-                  <option value="ece" ${c.salinity_kind === "ece" ? "selected" : ""}>${isAr ? "فحص تربة مخبري ECe" : "Lab saturated-paste soil ECe"}</option>
-                  <option value="bulk_sensor" ${c.salinity_kind === "bulk_sensor" ? "selected" : ""}>${isAr ? "مستشعر خام EC_bulk" : "Raw bulk sensor EC"}</option>
+                  <option value="ecw" ${v("salinity_kind", c.salinity_kind) === "ecw" ? "selected" : ""}>${isAr ? "ملوحة مياه الري ECw" : "Irrigation water ECw"}</option>
+                  <option value="ece" ${v("salinity_kind", c.salinity_kind) === "ece" ? "selected" : ""}>${isAr ? "فحص تربة مخبري ECe" : "Lab saturated-paste soil ECe"}</option>
+                  <option value="bulk_sensor" ${v("salinity_kind", c.salinity_kind) === "bulk_sensor" ? "selected" : ""}>${isAr ? "مستشعر خام EC_bulk" : "Raw bulk sensor EC"}</option>
                 </select>
               </div>
               <div class="field">
                 <label for="cfg-ec">${isAr ? "قراءة الملوحة (dS/m)" : "Salinity reading (dS/m)"}</label>
-                <input id="cfg-ec" type="number" min="0" max="40" step="any" required value="${esc(c.ec_value_ds_m)}" />
+                <input id="cfg-ec" type="number" min="0" max="40" step="any" required value="${esc(v("ec_value_ds_m", c.ec_value_ds_m))}" />
               </div>
-              <div class="field" id="cfg-date-wrap" ${c.salinity_kind === "ece" ? "" : "hidden"}>
+              <div class="field" id="cfg-date-wrap" ${v("salinity_kind", c.salinity_kind) === "ece" ? "" : "hidden"}>
                 <label for="cfg-measured-at">${isAr ? "تاريخ فحص ECe المخبري (اختياري)" : "Lab ECe sampling date (optional)"}</label>
-                <input id="cfg-measured-at" type="date" value="${c.measured_at ? esc(c.measured_at.slice(0, 10)) : ""}" />
+                <input id="cfg-measured-at" type="date" value="${esc(v("measured_at_raw", c.measured_at ? c.measured_at.slice(0, 10) : ""))}" />
               </div>
-              <div class="field" id="cfg-prev-ece-wrap" ${c.salinity_kind === "ece" ? "" : "hidden"}>
+              <div class="field" id="cfg-prev-ece-wrap" ${v("salinity_kind", c.salinity_kind) === "ece" ? "" : "hidden"}>
                 <label for="cfg-prev-ece">${isAr ? "قراءة ECe مخبرية سابقة (اختياري، dS/m)" : "Previous lab ECe reading (optional, dS/m)"}</label>
-                <input id="cfg-prev-ece" type="number" min="0" max="40" step="any" placeholder="${isAr ? "يُترك فارغاً إذا لم يوجد" : "Leave blank if none"}" value="${c.previous_ece_ds_m != null ? esc(c.previous_ece_ds_m) : ""}" />
+                <input id="cfg-prev-ece" type="number" min="0" max="40" step="any" placeholder="${isAr ? "يُترك فارغاً إذا لم يوجد" : "Leave blank if none"}" value="${esc(v("previous_ece_raw", c.previous_ece_ds_m != null ? c.previous_ece_ds_m : ""))}" />
               </div>
               <div class="field">
                 <label for="cfg-origin">${isAr ? "نوع السجل" : "Input origin"}</label>
                 <select id="cfg-origin">
-                  <option value="synthetic_demonstration" ${c.origin === "synthetic_demonstration" ? "selected" : ""}>${isAr ? "بيانات محاكاة تجريبية" : "Demo input (synthetic)"}</option>
-                  <option value="measured" ${c.origin !== "synthetic_demonstration" ? "selected" : ""}>${isAr ? "بيانات مزرعة حقيقية" : "Manual real-farm data"}</option>
+                  <option value="synthetic_demonstration" ${v("origin", c.origin) === "synthetic_demonstration" ? "selected" : ""}>${isAr ? "بيانات محاكاة تجريبية" : "Demo input (synthetic)"}</option>
+                  <option value="measured" ${v("origin", c.origin) !== "synthetic_demonstration" ? "selected" : ""}>${isAr ? "بيانات مزرعة حقيقية" : "Manual real-farm data"}</option>
                 </select>
               </div>
               <div class="field" style="justify-content:center;">
                 <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                  <input id="cfg-drainage" type="checkbox" style="width:20px;min-height:20px;" ${c.drainage_evidence_confirmed ? "checked" : ""} />
+                  <input id="cfg-drainage" type="checkbox" style="width:20px;min-height:20px;" ${v("drainage_evidence_confirmed", c.drainage_evidence_confirmed) ? "checked" : ""} />
                   <span>${isAr ? "تم تأكيد الصرف الميداني أسفل الجذور" : "Field subsurface drainage confirmed"}</span>
                 </label>
               </div>
@@ -2525,8 +2555,8 @@
         <div class="card">
           <h2 class="section-title">🌤️ ${isAr ? "الطقس والبخر المرجعي (Open-Meteo / هارجريفز)" : "Live Weather & Offline ET₀ Fallback"}</h2>
           <div class="form-grid" style="margin-bottom:12px;">
-            <div class="field"><label for="w-lat">${isAr ? "خط العرض" : "Latitude"}</label><input id="w-lat" type="number" min="-90" max="90" step="any" value="${esc(c.latitude ?? 23.652)}" /></div>
-            <div class="field"><label for="w-lon">${isAr ? "خط الطول" : "Longitude"}</label><input id="w-lon" type="number" min="-180" max="180" step="any" value="${esc(c.longitude ?? 53.706)}" /></div>
+            <div class="field"><label for="w-lat">${isAr ? "خط العرض" : "Latitude"}</label><input id="w-lat" type="number" min="-90" max="90" step="any" value="${esc(v("latitude", c.latitude ?? 23.652))}" /></div>
+            <div class="field"><label for="w-lon">${isAr ? "خط الطول" : "Longitude"}</label><input id="w-lon" type="number" min="-180" max="180" step="any" value="${esc(v("longitude", c.longitude ?? 53.706))}" /></div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;">
             <button type="button" class="btn btn-primary" id="btn-fetch-om">🌐 ${esc(tr("weather_fetch_btn"))}</button>
@@ -2776,16 +2806,25 @@
       document.getElementById("cfg-date-wrap").hidden = !isEce;
       const prevWrap = document.getElementById("cfg-prev-ece-wrap");
       if (prevWrap) prevWrap.hidden = !isEce;
+      captureUnsavedFarmDraft();
       validateFarmFormInputs();
     };
 
-    document.getElementById("farm-config-form").addEventListener("input", () => validateFarmFormInputs());
-    document.getElementById("w-lat")?.addEventListener("input", () => validateWeatherCoords());
-    document.getElementById("w-lon")?.addEventListener("input", () => validateWeatherCoords());
+    const farmFormEl = document.getElementById("farm-config-form");
+    const syncDraftAndValidate = () => {
+      captureUnsavedFarmDraft();
+      validateFarmFormInputs();
+    };
+    farmFormEl.addEventListener("input", syncDraftAndValidate);
+    farmFormEl.addEventListener("change", syncDraftAndValidate);
+    document.getElementById("w-lat")?.addEventListener("input", () => { captureUnsavedFarmDraft(); validateWeatherCoords(); });
+    document.getElementById("w-lon")?.addEventListener("input", () => { captureUnsavedFarmDraft(); validateWeatherCoords(); });
     validateFarmFormInputs();
+    if (d) validateWeatherCoords();
 
     document.getElementById("farm-config-form").onsubmit = (e) => {
       e.preventDefault();
+      captureUnsavedFarmDraft();
       setLoading(true, "validating");
       const check = validateFarmFormInputs();
       if (!check.valid) {
@@ -2794,6 +2833,7 @@
         if (firstBad) firstBad.focus();
         return;
       }
+      state.unsavedFarmDraft = null;
       const dateStr = document.getElementById("cfg-measured-at").value;
       const prevEceRaw = (document.getElementById("cfg-prev-ece")?.value || "").trim();
       state.activeConfig = {
@@ -2834,6 +2874,11 @@
         state.activeConfig.longitude = lon;
         if (w.days && w.days[0]) {
           state.activeConfig.et0_mm_per_day = Number(w.days[0].et0_fao_evapotranspiration_mm);
+        }
+        if (state.unsavedFarmDraft && state.unsavedFarmDraft.sourceId === state.sourceId) {
+          state.unsavedFarmDraft.et0_mm_per_day = String(state.activeConfig.et0_mm_per_day);
+          state.unsavedFarmDraft.latitude = String(lat);
+          state.unsavedFarmDraft.longitude = String(lon);
         }
         state.vfsSyncedOverride = null;
         state.vfsStaleAnalysis = null;
@@ -4985,6 +5030,7 @@
       btn.addEventListener("click", () => {
         const nextLang = btn.getAttribute("data-lang-btn") === "ar" ? "ar" : "en";
         if (nextLang === state.lang) return;
+        if (state.page === "my_farm") captureUnsavedFarmDraft();
         stopSpeaking();
         state.lang = nextLang;
         state.chatMessages = [];

@@ -177,6 +177,47 @@ def test_sequential_loading_and_two_tier_validation_en_ar_desktop_mobile(usabili
         assert mpage.evaluate("() => window.scrollY") > 100
         mctx.close()
 
+        # 3. Preserve unsaved farm form values and validation state across EN -> AR -> EN switching
+        lctx = browser.new_context(viewport={"width": 1280, "height": 800})
+        lpage = lctx.new_page()
+        lpage.on("pageerror", lambda e: errors.append(f"lang-preserve pageerror: {e}"))
+        lpage.goto(f"{usability_server}/app?page=my_farm", wait_until="networkidle")
+        lpage.wait_for_selector("#farm-config-form", timeout=12000)
+
+        lpage.fill("#cfg-area", "0")
+        lpage.fill("#cfg-trees", "12.5")
+        lpage.fill("#cfg-base", "8256")
+        lpage.fill("#cfg-ec", "18")
+        lpage.check("#cfg-drainage")
+        lpage.click('#farm-config-form button[type="submit"]')
+        lpage.wait_for_selector("#farm-validation-summary:not([hidden])", timeout=3000)
+
+        # Switch EN -> AR
+        lpage.locator("button[data-lang-btn='ar']:visible").first.click()
+        lpage.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=8000)
+        assert lpage.input_value("#cfg-area") == "0"
+        assert lpage.input_value("#cfg-trees") == "12.5"
+        assert lpage.input_value("#cfg-base") == "8256"
+        assert lpage.input_value("#cfg-ec") == "18"
+        assert lpage.is_checked("#cfg-drainage") is True
+        assert lpage.get_attribute("#cfg-area", "aria-invalid") == "true"
+        assert "أكبر من 0" in lpage.inner_text("#cfg-area-feedback")
+        assert "ملوحة مرتفعة جداً" in lpage.inner_text("#cfg-ec-feedback")
+        assert not lpage.locator("#farm-validation-summary").get_attribute("hidden")
+
+        # Switch AR -> EN
+        lpage.locator("button[data-lang-btn='en']:visible").first.click()
+        lpage.wait_for_function("() => document.documentElement.dir === 'ltr'", timeout=8000)
+        assert lpage.input_value("#cfg-area") == "0"
+        assert lpage.input_value("#cfg-trees") == "12.5"
+        assert lpage.input_value("#cfg-base") == "8256"
+        assert lpage.input_value("#cfg-ec") == "18"
+        assert lpage.is_checked("#cfg-drainage") is True
+        assert lpage.get_attribute("#cfg-area", "aria-invalid") == "true"
+        assert "greater than 0" in lpage.inner_text("#cfg-area-feedback")
+        assert "Extreme salinity" in lpage.inner_text("#cfg-ec-feedback")
+        lctx.close()
+
         browser.close()
 
     assert errors == [], f"v0.8.3 usability test errors: {errors}"
