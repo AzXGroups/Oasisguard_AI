@@ -369,11 +369,11 @@ def test_p1_8_shared_mc_samples_across_all_policies_and_independent_benchmarks()
 
 
 def test_p1_7_p1_9_p2_10_11_12_ui_version_pathsep_and_modeled_risk_wording():
-    assert APP_VERSION == "0.8.3"
+    assert APP_VERSION == "0.8.4"
     client, tmp = _build_client({})
     try:
-        assert client.get("/api/v1/health").json()["version"] == "0.8.3"
-        assert client.get("/api/v1/meta").json()["version"] == "0.8.3"
+        assert client.get("/api/v1/health").json()["version"] == "0.8.4"
+        assert client.get("/api/v1/meta").json()["version"] == "0.8.4"
     finally:
         client.app.state.repository.close()
         get_settings.cache_clear()
@@ -391,5 +391,5 @@ def test_p1_7_p1_9_p2_10_11_12_ui_version_pathsep_and_modeled_risk_wording():
     assert "/historical/simulate" in app_js
     assert '"Low modeled risk"' in app_js
     en_i18n = json.loads((REPO_ROOT / "src" / "oasisguard" / "i18n" / "en.json").read_text(encoding="utf-8"))
-    assert "0.8.3" in en_i18n["version_badge"]
+    assert "0.8.4" in en_i18n["version_badge"]
     assert "modeled" in en_i18n["farmer"]["salinity_badge"]["low"].lower()

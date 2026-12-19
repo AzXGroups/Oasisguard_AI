@@ -94,7 +94,7 @@
 
   const I18N = {
     en: {
-      brand_sub: "Al Dhafra · v0.8.3",
+      brand_sub: "Al Dhafra · v0.8.4",
       nav_home: "Home",
       nav_my_farm: "My Farm",
       nav_simulation: "Simulation",
@@ -241,7 +241,7 @@
       analytics_iot: "ML & Future ESP32 IoT Hardware Boundary (Honesty Guardrails)",
     },
     ar: {
-      brand_sub: "الظفرة · الإصدار v0.8.3",
+      brand_sub: "الظفرة · الإصدار v0.8.4",
       nav_home: "الرئيسية",
       nav_my_farm: "مزرعتي",
       nav_simulation: "المحاكاة",
@@ -3648,7 +3648,7 @@
           <!-- Inner PCB chip -->
           <rect x="16" y="38" width="76" height="44" rx="5" fill="#1b4d3a"/>
           <text x="54" y="57" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">ESP32-S3</text>
-          <text x="54" y="72" text-anchor="middle" font-size="9" fill="#d3e4cc">v0.8.3-sim</text>
+          <text x="54" y="72" text-anchor="middle" font-size="9" fill="#d3e4cc">v0.8.4-sim</text>
           <!-- Telemetry Status Pill inside enclosure -->
           <rect x="102" y="38" width="102" height="44" rx="6" fill="${statusFill}" stroke="${nodeColor}" stroke-width="1"/>
           <text x="153" y="56" text-anchor="middle" font-size="9.5" font-weight="700" fill="${nodeColor}">${esc(String(overall).toUpperCase())}</text>
@@ -4197,10 +4197,13 @@
         </table>
       </div>
 
-      <p class="muted" style="margin-top:10px;">
+      <p class="muted" id="hist-sim-scientific-limitation" style="margin-top:10px;">
         <strong>${isAr ? "تنبيه علمي:" : "Scientific limitation:"}</strong>
-        ${esc(h.disclosures?.steady_state_disclaimer || "")}
-        ${esc(h.disclosures?.drainage_and_salt_fate_limitation || "")}
+        ${esc(
+          isAr
+            ? "تُعد قيم ECe_ss اليومية النمذجية تقديرات فحص مستقلة لحالة التوازن المستقر وفق FAO-29 لكل يوم حسب الطلب المناخي، ويجب عدم تفسيرها أبداً كمسار ديناميكي أو عابر معتمد لملوحة تربة منطقة الجذور (لا يتم في هذا الفحص محاكاة تخزين الأملاح في التربة أو تشتتها أو موازنة الكتلة متعددة الأيام). تفترض أحجام الغسل وجود صرف تحت سطحي غير معاق أسفل منطقة جذور النخيل؛ ولا ينمذج النظام قدرة الصرف الخاصة بالموقع أو مخاطر الطبقات الصماء وتغدق التربة أو منسوب المياه المعلق أو المصير البيئي اللاحق لمياه الصرف المالحة المغسولة، ما يتطلب تحققاً هيدروجيولوجياً وزراعياً محلياً."
+            : `${h.disclosures?.steady_state_disclaimer || ""} ${h.disclosures?.drainage_and_salt_fate_limitation || ""}`.trim()
+        )}
       </p>
     `;
   }

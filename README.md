@@ -1,4 +1,4 @@
-# OasisGuard AI (`v0.8.3`)
+# OasisGuard AI (`v0.8.4`)
 
 **Salinity-Aware Irrigation Decision Support for Date Palm Farms in Al Dhafra**  
 *Tatweer Hackathon 2026 (Edition 2) — Environment Track*
@@ -17,10 +17,10 @@
 | **Demo Transcript, Subtitles & Verification** | [`docs/demo/OasisGuard_Final_Narration_Transcript.md`](docs/demo/OasisGuard_Final_Narration_Transcript.md) · [`OasisGuard_Final_Subtitles.srt`](docs/demo/OasisGuard_Final_Subtitles.srt) · [`VERIFICATION_SUMMARY.md`](docs/demo/VERIFICATION_SUMMARY.md) | Timestamped narration, 36-cue SRT, and `ffprobe` / listening verification summary |
 | **Scientific Methodology & Final Dossier (PDF)** | [`SCIENTIFIC_VALIDATION.md`](SCIENTIFIC_VALIDATION.md) · [`OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](researches/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf) | 15-page typeset report: FAO-56 / FAO-29 equations, scenario reconciliation, 26 verified references, and limitations |
 | **Numerical Verification Report (PDF)** | [`OasisGuard_AI_Numerical_Verification_Report.pdf`](researches/docs/OasisGuard_AI_Numerical_Verification_Report.pdf) | Independent 11-page equation-by-equation numerical verification against `FAO-56`, `FAO-29`, and golden cases |
-| **Automated QA, CI & Test Evidence** | [`TEST_REPORT.md`](TEST_REPORT.md) · [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | **`233 / 233` automated QA gate passing** (`191` Pytest + `42` 3-browser Playwright E2E/WCAG/PWA/VFS/Usability) |
-| **Usability Testing Evidence & Template** | [`docs/usability_results_template.md`](docs/usability_results_template.md) · [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md) | 5 genuine qualitative external reviews (`U01`, `U02`, `U04`, `U05` usability sessions; `U03` practical farming feedback) + blank template |
+| **Automated QA, CI & Test Evidence** | [`TEST_REPORT.md`](TEST_REPORT.md) · [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | **`234 / 234` automated QA gate passing** (`191` Pytest + `43` 3-browser Playwright E2E/WCAG/PWA/VFS/Usability) |
+| **Usability Testing Evidence & Template** | [`docs/usability_results_template.md`](docs/usability_results_template.md) · [`docs/USABILITY_TESTING_TEMPLATE.md`](docs/USABILITY_TESTING_TEMPLATE.md) | 5 genuine qualitative external reviews (`U01`, `U02`, `U04`, `U05` usability sessions; `U03` practical farming feedback) + ongoing anonymous Google Forms survey *(results pending)* + blank template |
 | **Virtual Hardware Integration Concept** | [`docs/iot_hardware_architecture.md`](docs/iot_hardware_architecture.md) | Deterministic ESP32-S3 simulation prototype architecture (not physically constructed; no valve actuation) |
-| **Release History & Archived Planning Docs** | [`CHANGELOG.md`](CHANGELOG.md) · [`docs/archive/README.md`](docs/archive/README.md) | Full changelog from `v0.1` through **`v0.8.3`** (preserving `v0.8.0`, `v0.8.1`, `v0.8.2`, and `rollback/v0.7.1-e7db926`) |
+| **Release History & Archived Planning Docs** | [`CHANGELOG.md`](CHANGELOG.md) · [`docs/archive/README.md`](docs/archive/README.md) | Full changelog from `v0.1` through **`v0.8.4`** (preserving `v0.8.0`–`v0.8.3` and all rollback tags) |
 
 ### Final Demonstration Video (`1080p` — Click to Watch on YouTube)
 
@@ -39,16 +39,16 @@
 
 ## Changes Since Milestone 3 (`15 December` → `19 December 2026`)
 
-Milestone 3 (`v0.7.1`, preserved at rollback tag `rollback/v0.7.1-e7db926`) delivered the initial Streamlit prototype. Between 15 December and 19 December, the platform underwent major scientific, architectural, and usability upgrades into **`v0.8.3`**:
+Milestone 3 (`v0.7.1`, preserved at rollback tag `rollback/v0.7.1-e7db926`) delivered the initial Streamlit prototype. Between 15 December and 19 December, the platform underwent major scientific, architectural, and usability upgrades into **`v0.8.4`**:
 
-| Capability Area | Milestone 3 State (`v0.7.1`, 15 Dec) | Final Submission State (`v0.8.3`, 19 Dec) |
+| Capability Area | Milestone 3 State (`v0.7.1`, 15 Dec) | Final Submission State (`v0.8.4`, 19 Dec) |
 | :--- | :--- | :--- |
 | **1. Frontend & Mobile Accessibility** | Desktop-oriented Streamlit prototype (`app.py`) | Unified **mobile-first bilingual (EN LTR / AR RTL) FastAPI Progressive Web App** (`390×844` phone, `768×1024` tablet, `1440×900` laptop to `5K` UHD) with one authoritative `state.activeSnapshot`, standalone mobile scroll fix, and versioned PWA shell revalidation (`2414738`). |
 | **2. Agronomic, Crop-$K_c$ & Uncertainty Engine** | Coarse 20-point leaching grid screening | Added **Phase A exact 80-iteration monotone-bisection target inversion (`S2_target`)**, **FAO-56 Table 12 / Eq. 62 hyper-arid date palm $K_c$ & Al-Muaini (2019b) canopy light-interception helpers**, **Phase B vectorized Common-Random-Numbers Monte Carlo** (`p05–p95` `ECe_ss`, explicit deterministic `Nominal ECe_ss` vs. `MC p50 ECe` columns), and **Phase C counterfactual Measurement Intelligence**. |
 | **3. 365-Day Liwa Simulation & Transient Preview** | Single-day weather snapshot evaluation | Added **Phase D 365-day multi-policy simulation** on verified **2025 Liwa Oasis (Mezaira'a) ERA5 reanalysis** (`2,540.6 mm` annual `ET₀`), reconciling `14.51%` (`ECw = 2.5 dS/m`) and `21.42%` (`ECw = 1.2 dS/m`) modeled reductions vs. a `4,380 m³/yr` baseline, plus an **opt-in 4-layer (`40-30-20-10`) daily transient salt-mass balance preview** (`field_calibrated = False`). |
 | **4. Virtual Hardware & Longitudinal SQLite WAL** | Static `/api/v1/iot/contract` JSON placeholder & single-table farm config | Added **interactive ESP32-S3 Virtual Field Station** (`SIMULATED TELEMETRY`, USDA HB-60 `EC25`, exact `27.52 L/min` flow display, strict `EC_bulk ≠ lab ECe` quarantine, `EN ↔ AR` stale-telemetry retention) + **thread-safe WAL-mode SQLite `farm_measurements` longitudinal salinity tracking & 3-point `ECe` rising-trend alerts**. |
 | **5. Grounded Copilot, Voice & Field Utilities** | Text-only assistant without cloud speech | Hardened **`gemini-2.5-flash` grounded Copilot** (`Practical Guidance` & `Scientific Analysis` + deterministic offline fallback), **`Charon` Gemini Cloud TTS** with math-context-only `"In"` symbol expansion and single state-aware playback controls (`U05`), sequential real-stage loading (`U04`), two-tier field validation with `EN ↔ AR` draft retention, and practical grower utilities (1-click seasonal `ET₀` presets, pumping energy/cost screening estimator, 1-tap WhatsApp/SMS field briefing). |
-| **6. Verification, CI & Real-User Evidence** | `89`–`102` tests + `2` usability reviews (`U01`, `U02`) | **Full `233 / 233` automated release gate (`191` Pytest + `42` 3-browser Playwright)** + GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), `U01`–`U05` user feedback traceability, 15-page Final Research Dossier PDF, and 11-page Independent Numerical Verification Report PDF. |
+| **6. Verification, CI & Real-User Evidence** | `89`–`102` tests + `2` usability reviews (`U01`, `U02`) | **Full `234 / 234` automated release gate (`191` Pytest + `43` 3-browser Playwright)** + independent staging verification (`5bcb75c`) + GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), `U01`–`U05` user feedback traceability, 15-page Final Research Dossier PDF, 11-page Independent Numerical Verification Report PDF, and root [`JUDGES.md`](JUDGES.md) rubric guide. |
 
 ---
 
@@ -140,7 +140,7 @@ Rather than claiming uniqueness over established agronomic models or commercial 
 
 ---
 
-## Implemented Platform Architecture (`v0.8.3`)
+## Implemented Platform Architecture (`v0.8.4`)
 
 1. **6 Synchronized Bilingual Views (`backend/app/static/`)**:
    - **Home**, **My Farm**, **Simulation**, **AI Assistant**, **Reports**, and **Advanced Analytics**, backed by one authoritative `state.activeSnapshot` across `EN ↔ AR` toggles and versioned service-worker shell revalidation.
@@ -198,7 +198,7 @@ PYTHONPATH=src:backend pytest -v tests backend/tests --ignore=tests/e2e
 # Full release audit runner (including 3-browser Playwright E2E/WCAG/PWA checks)
 python scripts/run_qa_audit.py
 ```
-The full **`233 / 233` automated release gate** passed on **`v0.8.3`** (`191` Pytest unit/scientific/numerical/SQLite WAL/API/voice/VFS tests + `42` Chromium/Firefox/WebKit Playwright E2E/WCAG/PWA/landing/usability tests; `0` failures under headless emulation, `physical_device_tested = false`). See [`TEST_REPORT.md`](TEST_REPORT.md) and [`DEPLOYMENT.md`](DEPLOYMENT.md) for full details.
+The full **`234 / 234` automated release gate** passed on **`v0.8.4`** (`191` Pytest unit/scientific/numerical/SQLite WAL/API/voice/VFS tests + `43` Chromium/Firefox/WebKit Playwright E2E/WCAG/PWA/landing/usability/judge-UX tests; `0` failures under headless emulation, `physical_device_tested = false`). See [`TEST_REPORT.md`](TEST_REPORT.md), [`JUDGES.md`](JUDGES.md), and [`DEPLOYMENT.md`](DEPLOYMENT.md) for full details.
 
 ---
 

@@ -1,4 +1,4 @@
-# OasisGuard AI (`v0.8.3`) — Official Judges' Guide & Evidence Hub
+# OasisGuard AI (`v0.8.4`) — Official Judges' Guide & Evidence Hub
 
 **Salinity-Aware Irrigation Decision Support for Date Palm Farms in Al Dhafra**  
 *Tatweer Hackathon 2026 (Edition 2) — Environment Track · Team AzX*
@@ -14,10 +14,10 @@
 | **Live Production MVP (Landing `/`)** | **[https://oasisguard-ai-demo.onrender.com/](https://oasisguard-ai-demo.onrender.com/)** | Bilingual (EN / AR RTL) animated water-refraction overview with 1-click launch to `/app` |
 | **Live Production Dashboard (`/app`)** | **[https://oasisguard-ai-demo.onrender.com/app](https://oasisguard-ai-demo.onrender.com/app)** | Full 6-view FastAPI Progressive Web App (Home, My Farm, Simulation, AI Assistant, Reports, Advanced Analytics) |
 | **Final Demonstration Video (`1080p`)** | **[https://youtu.be/G0EWEUMcWp0](https://youtu.be/G0EWEUMcWp0)** | `3m 46s` genuine live production footage (Desktop + Mobile AR RTL, `Charon` cloud narration, synced subtitles) |
-| **Public GitHub Repository** | **[https://github.com/AzXGroups/Oasisguard_AI](https://github.com/AzXGroups/Oasisguard_AI)** | Full source code, CI workflow, `233`-test suite, commit history, and release tags (`v0.8.0`–`v0.8.3`) |
+| **Public GitHub Repository** | **[https://github.com/AzXGroups/Oasisguard_AI](https://github.com/AzXGroups/Oasisguard_AI)** | Full source code, CI workflow, `234`-test suite, commit history, and release tags (`v0.8.0`–`v0.8.4`) |
 | **Scientific Research Dossier (15-Page PDF)** | [`researches/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](researches/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf) | `FAO-56` / `FAO-29` equations (`EQ-01`–`EQ-12`), scenario reconciliation, 300-DPI figures, 26 verified references |
 | **Numerical Verification Report (11-Page PDF)** | [`researches/docs/OasisGuard_AI_Numerical_Verification_Report.pdf`](researches/docs/OasisGuard_AI_Numerical_Verification_Report.pdf) | Independent equation-by-equation numerical verification against `FAO-56`, `FAO-29`, and golden cases |
-| **Automated QA & Usability Records** | [`TEST_REPORT.md`](TEST_REPORT.md) · [`docs/usability_results_template.md`](docs/usability_results_template.md) | `233 / 233` automated release gate + genuine qualitative external usability evidence (`U01`–`U05`) |
+| **Automated QA & Usability Records** | [`TEST_REPORT.md`](TEST_REPORT.md) · [`docs/usability_results_template.md`](docs/usability_results_template.md) | `234 / 234` automated release gate + genuine qualitative external usability evidence (`U01`–`U05`) |
 
 ---
 
@@ -168,9 +168,9 @@ OasisGuard AI's novelty is **not merely its AI chatbot**, and it does **not** cl
 
 ## 7. Real-User Evidence (`U01`–`U05`)
 
-Five genuine qualitative external usability reviews are documented in [`docs/usability_results_template.md`](docs/usability_results_template.md) *(numerical SUS/task-timing scores were not collected and are marked **Not collected**; these reviews provide qualitative usability evidence only, **not** scientific field validation)*:
+Five genuine qualitative external usability reviews are documented in [`docs/usability_results_template.md`](docs/usability_results_template.md) *(numerical SUS/task-timing scores were not collected and are marked **Not collected**; these reviews provide qualitative usability evidence only, **not** scientific field validation. An additional anonymous Google Forms external survey is currently collecting responses and remains **pending** until genuine responses are received)*:
 
-| ID | Date & Reviewer Profile | Key Learning | Implemented in `v0.8.3` | Remaining Roadmap (Not Claimed) |
+| ID | Date & Reviewer Profile | Key Learning | Implemented in `v0.8.4` | Remaining Roadmap (Not Claimed) |
 | :---: | :--- | :--- | :--- | :--- |
 | **`U01`** | 15 Dec 2026 · Environmental engineer | Dense paragraphs slowed first-view comprehension. | Scannable bilingual bullet points on Home & salinity cards. | — |
 | **`U02`** | 15 Dec 2026 · Engineering student | Daily water figures, low-risk specialist review, technical terms, and weather provenance needed plain explanations. | Added *"Why do the daily water numbers differ?"*, *"Why specialist review when risk is low?"*, Simple Terms Guide, and clear weather provenance. | — |
@@ -206,9 +206,9 @@ Five genuine qualitative external usability reviews are documented in [`docs/usa
 
 ## 10. Verification & Attribution
 
-- **Automated QA Release Gate (`python scripts/run_qa_audit.py`)**: **`233 / 233 passed`** (`191` Pytest unit/scientific/numerical/SQLite WAL/security/voice/VFS tests + `42` Chromium/Firefox/WebKit Playwright E2E/WCAG/performance/PWA/landing/usability tests; `0` failures, `0px` horizontal overflow across all 18 desktop/tablet/mobile EN & AR matrix cells).
-- **Independent Live Staging Acceptance**: Live staging commit `d208bdd` was independently verified across core workflows with zero release-blocking defects prior to `main` promotion.
-- **Release Tag & Commits**: Release tag **`v0.8.3`** (`db8b1f8` + this judges' guide commit on `main`; rollback checkpoints preserved at `rollback/v0.8.2-4f0b5c2`, `rollback/v0.8.1-ae5c826`, `v0.8.0`, and `rollback/v0.7.1-e7db926`).
+- **Automated QA Release Gate (`python scripts/run_qa_audit.py`)**: **`234 / 234 passed`** (`191` Pytest unit/scientific/numerical/SQLite WAL/security/voice/VFS tests + `43` Chromium/Firefox/WebKit Playwright E2E/WCAG/performance/PWA/landing/usability/judge-UX tests; `0` failures, `0px` horizontal overflow across all 18 desktop/tablet/mobile EN & AR matrix cells).
+- **Independent Live Staging Acceptance**: Live staging commit `5bcb75c` (`dev/v0.8.4-judge-ux`) passed independent verification against the live staging deployment (confirming `/api/v1/health`, landing & `/app`, Home 1-click 2025 comparison above Virtual Field Station, `4,380` / `2,690` / `3,441.8 m³` with `21.42%` modeled reduction and `13/22`, `0/365`, `0/0` nominal water/salt failure days, Arabic RTL `0px` overflow, savings context notes, high-salinity warnings, and simulated sensor failure/recovery).
+- **Release Tag & Commits**: Release tag **`v0.8.4`** on `main` (rollback checkpoints preserved at `rollback/v0.8.3-297e79e`, `rollback/v0.8.2-4f0b5c2`, `rollback/v0.8.1-ae5c826`, `v0.8.0`, and `rollback/v0.7.1-e7db926`).
 - **Disclosed Limitations**: All automated browser checks ran under headless browser emulation (`physical_device_tested = false`); physical Android/iOS hardware testing and empirical farm-block validation remain next-phase work.
 - **External Material & AI Assistance Attribution**: Weather data uses Open-Meteo / ERA5 (`CC BY 4.0`). The animated landing page (`backend/app/static/landing/`) was built with ChatGPT assistance using HTML, CSS, JavaScript Canvas, and generated illustrative assets (`palms.jpg`, `drip.jpg`), reviewed and integrated by Team AzX with preserved commit history.
 
@@ -218,7 +218,7 @@ Five genuine qualitative external usability reviews are documented in [`docs/usa
 
 | Official Tatweer Criterion & Weight | Direct Supporting Evidence in Repository & Live MVP |
 | :--- | :--- |
-| **1. Working MVP — `30` points** | Live HTTPS FastAPI Responsive PWA ([`https://oasisguard-ai-demo.onrender.com/`](https://oasisguard-ai-demo.onrender.com/)), animated `/` landing page + 6-view `/app` dashboard, 1-click Home → 2025 comparison, deterministic `FAO-56`/`FAO-29` engine ([`src/oasisguard/`](src/oasisguard/)), SQLite WAL persistence, `Charon` single-button bilingual audio, ESP32 Virtual Field Station fault-tolerance, CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and **`233+` passing automated tests** ([`TEST_REPORT.md`](TEST_REPORT.md)). |
+| **1. Working MVP — `30` points** | Live HTTPS FastAPI Responsive PWA ([`https://oasisguard-ai-demo.onrender.com/`](https://oasisguard-ai-demo.onrender.com/)), animated `/` landing page + 6-view `/app` dashboard, 1-click Home → 2025 comparison, deterministic `FAO-56`/`FAO-29` engine ([`src/oasisguard/`](src/oasisguard/)), SQLite WAL persistence, `Charon` single-button bilingual audio, ESP32 Virtual Field Station fault-tolerance, CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), and **`234 / 234` passing automated tests** ([`TEST_REPORT.md`](TEST_REPORT.md)). |
 | **2. Problem and Fit — `20` points** | Directly targets Al Dhafra / Liwa date palm water–salinity risk (`4,380` fixed vs. `2,690 m³/yr` crop-only failing `365/365` salt days vs. `3,441.8 m³/yr` uncertainty-aware with `0` nominal failures on 2025 Liwa ERA5 weather), backed by the 15-page [`OasisGuard_AI_Scientific_Research_Dossier_Final.pdf`](researches/docs/OasisGuard_AI_Scientific_Research_Dossier_Final.pdf), 11-page [`OasisGuard_AI_Numerical_Verification_Report.pdf`](researches/docs/OasisGuard_AI_Numerical_Verification_Report.pdf), and native Arabic RTL (`العربية`) accessibility. |
 | **3. Evidence from Real Users — `20` points** | Five documented qualitative external sessions (`U01`–`U05` in [`docs/usability_results_template.md`](docs/usability_results_template.md)): `U01`–`U02` plain-language & water-breakdown fixes, `U03` practical farming review (leading to seasonal `ET₀` presets, pumping cost screening, WhatsApp/SMS summary copy, and honest roadmap logging), `U04` sequential stage loading + two-tier field validation with `EN ↔ AR` draft retention, and `U05` single state-aware audio button. Uncollected numerical scores are honestly marked *Not collected*. |
 | **4. Novelty — `15` points** | Grounded technical combination (not merely an AI chatbot) uniting monotone-bisection target salinity inversion ([`invert_steady_state_ece()`](src/oasisguard/agronomy/leaching.py#L123)), CRN Monte Carlo screening ([`run_monte_carlo_uncertainty()`](src/oasisguard/decision/uncertainty.py#L258)), counterfactual Measurement Intelligence ([`run_measurement_intelligence()`](src/oasisguard/decision/measurement_intelligence.py#L186)), strict `EC_bulk ≠ lab ECe` isolation, and fail-safe stale-telemetry withholding — compared honestly against CROPWAT, AquaCrop, CropX, and ICBA (Section 6). |

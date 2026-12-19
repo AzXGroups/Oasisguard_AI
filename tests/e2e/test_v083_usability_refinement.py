@@ -483,6 +483,14 @@ def test_judge_home_2025_discoverability_and_savings_context_en_ar(usability_ser
         assert "3,441.8" in page.inner_text("#home-hist-2025-card")
         assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1")
 
+        # Verify Arabic historical scientific limitation paragraph is translated (not raw English)
+        page.locator("#mobile-nav button[data-page='simulation']").click()
+        page.wait_for_selector("#hist-sim-scientific-limitation", timeout=10000)
+        lim_ar = page.inner_text("#hist-sim-scientific-limitation")
+        assert "حالة التوازن المستقر" in lim_ar and "صرف تحت سطحي" in lim_ar
+        assert "Daily modeled ECe_ss values" not in lim_ar
+        assert "Leaching volumes assume unobstructed" not in lim_ar
+
         ctx.close()
         browser.close()
 
