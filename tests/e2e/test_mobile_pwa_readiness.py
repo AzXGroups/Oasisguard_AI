@@ -295,3 +295,121 @@ def test_mobile_pwa_ios_webkit_safari_emulation_rtl_and_safe_areas(mobile_pwa_se
         browser.close()
 
     assert errors == [], f"iOS WebKit mobile emulation errors: {errors}"
+
+
+@pytest.mark.e2e
+def test_mobile_pwa_touch_scroll_no_trap_and_standalone_viewport(mobile_pwa_server: str):
+    """Regression test: verify vertical touch scrolling works without body/shell scroll traps."""
+    errors: list[str] = []
+
+    def _touch_swipe_vertical(cdp, x: int, y_start: int, y_end: int) -> None:
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y_start}]})
+        step = -25 if y_end < y_start else 25
+        for y in range(y_start + step, y_end + step, step):
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y}]})
+            time.sleep(0.015)
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        time.sleep(0.35)
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+
+        # 1. Android mobile PWA viewport (360x740)
+        ctx = browser.new_context(
+            viewport={"width": 360, "height": 740},
+            is_mobile=True,
+            has_touch=True,
+            device_scale_factor=2,
+        )
+        page = ctx.new_page()
+        page.on("pageerror", lambda err: errors.append(f"pageerror: {err}"))
+        page.on("console", lambda msg: errors.append(f"console.{msg.type}: {msg.text}") if msg.type == "error" else None)
+
+        page.goto(f"{mobile_pwa_server}/?source=pwa", wait_until="networkidle")
+        page.wait_for_selector(".kpi-value-pill", timeout=12000)
+
+        layout = page.evaluate("""() => {
+          const html = document.documentElement;
+          const body = document.body;
+          const shell = document.querySelector('.app-shell');
+          const mbar = document.querySelector('.mobile-bar');
+          const bnav = document.querySelector('.bottom-nav');
+          const bnavBtn = document.querySelector('.bnav-btn');
+          const csHtml = getComputedStyle(html);
+          const csBody = getComputedStyle(body);
+          const csShell = getComputedStyle(shell);
+          let standaloneTargetsHtmlNotBody = false;
+          for (const sheet of document.styleSheets) {
+            try {
+              for (const rule of sheet.cssRules) {
+                if (rule.conditionText && rule.conditionText.includes('display-mode: standalone')) {
+                  const cssText = rule.cssText;
+                  if (cssText.includes('html') && cssText.includes('overscroll-behavior-y: contain')) {
+                    standaloneTargetsHtmlNotBody = true;
+                  }
+                }
+              }
+            } catch (_) {}
+          }
+          return {
+            htmlOverflowX: csHtml.overflowX,
+            bodyOverflowY: csBody.overflowY,
+            shellOverflowX: csShell.overflowX,
+            shellOverflowY: csShell.overflowY,
+            mobileBarH: mbar ? mbar.getBoundingClientRect().height : 0,
+            bottomNavH: bnav ? bnav.getBoundingClientRect().height : 0,
+            bnavBtnH: bnavBtn ? bnavBtn.getBoundingClientRect().height : 0,
+            scrollH: html.scrollHeight,
+            clientH: html.clientHeight,
+            standaloneTargetsHtmlNotBody,
+          };
+        }""")
+        assert layout["htmlOverflowX"] == "clip"
+        assert layout["bodyOverflowY"] == "visible"
+        assert layout["shellOverflowX"] == "clip"
+        assert layout["shellOverflowY"] == "visible"
+        assert layout["standaloneTargetsHtmlNotBody"] is True
+        assert layout["mobileBarH"] <= 64
+        assert layout["bottomNavH"] <= 62
+        assert layout["bnavBtnH"] >= 44
+        assert layout["scrollH"] > layout["clientH"]
+
+        cdp = ctx.new_cdp_session(page)
+        assert page.evaluate("() => window.scrollY") == 0
+        _touch_swipe_vertical(cdp, 180, 560, 180)
+        y_down = page.evaluate("() => window.scrollY")
+        assert y_down > 150, f"Expected vertical touch swipe to scroll down, got scrollY={y_down}"
+
+        _touch_swipe_vertical(cdp, 180, 220, 560)
+        y_up = page.evaluate("() => window.scrollY")
+        assert y_up < y_down, f"Expected reverse touch swipe to scroll back up, got {y_up} >= {y_down}"
+
+        # Also verify Arabic RTL touch scrolling works
+        page.evaluate("() => window.scrollTo(0, 0)")
+        page.locator("button[data-lang-btn='ar']:visible").first.click()
+        page.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=8000)
+        time.sleep(0.3)
+        _touch_swipe_vertical(cdp, 180, 560, 180)
+        y_ar = page.evaluate("() => window.scrollY")
+        assert y_ar > 150, f"Expected Arabic RTL touch swipe to scroll down, got scrollY={y_ar}"
+        ctx.close()
+
+        # 2. Desktop regression check (1440x900)
+        dctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        dpage = dctx.new_page()
+        dpage.goto(f"{mobile_pwa_server}/", wait_until="networkidle")
+        dpage.wait_for_selector(".kpi-value-pill", timeout=12000)
+        desk = dpage.evaluate("""() => ({
+          sidebarDisplay: getComputedStyle(document.querySelector('.sidebar')).display,
+          bottomNavDisplay: getComputedStyle(document.querySelector('.bottom-nav')).display,
+          scrollW: document.documentElement.scrollWidth,
+          innerW: window.innerWidth,
+        })""")
+        assert desk["sidebarDisplay"] == "flex"
+        assert desk["bottomNavDisplay"] == "none"
+        assert desk["scrollW"] <= desk["innerW"] + 1
+        dctx.close()
+
+        browser.close()
+
+    assert errors == [], f"Mobile PWA scroll regression errors: {errors}"
