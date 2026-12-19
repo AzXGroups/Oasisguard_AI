@@ -86,7 +86,7 @@ def test_landing_routes_manifest_sw_and_evidence_integrity(tmp_path):
 
         # 4. Service worker pre-caches both shells and versioned landing+dashboard assets
         sw_text = client.get("/sw.js").text
-        assert "oasisguard-shell-v096" in sw_text
+        assert re.search(r'const CACHE_NAME = "oasisguard-shell-v\d+"', sw_text)
         assert '"/app"' in sw_text and '"/app?source=pwa"' in sw_text and '"/"' in sw_text
         assert "isDashboardNavigation" in sw_text
         for match in re.findall(r'(?:src|href)="(/static/landing/[^"?]+\?v=[^"]+)"', landing.text):
@@ -276,13 +276,15 @@ def test_landing_animation_i18n_scroll_cta_and_offline_pwa(landing_server: str, 
             "async () => !(await caches.keys()).includes('oasisguard-shell-v094')",
             timeout=10000,
         )
-        cache_audit = upage.evaluate("""async () => {
+        sw_body = requests.get(f"{landing_server}/sw.js", timeout=5, proxies={"http": None, "https": None}).text
+        sw_cache_name = re.search(r'const CACHE_NAME = "(oasisguard-shell-v\d+)"', sw_body).group(1)
+        cache_audit = upage.evaluate(f"""async () => {{
           const keys = await caches.keys();
-          const c = await caches.open('oasisguard-shell-v096');
+          const c = await caches.open('{sw_cache_name}');
           const reqs = (await c.keys()).map(r => new URL(r.url).pathname + new URL(r.url).search);
-          return { keys, reqs };
-        }""")
-        assert "oasisguard-shell-v096" in cache_audit["keys"]
+          return {{ keys, reqs }};
+        }}""")
+        assert sw_cache_name in cache_audit["keys"]
         assert "oasisguard-shell-v094" not in cache_audit["keys"]
         assert "/app" in cache_audit["reqs"]
         assert not any("/api/" in r for r in cache_audit["reqs"])

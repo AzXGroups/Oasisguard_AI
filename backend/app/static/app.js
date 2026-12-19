@@ -115,6 +115,10 @@
       api_offline: "Backend unreachable",
       install_pwa_btn: "Install App",
       loading_msg: "Calculating deterministic FAO-56 / FAO-29 & Monte Carlo uncertainty…",
+      loading_stage_connecting: "Connecting to OasisGuard…",
+      loading_stage_validating: "Validating farm inputs…",
+      loading_stage_calculating: "Calculating water requirements…",
+      loading_stage_preparing: "Preparing irrigation guidance…",
       retry_btn: "Retry",
       footer_disclaimer:
         "OasisGuard AI · Advisory decision-support prototype only · Not verified water savings or autonomous irrigation control.",
@@ -257,6 +261,10 @@
       api_offline: "تعذر الوصول إلى الخادم",
       install_pwa_btn: "تثبيت التطبيق",
       loading_msg: "جارٍ حساب معادلات FAO-56 / FAO-29 وتحليل عدم اليقين مونت كارلو…",
+      loading_stage_connecting: "جارٍ الاتصال بـ OasisGuard…",
+      loading_stage_validating: "جارٍ التحقق من مدخلات المزرعة…",
+      loading_stage_calculating: "جارٍ حساب الاحتياجات المائية…",
+      loading_stage_preparing: "جارٍ إعداد إرشادات الري…",
       retry_btn: "إعادة المحاولة",
       footer_disclaimer:
         "OasisGuard AI · نموذج بحثي إرشادي لدعم القرار فقط · ليست وفورات مياه موثقة ولا يوجد تحكم آلي بالري.",
@@ -416,6 +424,7 @@
     histSimError: null,
     analysisSeq: 0,
     analysisAbort: null,
+    loadingStage: null,
     vfStateSeq: 0,
     vfStateAbort: null,
     histSimSeq: 0,
@@ -1591,9 +1600,25 @@
     return resp.json();
   }
 
-  function setLoading(show) {
+  function setLoading(show, stage = null) {
     const el = document.getElementById("loading-bar");
-    if (el) el.hidden = !show;
+    if (!show) {
+      state.loadingStage = null;
+      if (el) {
+        el.hidden = true;
+        el.removeAttribute("data-loading-stage");
+      }
+      return;
+    }
+    const resolvedStage = stage || state.loadingStage || "calculating";
+    const key = `loading_stage_${resolvedStage}`;
+    state.loadingStage = resolvedStage;
+    if (el) {
+      el.setAttribute("data-i18n", key);
+      el.setAttribute("data-loading-stage", resolvedStage);
+      el.textContent = tr(key);
+      el.hidden = false;
+    }
   }
 
   function setError(msg) {
@@ -1773,7 +1798,7 @@
     const abortCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     state.vfStateAbort = abortCtrl;
     const reqLang = state.lang;
-    setLoading(true);
+    setLoading(true, "calculating");
     setError(null);
     try {
       // Always post the authoritative effective analysis payload (preserving retained stale/simulated
@@ -1789,6 +1814,7 @@
         }
       );
       if (vfReqId !== state.vfStateSeq || reqLang !== state.lang) return;
+      setLoading(true, "preparing");
       state.vfState = vfRes;
       updateStatusStrip();
       renderActiveView();
@@ -1827,7 +1853,7 @@
     const abortCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     state.analysisAbort = abortCtrl;
     const reqLang = state.lang;
-    setLoading(true);
+    setLoading(true, "calculating");
     setError(null);
     try {
       const payload = buildAnalysisPayload();
@@ -1848,6 +1874,7 @@
           : Promise.resolve(null),
       ]);
       if (reqId !== state.analysisSeq || reqLang !== state.lang) return;
+      setLoading(true, "preparing");
       state.analysis = analysisRes;
       state.activeSnapshot = {
         analysisRequest: payload,
@@ -2066,7 +2093,8 @@
   function renderHome(root) {
     const res = state.analysis;
     if (!res) {
-      root.innerHTML = `<div class="card"><p class="muted">${esc(tr("loading_msg"))}</p></div>`;
+      const stageKey = `loading_stage_${state.loadingStage || "connecting"}`;
+      root.innerHTML = `<div class="card"><p class="muted">${esc(tr(stageKey))}</p></div>`;
       return;
     }
     const opt = res.v04_optimization || {};
@@ -2406,7 +2434,7 @@
         <div class="card">
           <h2 class="section-title">🌴 ${esc(tr("nav_my_farm"))}</h2>
           <p class="muted">${esc(tr("my_farm_onboard"))}</p>
-          <form id="farm-config-form" style="margin-top:14px;">
+          <form id="farm-config-form" novalidate style="margin-top:14px;">
             <div class="form-grid">
               <div class="field">
                 <label for="cfg-area">${isAr ? "المساحة (م²)" : "Area (m²)"}</label>
@@ -2487,6 +2515,7 @@
                 </label>
               </div>
             </div>
+            <div id="farm-validation-summary" class="form-validation-summary" hidden role="alert" aria-live="polite"></div>
             <div style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;">
               <button type="submit" class="btn btn-primary">✓ ${esc(tr("apply_calc_btn"))}</button>
             </div>
@@ -2555,15 +2584,216 @@
       </div>
     `;
 
+    function setFieldFeedback(inputId, kind, msg) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const field = input.closest(".field");
+      const fbId = `${inputId}-feedback`;
+      let fb = document.getElementById(fbId);
+      if (field) {
+        field.classList.remove("field-invalid", "field-warning");
+      }
+      input.removeAttribute("aria-invalid");
+      input.removeAttribute("aria-describedby");
+      if (!msg) {
+        if (fb) fb.remove();
+        return;
+      }
+      if (!fb && field) {
+        fb = document.createElement("div");
+        fb.id = fbId;
+        field.appendChild(fb);
+      }
+      if (fb) {
+        fb.className = `field-feedback ${kind === "error" ? "is-error" : "is-warning"}`;
+        fb.setAttribute("role", kind === "error" ? "alert" : "status");
+        fb.textContent = msg;
+        input.setAttribute("aria-describedby", fbId);
+      }
+      if (field) {
+        field.classList.add(kind === "error" ? "field-invalid" : "field-warning");
+      }
+      if (kind === "error") {
+        input.setAttribute("aria-invalid", "true");
+      }
+    }
+
+    function readNumField(inputId) {
+      const raw = (document.getElementById(inputId)?.value ?? "").trim();
+      if (raw === "") return { empty: true, raw, num: NaN };
+      const num = Number(raw);
+      return { empty: false, raw, num };
+    }
+
+    function validateFarmFormInputs() {
+      const errors = [];
+      const warnings = [];
+      const record = (id, kind, msg) => {
+        setFieldFeedback(id, kind, msg);
+        if (kind === "error") errors.push({ id, msg });
+        else if (kind === "warning") warnings.push({ id, msg });
+      };
+      const clear = (id) => setFieldFeedback(id, null, "");
+
+      const area = readNumField("cfg-area");
+      const trees = readNumField("cfg-trees");
+      const base = readNumField("cfg-base");
+      const et0 = readNumField("cfg-et0");
+      const kc = readNumField("cfg-kc");
+      const eff = readNumField("cfg-eff");
+      const rain = readNumField("cfg-rain");
+      const ec = readNumField("cfg-ec");
+      const salKind = document.getElementById("cfg-salkind")?.value || "ecw";
+      const prevEce = readNumField("cfg-prev-ece");
+
+      // 1. Area (gt 0)
+      if (area.empty || !Number.isFinite(area.num) || area.num <= 0) {
+        record("cfg-area", "error", isAr ? "أدخل مساحة مزرعة صالحة أكبر من 0 م²." : "Enter a valid farm area greater than 0 m².");
+      } else if (area.num < 100 || area.num > 500000) {
+        record("cfg-area", "warning", isAr ? "قيمة غير معتادة لكنها مقبولة: يرجى التأكد من المساحة بالمتر المربع." : "Unusual but valid value: verify farm area in m².");
+      } else {
+        clear("cfg-area");
+      }
+
+      // 2. Date palms (integer gt 0)
+      if (trees.empty || !Number.isFinite(trees.num) || trees.num <= 0 || !Number.isInteger(trees.num)) {
+        record("cfg-trees", "error", isAr ? "أدخل عدداً صحيحاً للنخيل (1 على الأقل)." : "Enter a whole number of date palms (at least 1).");
+      } else if (trees.num > 5000 || (Number.isFinite(area.num) && area.num > 0 && area.num / trees.num < 9)) {
+        record("cfg-trees", "warning", isAr ? "قيمة غير معتادة لكنها مقبولة: كثافة أو عدد نخيل مرتفع." : "Unusual but valid value: high palm count or tight spacing.");
+      } else {
+        clear("cfg-trees");
+      }
+
+      // 3. Baseline irrigation (ge 0)
+      if (base.empty || !Number.isFinite(base.num) || base.num < 0) {
+        record("cfg-base", "error", isAr ? "يجب أن يكون الري الحالي صفراً أو قيمة موجبة (لتر/يوم)." : "Current irrigation must be 0 or greater (L/day).");
+      } else if (base.num === 0 || (Number.isFinite(trees.num) && trees.num > 0 && base.num > trees.num * 500) || base.num > 500000) {
+        record("cfg-base", "warning", isAr ? "قيمة غير معتادة لكنها مقبولة: راجع حجم الري اليومي باللتر." : "Unusual but valid value: double-check daily irrigation in liters.");
+      } else {
+        clear("cfg-base");
+      }
+
+      // 4. ET0 (0..30 mm/day)
+      if (et0.empty || !Number.isFinite(et0.num) || et0.num < 0 || et0.num > 30) {
+        record("cfg-et0", "error", isAr ? "يجب أن يكون ET₀ بين 0 و 30 مم/يوم." : "Reference ET₀ must be between 0 and 30 mm/day.");
+      } else if (et0.num < 1 || et0.num > 15) {
+        record("cfg-et0", "warning", isAr ? "قيمة ET₀ غير معتادة لكنها مقبولة للتحليل." : "Unusual ET₀ value, but valid for analysis.");
+      } else {
+        clear("cfg-et0");
+      }
+
+      // 5. Kc (0..2)
+      if (kc.empty || !Number.isFinite(kc.num) || kc.num < 0 || kc.num > 2) {
+        record("cfg-kc", "error", isAr ? "يجب أن يكون معامل المحصول Kc بين 0 و 2." : "Crop coefficient Kc must be between 0 and 2.");
+      } else if (kc.num < 0.5 || kc.num > 1.3) {
+        record("cfg-kc", "warning", isAr ? "معامل Kc غير معتاد لنخيل التمر لكنه مقبول." : "Unusual Kc for date palms, but valid.");
+      } else {
+        clear("cfg-kc");
+      }
+
+      // 6. Application efficiency (>0..100%)
+      if (eff.empty || !Number.isFinite(eff.num) || eff.num <= 0 || eff.num > 100) {
+        record("cfg-eff", "error", isAr ? "يجب أن تكون كفاءة الري أكبر من 0% وحتى 100%." : "Application efficiency must be greater than 0% and at most 100%.");
+      } else if (eff.num < 40) {
+        record("cfg-eff", "warning", isAr ? "كفاءة ري منخفضة بشكل غير معتاد لكنها صالحة للحساب." : "Unusually low efficiency, but valid for calculation.");
+      } else {
+        clear("cfg-eff");
+      }
+
+      // 7. Effective rain (>= 0)
+      if (rain.empty || !Number.isFinite(rain.num) || rain.num < 0) {
+        record("cfg-rain", "error", isAr ? "يجب أن تكون الأمطار الفعالة صفراً أو قيمة موجبة." : "Effective rain must be 0 or greater.");
+      } else if (rain.num > 50) {
+        record("cfg-rain", "warning", isAr ? "أمطار يومية مرتفعة بشكل غير معتاد لكنها صالحة." : "Unusually high daily rainfall, but valid.");
+      } else {
+        clear("cfg-rain");
+      }
+
+      // 8. Salinity reading (0..40 dS/m)
+      if (ec.empty || !Number.isFinite(ec.num) || ec.num < 0 || ec.num > 40) {
+        record("cfg-ec", "error", isAr ? "يجب أن تكون قراءة الملوحة بين 0 و 40 dS/m." : "Salinity reading must be between 0 and 40 dS/m.");
+      } else if (ec.num > 15) {
+        record("cfg-ec", "warning", isAr ? "ملوحة مرتفعة جداً (صالحة للحساب وقد تفعّل قفل الأمان)." : "Extreme salinity (valid for calculation; may trigger safety lockout).");
+      } else {
+        clear("cfg-ec");
+      }
+
+      // 9. Optional previous lab ECe (0..40 dS/m when ECe selected)
+      if (salKind === "ece" && !prevEce.empty) {
+        if (!Number.isFinite(prevEce.num) || prevEce.num < 0 || prevEce.num > 40) {
+          record("cfg-prev-ece", "error", isAr ? "يجب أن تكون قراءة ECe السابقة بين 0 و 40 dS/m." : "Previous lab ECe must be between 0 and 40 dS/m.");
+        } else {
+          clear("cfg-prev-ece");
+        }
+      } else {
+        clear("cfg-prev-ece");
+      }
+
+      const summaryEl = document.getElementById("farm-validation-summary");
+      if (summaryEl) {
+        if (errors.length) {
+          summaryEl.className = "form-validation-summary is-error";
+          summaryEl.textContent = isAr
+            ? `يرجى تصحيح ${errors.length} حقل/حقول محددة أدناه. تم الاحتفاظ بالبيانات المدخلة.`
+            : `Please fix ${errors.length} highlighted field(s) above. Your entered values have been retained.`;
+          summaryEl.hidden = false;
+        } else if (warnings.length) {
+          summaryEl.className = "form-validation-summary is-warning";
+          summaryEl.textContent = isAr
+            ? `توجد ${warnings.length} قيمة غير معتادة لكنها صالحة — يمكنك المتابعة في الحساب أو مراجعتها.`
+            : `${warnings.length} unusual but valid value(s) detected — you may still calculate or review them.`;
+          summaryEl.hidden = false;
+        } else {
+          summaryEl.hidden = true;
+          summaryEl.textContent = "";
+        }
+      }
+
+      return { valid: errors.length === 0, errors, warnings };
+    }
+
+    function validateWeatherCoords() {
+      const lat = readNumField("w-lat");
+      const lon = readNumField("w-lon");
+      let ok = true;
+      if (lat.empty || !Number.isFinite(lat.num) || lat.num < -90 || lat.num > 90) {
+        setFieldFeedback("w-lat", "error", isAr ? "يجب أن يكون خط العرض بين -90 و 90." : "Latitude must be between -90 and 90.");
+        ok = false;
+      } else {
+        setFieldFeedback("w-lat", null, "");
+      }
+      if (lon.empty || !Number.isFinite(lon.num) || lon.num < -180 || lon.num > 180) {
+        setFieldFeedback("w-lon", "error", isAr ? "يجب أن يكون خط الطول بين -180 و 180." : "Longitude must be between -180 and 180.");
+        ok = false;
+      } else {
+        setFieldFeedback("w-lon", null, "");
+      }
+      return ok;
+    }
+
     document.getElementById("cfg-salkind").onchange = (e) => {
       const isEce = e.target.value === "ece";
       document.getElementById("cfg-date-wrap").hidden = !isEce;
       const prevWrap = document.getElementById("cfg-prev-ece-wrap");
       if (prevWrap) prevWrap.hidden = !isEce;
+      validateFarmFormInputs();
     };
+
+    document.getElementById("farm-config-form").addEventListener("input", () => validateFarmFormInputs());
+    document.getElementById("w-lat")?.addEventListener("input", () => validateWeatherCoords());
+    document.getElementById("w-lon")?.addEventListener("input", () => validateWeatherCoords());
+    validateFarmFormInputs();
 
     document.getElementById("farm-config-form").onsubmit = (e) => {
       e.preventDefault();
+      setLoading(true, "validating");
+      const check = validateFarmFormInputs();
+      if (!check.valid) {
+        setLoading(false);
+        const firstBad = document.getElementById(check.errors[0].id);
+        if (firstBad) firstBad.focus();
+        return;
+      }
       const dateStr = document.getElementById("cfg-measured-at").value;
       const prevEceRaw = (document.getElementById("cfg-prev-ece")?.value || "").trim();
       state.activeConfig = {
@@ -2592,7 +2822,8 @@
     };
 
     document.getElementById("btn-fetch-om").onclick = async () => {
-      setLoading(true);
+      if (!validateWeatherCoords()) return;
+      setLoading(true, "connecting");
       setError(null);
       try {
         const lat = Number(document.getElementById("w-lat").value);
@@ -2615,7 +2846,8 @@
     };
 
     document.getElementById("btn-fetch-hg").onclick = async () => {
-      setLoading(true);
+      if (!validateWeatherCoords()) return;
+      setLoading(true, "connecting");
       setError(null);
       try {
         const lat = Number(document.getElementById("w-lat").value);
@@ -4498,7 +4730,8 @@
   function renderAnalytics(root) {
     const res = state.analysis;
     if (!res) {
-      root.innerHTML = `<div class="card"><p class="muted">${esc(tr("loading_msg"))}</p></div>`;
+      const stageKey = `loading_stage_${state.loadingStage || "connecting"}`;
+      root.innerHTML = `<div class="card"><p class="muted">${esc(tr(stageKey))}</p></div>`;
       return;
     }
     const isAr = state.lang === "ar";
@@ -4799,6 +5032,7 @@
 
     // Connect to live FastAPI endpoints
     const dot = document.getElementById("api-status-dot");
+    setLoading(true, "connecting");
     try {
       const wakeOpts = { timeoutMs: 45000 };
       const [health, meta, cpStatus, ttsStatus, fcStatus, iotContract] = await Promise.all([
@@ -4837,6 +5071,7 @@
       state.apiConnectedVersion = null;
       state.apiOffline = true;
       updateApiStatusDot();
+      setLoading(false);
       setError(`${tr("api_offline")}: ${err.message}`);
     }
   }
